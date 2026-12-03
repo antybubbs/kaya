@@ -1,8 +1,6 @@
 (function () {
   const storageKey = "kaya.sidebar.openMenus";
   const collapseStorageKey = "kaya.sidebar.collapsed";
-  const themeStorageKey = "kaya.ui.theme";
-  const legacyThemeStorageKey = "homelab.theme";
   const dashboardPath = "/dashboard";
   const menus = Array.from(document.querySelectorAll("[data-sidebar-menu]"));
   const resetLinks = Array.from(document.querySelectorAll("[data-reset-sidebar]"));
@@ -11,30 +9,9 @@
   const mobileOverlay = document.querySelector("[data-mobile-nav-overlay]");
   const mobilePageTitle = document.querySelector("[data-mobile-page-title]");
   const sidebar = document.querySelector("#app-navigation");
-  const themeButtons = Array.from(document.querySelectorAll("[data-kaya-theme-choice]"));
   let flyout = null;
   let flyoutOwner = null;
   let flyoutCloseTimer = null;
-
-  function normalTheme(value) {
-    return value === "light-ops" ? "light-ops" : "command";
-  }
-
-  function applyTheme(value) {
-    const theme = normalTheme(value);
-    document.documentElement.dataset.kayaTheme = theme;
-    document.documentElement.dataset.theme = theme === "light-ops" ? "light" : "dark";
-    localStorage.setItem(themeStorageKey, theme);
-    localStorage.removeItem(legacyThemeStorageKey);
-    themeButtons.forEach((button) => {
-      const active = button.dataset.kayaThemeChoice === theme;
-      button.classList.toggle("active", active);
-      button.setAttribute("aria-pressed", active ? "true" : "false");
-    });
-  }
-
-  const legacyTheme = localStorage.getItem(legacyThemeStorageKey);
-  applyTheme(localStorage.getItem(themeStorageKey) || (legacyTheme === "light" ? "light-ops" : "command"));
 
   function setCollapsed(collapsed) {
     document.body.classList.toggle("sidebar-collapsed", collapsed);
@@ -189,10 +166,6 @@
     });
   }
 
-  themeButtons.forEach((button) => {
-    button.addEventListener("click", () => applyTheme(button.dataset.kayaThemeChoice));
-  });
-
   menus.forEach((menu) => {
     const summary = menu.querySelector("summary");
     menu.addEventListener("mouseenter", () => openFlyout(menu));
@@ -239,7 +212,38 @@
     activeLink.closest(".nav-group")?.setAttribute("open", "");
   }
 
-  if (mobilePageTitle) {
+  const breadcrumbs = document.querySelector("[data-breadcrumbs]");
+  if (breadcrumbs) {
+    const crumbs = [];
+    const heading = document.querySelector("main h1")?.textContent?.trim();
+    if (activeLink) {
+      const group = activeLink.closest(".nav-group")?.querySelector("summary .nav-label")?.textContent?.trim();
+      const page = activeLink.querySelector(".nav-label")?.textContent?.trim();
+      if (group) crumbs.push({ label: group });
+      if (page) crumbs.push({ label: page, href: activeLink.getAttribute("href") });
+    }
+    if (heading && (!crumbs.length || heading !== crumbs[crumbs.length - 1].label)) crumbs.push({ label: heading });
+    if (crumbs.length) {
+      breadcrumbs.replaceChildren();
+      crumbs.forEach((crumb, index) => {
+        const last = index === crumbs.length - 1;
+        if (index) {
+          const separator = document.createElement("span");
+          separator.className = "breadcrumb-sep";
+          separator.setAttribute("aria-hidden", "true");
+          separator.textContent = "/";
+          breadcrumbs.append(separator);
+        }
+        const item = document.createElement(!last && crumb.href ? "a" : "span");
+        item.textContent = crumb.label;
+        if (!last && crumb.href) item.href = crumb.href;
+        item.className = last ? "breadcrumb-current" : "breadcrumb-item";
+        if (last) item.setAttribute("aria-current", "page");
+        breadcrumbs.append(item);
+      });
+    }
+  }
+  if (mobilePageTitle && !breadcrumbs) {
     const heading = document.querySelector("main h1");
     if (heading?.textContent?.trim()) mobilePageTitle.textContent = heading.textContent.trim();
   }
