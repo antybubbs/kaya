@@ -1,0 +1,236 @@
+/* =====================================================================
+   Page content vocabulary.
+   Server-rendered pages use a small set of structural class names
+   (panel, module-header, record-hero, service-card, table-chip...). They are
+   styled here in the Kaya UI design so every module shares one layout
+   language; module-specific pieces live in frontend/modules/*.css.
+   ===================================================================== */
+
+@layer components {
+  /* ------------------------------------------------ typography */
+  .content h1 { @apply text-2xl font-semibold tracking-tight text-strong; }
+  .content h2 { @apply text-base font-semibold text-strong; }
+  .content h3 { @apply text-sm font-semibold text-strong; }
+  .content p { @apply leading-relaxed; }
+  .content code:not(pre code) { @apply rounded bg-raised px-1 py-0.5 font-mono text-[0.85em] text-strong; }
+  .content pre { @apply overflow-x-auto rounded-lg border border-line bg-sunken p-3 font-mono text-xs leading-relaxed text-fg; }
+  .content small { @apply text-xs text-muted; }
+  .content ul:not([class]), .content ol:not([class]) { @apply space-y-1 pl-5; }
+  .content ul:not([class]) { @apply list-disc; }
+  .content ol:not([class]) { @apply list-decimal; }
+  .muted, .subtle, .help-text, .field-help, .ad-muted { @apply text-muted; }
+  .num { @apply font-mono tabular-nums; }
+  .good { @apply text-good-text; }
+  .danger-text, .field-error, .error:not(div) { @apply text-bad-text; }
+  .eyebrow, .record-kicker, .ha-sync-eyebrow, .about-kicker { @apply mb-1 inline-flex items-center gap-2 text-xs font-medium text-accent-text; }
+
+  /* ------------------------------------------------ page header */
+  .module-header, .topbar, .page-heading { @apply mb-6 flex flex-wrap items-start gap-x-4 gap-y-3; }
+  .module-title-row { @apply flex min-w-0 flex-1 flex-wrap items-start gap-x-4 gap-y-2; }
+  .module-heading, .topbar > div:first-child { @apply min-w-0 flex-1; }
+  .module-heading h1, .topbar h1, .module-header h1 { @apply text-2xl font-semibold tracking-tight text-strong; }
+  .module-heading > p, .module-heading .muted, .topbar p, .module-description { @apply mt-1 max-w-3xl text-sm text-muted; }
+  .module-stat { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-panel px-2 py-1 text-xs text-muted; }
+  .module-stat strong { @apply font-mono font-medium text-strong; }
+  .module-toolbar, .module-actions, .topbar-actions:not(.app-topbar *) { @apply flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto; }
+  .module-primary-actions, .module-secondary-actions { @apply flex flex-wrap items-center gap-2; }
+  .module-title-row + .module-toolbar { @apply sm:justify-end; }
+
+  /* search forms in headers and toolbars */
+  .search, .list-search { @apply flex flex-wrap items-center gap-2; }
+  .search input[name=q], .list-search input[name=q] { @apply w-full sm:w-64; }
+  .search select, .list-search select { @apply w-auto; }
+
+  /* ------------------------------------------------ module tabs (module_navigation) */
+  .module-nav, .module-tabs, .compute-tabs, .category-tabs { @apply mb-6 flex flex-wrap items-end gap-x-1 gap-y-2 border-b border-line; }
+  .module-nav__pages { @apply flex min-w-0 flex-1 gap-1 overflow-x-auto; }
+  .module-nav a, .module-tabs > a, .module-tabs > button, .compute-tabs a, .category-tabs a {
+    @apply -mb-px inline-flex cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 border-transparent px-3 pb-2.5 pt-1 text-sm font-medium text-muted no-underline hover:text-strong; }
+  .module-nav a.active, .module-nav a[aria-current=page], .module-tabs > a.active, .module-tabs > button.active, .module-tabs > button[aria-selected=true], .compute-tabs a.active, .category-tabs a.active {
+    @apply border-accent text-strong; }
+  .module-nav__actions { @apply ml-auto flex items-center; }
+  .module-nav__settings { @apply -mb-px inline-flex items-center gap-1.5 px-2 pb-2.5 text-sm text-muted no-underline hover:text-strong; }
+  .module-nav__badge { @apply ml-0.5; }
+
+  /* ------------------------------------------------ cards / panels */
+  .panel, .record-panel, .remote-settings-card, .about-panel, .settings-card, .authentication-card, .profile-page-card, .user-editor-card {
+    @apply min-w-0 rounded-xl border border-line bg-panel p-5 shadow-card; }
+  .panel > h2:first-child, .record-panel > h2:first-child, .about-panel > h2:first-child { @apply mb-3; }
+  .panel-heading, .settings-card-heading, .runbook-section-header, .profile-card-heading { @apply mb-4 flex flex-wrap items-start justify-between gap-3; }
+  .panel-heading > div:first-child { @apply min-w-0 flex-1; }
+  .panel-heading h2, .settings-card-heading > span:first-child, .settings-card-heading h2 { @apply text-base font-semibold text-strong; }
+  .panel-heading p, .settings-card-heading small { @apply mt-0.5 block text-sm font-normal text-muted; }
+  .section-gap { @apply mt-4; }
+  .stack { @apply grid gap-4; }
+  .wide { @apply lg:col-span-2; }
+  .full { @apply col-span-full; }
+
+  /* table cards: table runs edge to edge, heading keeps the inset */
+  .panel:has(> table), .panel:has(> .table-wrap), .panel:has(> .table-scroll), .panel:has(> .ad-table-scroll) { @apply overflow-hidden p-0; }
+  .panel:is(:has(> table), :has(> .table-wrap), :has(> .table-scroll)) > :not(table, .table-wrap, .table-scroll, .ad-table-scroll, script, form[hidden]) { @apply px-5; }
+  .panel:is(:has(> table), :has(> .table-wrap), :has(> .table-scroll)) > :not(table, .table-wrap, .table-scroll):first-child { @apply pt-4; }
+  .panel:is(:has(> table), :has(> .table-wrap), :has(> .table-scroll)) > .panel-heading { @apply mb-0 border-b border-line pb-4; }
+  .panel:is(:has(> table), :has(> .table-wrap), :has(> .table-scroll)) > :not(table, .table-wrap, .table-scroll):last-child { @apply pb-4; }
+
+  /* stat tiles */
+  .cards { @apply grid gap-4 sm:grid-cols-2 xl:grid-cols-4; }
+  .cards > .card, .monitor-summary-cards .card { @apply grid gap-1 p-4; }
+  .cards > .card > span:first-child { @apply text-sm text-muted; }
+  .cards > .card > strong { @apply text-2xl font-semibold tracking-tight text-strong tabular-nums; }
+  .cards > .card > small { @apply text-xs text-muted; }
+
+  /* ------------------------------------------------ record pages */
+  .record-hero { @apply mb-6 flex flex-wrap items-start gap-4; }
+  .record-hero > div:first-child { @apply min-w-0 flex-1; }
+  .record-hero h1 { @apply text-2xl font-semibold tracking-tight text-strong; }
+  .record-identifier { @apply mt-1 font-mono text-sm text-muted; }
+  .record-chips { @apply mt-3 flex flex-wrap gap-1.5; }
+  .record-hero .section-gap { @apply mt-4; }
+  .record-layout { @apply grid items-start gap-4 lg:grid-cols-2; }
+  .record-layout > .wide { @apply lg:col-span-2; }
+  .record-kv-list, .runbook-info-list, .ha-definition-list, .about-list { @apply divide-y divide-divider; }
+  .record-kv-list > div, .runbook-info-list > div, .ha-definition-list > div, .about-list > div { @apply grid grid-cols-1 gap-1 py-3 text-sm sm:grid-cols-[11rem_minmax(0,1fr)] sm:items-center sm:gap-4; }
+  .record-kv-list > div:first-child, .ha-definition-list > div:first-child { @apply pt-1; }
+  .record-kv-list > div:last-child, .ha-definition-list > div:last-child { @apply pb-0; }
+  .record-kv-list.full > div { @apply sm:grid-cols-[11rem_minmax(0,1fr)]; }
+  .record-kv-list dt, .runbook-info-list dt, .ha-definition-list dt, .about-list dt { @apply text-muted; }
+  .record-kv-list dd, .runbook-info-list dd, .ha-definition-list dd, .about-list dd { @apply min-w-0 text-strong; overflow-wrap: anywhere; }
+  .record-kv-list dd textarea { @apply min-h-20; }
+  .record-edit-grid { @apply grid gap-3 rounded-lg border border-dashed border-control p-3 sm:grid-cols-2 xl:grid-cols-3; }
+  .record-edit-grid label { @apply grid gap-1 text-xs text-muted; }
+
+  /* inline edit pages: [data-edit] shows only while editing */
+  .inline-record:not(.is-editing) [data-edit], .inline-record:not(.is-editing) [data-edit-save], .inline-record:not(.is-editing) [data-edit-cancel] { display: none !important; }
+  .inline-record.is-editing [data-view], .inline-record.is-editing [data-edit-toggle] { display: none !important; }
+
+  /* service rows */
+  .service-card-list { @apply grid gap-2.5; }
+  .service-card { @apply flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line px-4 py-3; }
+  .service-card > div:first-child { @apply grid min-w-48 flex-1 gap-0.5; }
+  .service-card > div:first-child > strong { @apply text-sm font-medium text-strong; }
+  .service-card > div:first-child > span { @apply text-sm text-muted; }
+  .service-card > strong { @apply text-sm font-medium text-strong; }
+  .service-card.compact { @apply py-2.5; }
+  .service-card.ping-up { @apply border-good-line bg-good-soft; }
+  .service-card.ping-down { @apply border-bad-line bg-bad-soft; }
+  .service-pill { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-sunken px-2 py-0.5 text-xs font-medium text-muted; }
+  .service-pill::before { content: ""; @apply size-1.5 rounded-full bg-faint; }
+  .service-pill.on { @apply border-good-line bg-good-soft text-good-text; }
+  .service-pill.on::before { @apply bg-good; }
+  .inline-toggle { @apply inline-flex items-center gap-2 text-sm; }
+  .danger-zone, .audit-danger-zone { @apply mt-6 flex flex-wrap items-center justify-between gap-4 border-bad-line; }
+  .danger-zone .panel-heading { @apply mb-0; }
+  .danger-zone h2, .audit-danger-zone h2 { @apply text-bad-text; }
+
+  /* ------------------------------------------------ buttons (server-rendered vocabulary) */
+  .button, button:where(:not([class])), button.small, button.compact:not(.service-card) {
+    @apply inline-flex h-9 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-transparent bg-accent px-3 text-sm font-medium text-accent-fg no-underline shadow-card transition-colors hover:bg-accent-hover hover:text-accent-fg disabled:cursor-not-allowed disabled:opacity-50; }
+  .button.secondary, button.secondary, .ghost, .button.ghost {
+    @apply border-line bg-panel text-fg hover:bg-raised hover:text-strong; }
+  .ghost, .button.ghost { @apply border-transparent bg-transparent shadow-none; }
+  .button.danger, button.danger { @apply bg-bad text-white hover:bg-bad hover:text-white hover:brightness-95; }
+  .button.secondary.danger, button.secondary.danger { @apply border-bad-line bg-bad-soft text-bad-text hover:bg-bad hover:text-white; }
+  .button.small, button.small, .button.compact, td .button, td button:not(.icon-btn) { @apply h-8 px-2.5 text-xs; }
+  .icon-button { @apply inline-grid size-9 cursor-pointer place-items-center rounded-lg border border-transparent bg-transparent text-muted hover:bg-raised hover:text-strong; }
+  .inline-actions, .form-actions, .profile-card-actions, .remote-settings-actions, .authentication-actions { @apply flex flex-wrap items-center gap-2; }
+  .form-actions { @apply justify-end; }
+  .inline-actions form, td form { @apply inline; }
+
+  /* ------------------------------------------------ forms */
+  .form-grid, .remote-settings-grid, .authentication-form-grid, .profile-form-grid, .traffic-form-grid, .user-editor-fields { @apply grid gap-4 sm:grid-cols-2; }
+  .form-grid.one, .remote-settings-grid.one { @apply sm:grid-cols-1; }
+  .remote-settings-grid.three, .form-grid.three { @apply lg:grid-cols-3; }
+  .form-grid > .wide, .form-grid > .full, .form-grid > .form-actions, .remote-settings-grid > .wide { @apply sm:col-span-2 lg:col-span-full; }
+  .content form label:not(.checkbox-row, .checkbox-label, .inline-toggle, .remote-setting-row, .check, .module-access-option, [class*=switch]) { @apply grid gap-1.5 text-sm font-medium text-strong; }
+  .content form label:not(.checkbox-row, .checkbox-label, .inline-toggle, .remote-setting-row, .check) > small { @apply font-normal text-muted; }
+  .checkbox-row, .checkbox-label { @apply flex items-start gap-2.5 text-sm font-normal text-fg; }
+  .checkbox-row input, .checkbox-label input { @apply mt-0.5; }
+  .checkbox-row small, .checkbox-label small { @apply block text-xs text-muted; }
+  .input-with-unit { @apply flex items-center gap-2; }
+  .input-with-unit > span { @apply whitespace-nowrap text-sm text-muted; }
+  fieldset { @apply grid gap-3 rounded-lg border border-line p-4; }
+  legend { @apply px-1 text-sm font-medium text-strong; }
+
+  /* settings rows with a switch */
+  .remote-setting-row, .compact-toggle-row { @apply flex items-center justify-between gap-4 border-b border-divider py-3 last:border-b-0; }
+  .remote-setting-row > span { @apply grid min-w-0 gap-0.5; }
+  .remote-setting-row > span strong { @apply text-sm font-medium text-strong; }
+  .remote-setting-row > span small { @apply text-xs font-normal text-muted; }
+  .remote-switch { @apply relative inline-flex h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full border-0 bg-control transition-colors; }
+  .remote-switch::before { content: ""; @apply absolute left-0.5 top-0.5 size-4 rounded-full bg-white shadow transition-transform; }
+  .remote-switch:checked { @apply bg-accent; }
+  .remote-switch:checked::before { @apply translate-x-4; }
+  .remote-switch:disabled { @apply opacity-50; }
+
+  /* ------------------------------------------------ tables */
+  .content table, .popover table { @apply w-full border-separate border-spacing-0 text-sm; }
+  .content th { @apply whitespace-nowrap border-b border-line bg-sunken px-4 py-2.5 text-left text-xs font-medium text-muted; }
+  .content td { @apply border-b border-divider px-4 py-3 align-middle text-fg; }
+  .content tbody th { @apply bg-transparent text-sm font-medium text-strong; }
+  .content tbody tr:last-child > :is(td, th) { @apply border-b-0; }
+  .content tbody tr:hover > td { @apply bg-sunken; }
+  .content :is(th, td):first-child { @apply pl-5; }
+  .content :is(th, td):last-child { @apply pr-5; }
+  .content td a:not(.button, .btn-primary, .btn-secondary, .btn-ghost) { @apply font-medium text-strong no-underline hover:text-accent-text; }
+  .content tr.is-selected > td { @apply bg-accent-soft; }
+  .content caption { @apply sr-only; }
+  .table-wrap, .table-scroll, .ad-table-scroll, .secure-send-table-wrap, .traffic-device-table-wrap { @apply overflow-x-auto; }
+  .action-col, .select-col { @apply w-0 whitespace-nowrap; }
+  .pagination, .audit-pagination { @apply flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3 text-xs text-muted; }
+
+  /* ------------------------------------------------ chips / pills / states */
+  .table-chip, .status-pill, .compute-state, .ha-status-chip, .secure-send-status, .ad-pill {
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-sunken px-1.5 py-0.5 text-xs font-medium text-fg; }
+  .table-chip.muted-chip { @apply text-muted; }
+  .table-chip.good, .status-pill.up, .compute-state:is(.running, .up, .online), .status-healthy, .secure-send-status.status-active { @apply border-good-line bg-good-soft text-good-text; }
+  .table-chip.danger-chip, .status-pill.down, .compute-state:is(.offline, .missing, .error), .secure-send-status.status-expired { @apply border-bad-line bg-bad-soft text-bad-text; }
+  .table-chip.warn-chip, .compute-state.restarting, .status-pill.warning, .status-pill.degraded, .secure-send-status.status-opened { @apply border-warn-line bg-warn-soft text-warn-text; }
+  .compute-state:is(.stopped, .exited), .status-pill.paused, .status-pill.unknown { @apply text-muted; }
+  .status-pill::before, .compute-state::before { content: ""; @apply size-1.5 shrink-0 rounded-full bg-current opacity-80; }
+  .platform-mark { @apply inline-grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-sunken font-mono text-xs font-semibold text-muted; }
+  .platform-mark.proxmox { @apply border-accent-line bg-accent-soft text-accent-text; }
+  .platform-mark:is(.docker, .docker_agent) { @apply border-info-line bg-info-soft text-info-text; }
+
+  /* ------------------------------------------------ alerts / notices */
+  .alert, .success:not(.table-chip, .status-pill), .notice, .warning:not(button, .table-chip, .status-pill, .service-pill) {
+    @apply grid gap-1 rounded-lg border px-4 py-3 text-sm; }
+  .alert { @apply border-bad-line bg-bad-soft text-bad-text; }
+  .alert.success, .success:not(.table-chip, .status-pill) { @apply border-good-line bg-good-soft text-good-text; }
+  .notice, .alert.notice, .alert.info { @apply border-info-line bg-info-soft text-info-text; }
+  .warning:not(button, .table-chip, .status-pill, .service-pill), .alert.warning { @apply border-warn-line bg-warn-soft text-warn-text; }
+  :is(.alert, .notice, .success, .warning) strong { @apply font-semibold; }
+  :is(.alert, .notice, .success, .warning) p { @apply m-0; }
+  .content > :is(.alert, .notice, .success, .warning) { @apply mb-4; }
+
+  /* ------------------------------------------------ empty states */
+  .empty-state, .compact-empty, .ha-inline-empty, .ad-empty, .traffic-empty { @apply flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line px-6 py-10 text-center text-sm text-muted; }
+  .empty-state h2, .empty-state strong { @apply text-base font-semibold text-strong; }
+  .compact-empty { @apply py-6; }
+
+  /* ------------------------------------------------ settings layout (site administration) */
+  .settings-layout { @apply grid items-start gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]; }
+  .settings-internal-sidebar { @apply grid gap-4 p-3 lg:sticky lg:top-20; }
+  .settings-side-section, .settings-side-group { @apply grid gap-0.5; }
+  .settings-side-section > span, .settings-side-group > span, .settings-side-heading { @apply px-2.5 pb-1 pt-1.5 text-xs font-medium text-faint; }
+  .settings-side-link, .settings-side-child { @apply flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm text-muted no-underline hover:bg-raised hover:text-strong; }
+  .settings-side-children { @apply ml-3 grid gap-0.5 border-l border-line pl-2; }
+  .settings-side-link:is(.active, [aria-current=page]), .settings-side-child:is(.active, [aria-current=page]) { @apply bg-selected font-medium text-strong; }
+  .settings-tab-panel { @apply hidden; }
+  .settings-tab-panel.active { @apply grid gap-4; }
+  .settings-content-panel { @apply grid min-w-0 gap-4; }
+  .settings-callout { @apply rounded-lg border border-info-line bg-info-soft px-4 py-3 text-sm text-info-text; }
+  .settings-subsection-heading { @apply mb-2 mt-4 text-sm font-semibold text-strong; }
+  .settings-card-footer { @apply mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4; }
+
+  /* misc shared bits */
+  .detail-grid, .constrained-grid { @apply grid gap-4 lg:grid-cols-2; }
+  .two { @apply sm:grid-cols-2; }
+  .event-feed { @apply grid gap-3; }
+  .table-filter, .table-panel-filters { @apply flex flex-wrap items-center gap-2; }
+  details > summary { @apply cursor-pointer; }
+  .table-settings, .table-export, .favourites-menu { @apply relative inline-block; }
+  .table-settings > summary, .table-export > summary, .favourites-menu > summary { @apply inline-flex h-9 list-none items-center gap-2 rounded-lg border border-line bg-panel px-3 text-sm font-medium text-fg shadow-card hover:bg-raised; }
+  .table-settings > summary::-webkit-details-marker, .table-export > summary::-webkit-details-marker { display: none; }
+  .table-settings-panel, .table-export-panel { @apply absolute right-0 top-11 z-30 grid w-72 gap-2 rounded-xl border border-line bg-panel p-3 text-sm shadow-pop; }
+  .bulk-action-bar { @apply mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-accent-line bg-accent-soft px-4 py-2.5 text-sm; }
+}

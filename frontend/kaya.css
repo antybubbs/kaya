@@ -13,6 +13,8 @@
 @import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities);
 
+@import "./content.css";
+
 @source "../app/templates";
 @source "../app/static/js";
 @source "../app/routers";
