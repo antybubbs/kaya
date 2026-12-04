@@ -38,3 +38,4 @@ stage4-artifacts/
 stage4a-artifacts/
 stage4b-artifacts/
 stage5-artifacts/
+node_modules/

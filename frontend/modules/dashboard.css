@@ -1,0 +1,234 @@
+/* =====================================================================
+   Dashboard (app/templates/dashboard.html, app/static/js/dashboard.js).
+   The widgets are rendered by dashboard.js with cc-* class names, so they
+   are styled here. --cc-* names are kept as aliases because dashboard.js
+   reads them for chart colours; every value comes from a --ui-* token.
+   ===================================================================== */
+@layer components {
+  .cc-dashboard {
+    --cc-blue: var(--ui-chart-2);
+    --cc-amber: var(--ui-accent);
+    --cc-divider-2: var(--ui-divider);
+    --cc-control: var(--ui-control);
+    @apply w-full min-w-0;
+  }
+  .cc-dashboard h1, .cc-dashboard h2, .cc-dashboard p { @apply m-0; }
+  .cc-num, .cc-dashboard .mono { @apply font-mono tabular-nums; }
+  .cc-lbl { @apply text-xs text-muted; }
+  .cc-unavailable { @apply text-muted; }
+  .cc-loading, .cc-empty { @apply m-0 text-sm text-muted; }
+  .cc-empty-box { @apply rounded-lg border border-dashed border-line p-5 text-center text-sm text-muted; }
+
+  /* header (page-header pattern) */
+  .cc-topbar { @apply mb-6 flex flex-wrap items-start gap-4; }
+  .cc-identity { @apply min-w-0 flex-1; }
+  .cc-dashboard .cc-title { @apply text-2xl font-semibold tracking-tight text-strong; }
+  .cc-tagline { @apply mt-1 text-sm text-muted; }
+  .cc-actions { @apply ml-auto flex flex-wrap items-center gap-2; }
+  .cc-live { @apply inline-flex items-center gap-2 pr-2 text-sm text-good-text; }
+  .cc-live i { @apply size-2 rounded-full bg-good; box-shadow: 0 0 0 4px var(--ui-good-soft); }
+  .cc-live:is([data-live-state=delayed], [data-live-state=stale]) { @apply text-warn-text; }
+  .cc-live:is([data-live-state=delayed], [data-live-state=stale]) i { @apply bg-warn; box-shadow: 0 0 0 4px var(--ui-warn-soft); }
+  .cc-live[data-live-state=lost] { @apply text-bad-text; }
+  .cc-live[data-live-state=lost] i { @apply bg-bad shadow-none; }
+  .cc-dashboard .dashboard-save-state { @apply text-xs text-muted; }
+  .cc-dashboard .dashboard-save-state:empty { display: none; }
+
+  /* buttons */
+  .cc-dashboard .cc-btn { @apply inline-flex h-9 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line bg-panel px-3 text-sm font-medium text-fg no-underline shadow-card transition-colors hover:bg-raised hover:text-strong; }
+  .cc-dashboard .cc-btn svg { @apply size-4 shrink-0; }
+  .cc-dashboard .cc-btn-accent { @apply border-transparent bg-accent text-accent-fg hover:bg-accent-hover hover:text-accent-fg; }
+  .cc-dashboard .cc-btn-accent[aria-pressed=true] { @apply bg-accent-hover; }
+  .cc-dashboard .cc-btn-link { @apply text-accent-text hover:text-accent-hover; }
+  .cc-dashboard .cc-text-btn { @apply inline-flex h-8 cursor-pointer items-center rounded-lg border-0 bg-transparent px-2.5 text-xs font-medium text-accent-text hover:bg-raised; }
+  .cc-dashboard .cc-solid-btn { @apply inline-flex h-8 cursor-pointer items-center rounded-lg border-0 bg-accent px-3 text-xs font-medium text-accent-fg hover:bg-accent-hover; }
+  .cc-dashboard .cc-link { @apply text-sm font-medium text-accent-text no-underline hover:text-accent-hover; }
+
+  /* layout */
+  .cc-container { @apply flex w-full flex-wrap items-start gap-4; }
+  .cc-main { @apply grid min-w-0 content-start gap-4; flex: 999 1 640px; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .cc-rail { @apply flex min-w-0 flex-col gap-4; flex: 1 1 340px; }
+  .cc-main > .cc-w-full { grid-column: span 12; }
+  .cc-main > .cc-w-large { grid-column: span 8; }
+  .cc-main > .cc-w-medium { grid-column: span 6; }
+  .cc-main > .cc-w-small { grid-column: span 4; }
+  .is-editing :is(.cc-main, .cc-rail):empty { @apply min-h-30 rounded-xl border border-dashed border-control; }
+
+  /* panels are cards */
+  .cc-panel { @apply flex min-w-0 flex-col gap-4 rounded-xl border border-line bg-panel p-5 shadow-card; }
+  .cc-panel-head { @apply flex flex-wrap items-start justify-between gap-3; }
+  .cc-panel-head-row { @apply items-center; }
+  .cc-dashboard .cc-h2 { @apply text-base font-semibold text-strong; }
+  .cc-dashboard .cc-h2 a { @apply text-strong no-underline hover:text-accent-text; }
+  .cc-sub { @apply mt-0.5 text-sm text-muted; }
+  .cc-head-actions { @apply flex flex-wrap items-center gap-2; }
+  .cc-body { @apply flex min-w-0 flex-col gap-4; }
+  .cc-widget.is-error .cc-body { @apply text-muted; }
+
+  /* edit mode */
+  .cc-edit-bar { @apply hidden flex-wrap items-center gap-2 rounded-lg border border-dashed border-control p-1.5; }
+  .is-editing .cc-edit-bar { @apply flex; }
+  .cc-modules-widget .cc-edit-bar { @apply mb-3; }
+  .cc-edit-name { @apply min-w-0 flex-1 text-xs text-muted; }
+  .cc-dashboard .cc-edit-bar button { @apply inline-grid h-8 min-w-8 cursor-pointer place-items-center rounded-md border border-line bg-panel px-2 text-sm text-fg hover:bg-raised; }
+  .cc-drag-handle { cursor: grab !important; }
+  .cc-edit-move { @apply inline-flex gap-1; }
+  .cc-size { @apply inline-flex items-center gap-1.5 text-xs text-muted; }
+  .cc-dashboard .cc-size select { @apply h-8 min-h-8 w-auto text-xs; }
+  .cc-rail .cc-size { display: none; }
+  .cc-widget.is-dragging { @apply opacity-55; }
+
+  /* network traffic */
+  .cc-segmented { @apply inline-flex rounded-lg bg-raised p-0.5; }
+  .cc-dashboard .cc-segmented button { @apply inline-flex h-7 cursor-pointer items-center rounded-md border-0 bg-transparent px-2.5 text-xs font-medium text-muted hover:text-strong; }
+  .cc-dashboard .cc-segmented button[aria-pressed=true] { @apply bg-panel text-strong shadow-card; }
+  .cc-kpis { @apply flex flex-wrap gap-x-8 gap-y-4; }
+  .cc-kpi { @apply flex min-w-0 flex-col gap-0.5; }
+  .cc-kpi-value { @apply font-mono text-2xl font-semibold text-strong tabular-nums; }
+  .cc-kpi-value.is-in { color: var(--ui-chart-2); }
+  .cc-kpi-value.is-out { @apply text-accent-text; }
+  .cc-unit { @apply text-sm font-medium text-muted; }
+  .cc-kpi-value.cc-unavailable, .cc-stat-value.cc-unavailable { @apply font-sans text-sm font-medium leading-8 text-muted; }
+  .cc-chart { @apply flex gap-2.5; }
+  .cc-yaxis { @apply flex h-60 flex-col justify-between text-right font-mono text-[11px] text-muted; }
+  .cc-chart-plot { @apply min-w-0 flex-1; }
+  .cc-chart svg { @apply block h-60 w-full; }
+  .cc-xaxis { @apply mt-2 flex justify-between font-mono text-[11px] text-muted; }
+  .cc-chart-empty { @apply flex h-60 items-center justify-center rounded-lg border border-dashed border-line text-sm text-muted; }
+  .cc-vlans { @apply grid gap-2.5; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  .cc-vlan { @apply flex flex-col gap-1.5 rounded-lg border border-line px-3 py-2.5; }
+  .cc-vlan-row { @apply flex justify-between gap-2 text-xs; }
+  .cc-vlan-name { @apply min-w-0 truncate text-fg; }
+  .cc-vlan-rate { @apply whitespace-nowrap font-mono text-strong; }
+  .cc-vlan-rate.cc-unavailable { @apply font-sans text-muted; }
+  .cc-track { @apply h-1 rounded-full bg-raised; }
+  .cc-track i { @apply block h-1 rounded-full; background: var(--ui-chart-2); }
+  .cc-note { @apply text-xs text-muted; }
+
+  /* uptime */
+  .cc-picker { @apply flex flex-col gap-3 rounded-lg border border-line bg-sunken p-3.5; }
+  .cc-picker[hidden] { display: none; }
+  .cc-picker-head { @apply flex flex-wrap items-center justify-between gap-3; }
+  .cc-picker-title { @apply text-sm font-semibold text-strong; }
+  .cc-picker-actions { @apply flex gap-1.5; }
+  .cc-picker-grid { @apply grid gap-1.5; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  .cc-dashboard .cc-host-option { @apply m-0 flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg border border-line bg-panel px-2.5 text-sm font-normal; }
+  .cc-host-option span:first-of-type { @apply min-w-0 flex-1; overflow-wrap: anywhere; }
+  .cc-host-kind { @apply text-[11px] text-muted; }
+  .cc-picker-note, .cc-picker-status { @apply text-xs text-muted; }
+  .cc-picker-status:empty { display: none; }
+  .cc-uptime-summary { @apply flex flex-wrap items-baseline gap-6; }
+  .cc-stat { @apply flex flex-col; }
+  .cc-stat-value { @apply font-mono text-2xl font-semibold text-strong tabular-nums; }
+  .cc-stat-value.is-good { @apply text-good-text; }
+  .cc-uptime-rows { @apply flex flex-col gap-2.5; }
+  .cc-uptime-row { @apply grid items-center gap-3.5; grid-template-columns: minmax(120px, 170px) minmax(0, 1fr) 72px; }
+  .cc-dashboard .cc-host-link { @apply inline-flex min-w-0 items-center gap-2 text-sm font-medium text-strong no-underline hover:text-accent-text; }
+  .cc-host-link span:last-child { @apply truncate; }
+  .cc-dot { @apply inline-block size-2 shrink-0 rounded-full bg-faint; }
+  .cc-dot:is(.is-healthy, .is-ok) { @apply bg-good; }
+  .cc-dot:is(.is-degraded, .is-warn) { @apply bg-warn; }
+  .cc-dot.is-offline { @apply bg-bad; }
+  .cc-strip { @apply grid h-6 gap-[3px]; grid-template-columns: repeat(30, minmax(0, 1fr)); }
+  .cc-strip span { @apply rounded-[3px] bg-raised; }
+  :is(.cc-strip span, .cc-swatch).is-operational { @apply bg-good; }
+  :is(.cc-strip span, .cc-swatch).is-degraded { @apply bg-warn; }
+  :is(.cc-strip span, .cc-swatch).is-outage { @apply bg-bad; }
+  .cc-pct { @apply text-right font-mono text-sm text-warn-text; }
+  .cc-pct.is-perfect { @apply text-good-text; }
+  .cc-pct.cc-unavailable { @apply font-sans text-xs text-muted; }
+  .cc-legend { @apply flex flex-wrap gap-4 text-xs text-muted; }
+  .cc-legend span { @apply inline-flex items-center gap-1.5; }
+  .cc-swatch { @apply inline-block size-2.5 rounded-sm; }
+
+  /* module cards */
+  .cc-modules { @apply grid gap-4; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+  .cc-dashboard a.cc-module-card { @apply flex min-w-0 flex-col gap-2.5 rounded-xl border border-line bg-panel p-4 text-fg no-underline shadow-card transition-colors hover:border-control hover:text-fg; }
+  .cc-card-head { @apply flex items-center justify-between gap-2; }
+  .cc-card-title { @apply text-sm font-semibold text-strong; }
+  .cc-card-rows { @apply flex flex-col gap-1.5; }
+  .cc-card-row { @apply flex justify-between gap-2 border-t border-divider pt-1.5 text-[13px]; }
+  .cc-card-row > span:first-child { @apply text-muted; }
+  .cc-card-value { @apply min-w-0 truncate text-right font-mono text-strong; }
+  .cc-card-value.is-warn { @apply text-warn-text; }
+  .cc-card-value.cc-unavailable { @apply font-sans text-muted; }
+
+  /* attention */
+  .cc-counts { @apply grid grid-cols-3 gap-2; }
+  .cc-count { @apply flex flex-col gap-0.5 rounded-lg border border-line p-2.5; }
+  .cc-count strong { @apply font-mono text-xl font-semibold text-muted; }
+  .cc-count.is-critical.has-items { @apply border-bad-line bg-bad-soft; }
+  .cc-count.is-critical.has-items strong { @apply text-bad-text; }
+  .cc-count.is-warning.has-items { @apply border-warn-line bg-warn-soft; }
+  .cc-count.is-warning.has-items strong { @apply text-warn-text; }
+  .cc-count.is-info.has-items { @apply border-info-line bg-info-soft; }
+  .cc-count.is-info.has-items strong { @apply text-info-text; }
+  .cc-alerts { @apply flex flex-col gap-1; }
+  .cc-dashboard a.cc-alert { @apply flex flex-col gap-1 rounded-lg p-3 text-fg no-underline hover:bg-raised hover:text-fg; }
+  .cc-alert-top { @apply flex items-center justify-between gap-2; }
+  .cc-severity { @apply text-xs font-semibold capitalize; }
+  .cc-severity.is-warning { @apply text-warn-text; }
+  .cc-severity.is-info { @apply text-info-text; }
+  .cc-severity.is-critical { @apply text-bad-text; }
+  .cc-alert time { @apply font-mono text-[11px] text-muted; }
+  .cc-alert-title { @apply text-sm font-medium text-strong; }
+  .cc-alert-meta { @apply text-xs text-muted; overflow-wrap: anywhere; }
+
+  /* infrastructure */
+  .cc-gauge { @apply flex flex-col gap-1.5; }
+  .cc-gauge-row { @apply flex justify-between text-sm; }
+  .cc-gauge-row > span:first-child { @apply text-fg; }
+  .cc-gauge-track { @apply h-1.5 rounded-full bg-raised; }
+  .cc-gauge-track i { @apply block h-1.5 rounded-full; }
+  .cc-gauge-track i.is-green { @apply bg-good; }
+  .cc-gauge-track i.is-blue { background: var(--ui-chart-2); }
+  .cc-infra-foot { @apply grid grid-cols-2 gap-2 text-[13px]; }
+  .cc-infra-foot div { @apply flex justify-between border-t border-divider pt-2; }
+  .cc-infra-foot div > span:first-child { @apply text-muted; }
+
+  /* metric widgets (Backup Manager, Recent activity) */
+  .cc-metrics { @apply grid gap-2; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+  .cc-metrics > * { @apply flex justify-between border-t border-divider pt-1.5 text-[13px] text-fg; }
+  .cc-metrics > * > span { @apply text-muted; }
+
+  /* manage widgets dialog */
+  .widget-manager { @apply w-[min(940px,calc(100vw-2rem))] overflow-hidden; }
+  .widget-manager > form { @apply flex max-h-[min(86vh,820px)] flex-col; }
+  .widget-manager header { @apply flex items-start justify-between gap-4 border-b border-line px-5 py-4; }
+  .widget-manager header p { @apply mt-1 text-sm text-muted; }
+  .widget-manager h2 { @apply text-lg font-semibold text-strong; }
+  .widget-manager-toolbar { @apply flex items-center justify-between border-b border-line bg-sunken px-5 py-2 text-xs text-muted; }
+  .widget-manager-saved { @apply font-medium text-good-text; }
+  .widget-options { @apply grid gap-2.5 overflow-auto px-5 py-4 md:grid-cols-2; }
+  .widget-option { @apply flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-line bg-panel p-3.5 transition-colors hover:border-accent-line; }
+  .widget-option.is-unavailable { @apply cursor-not-allowed opacity-60; }
+  .widget-option-copy { @apply block min-w-0; }
+  .widget-option-heading { @apply flex items-center justify-between gap-2; }
+  .widget-option-heading strong { @apply text-sm text-strong; }
+  .widget-option-status { @apply rounded-md bg-raised px-1.5 py-0.5 text-[11px] font-medium not-italic text-muted; }
+  .widget-option small { @apply mt-0.5 block text-xs text-accent-text; }
+  .widget-option p { @apply mt-1.5 text-xs leading-snug text-muted; }
+  .widget-unavailable-reason { @apply mt-1.5 block text-xs text-warn-text; }
+  .widget-toggle { @apply relative inline-flex shrink-0; }
+  .widget-toggle input { @apply relative inline-flex h-5 w-9 cursor-pointer appearance-none rounded-full bg-control transition-colors; }
+  .widget-toggle input::before { content: ""; @apply absolute left-0.5 top-0.5 size-4 rounded-full bg-white shadow transition-transform; }
+  .widget-toggle input:checked { @apply bg-accent; }
+  .widget-toggle input:checked::before { @apply translate-x-4; }
+  .widget-toggle i { display: none; }
+  .widget-manager footer { @apply flex items-center justify-between border-t border-line bg-sunken px-5 py-3; }
+
+  /* monitor mode hides the app chrome */
+  .dashboard-monitor-mode :is(.sidebar, .app-topbar, .mobile-nav-overlay) { display: none !important; }
+  .dashboard-monitor-mode .app-main { padding-left: 0 !important; }
+
+  @media (max-width: 720px) {
+    .cc-main > .cc-widget { grid-column: span 12; }
+    .cc-kpi-value { @apply text-xl; }
+    .cc-panel { @apply p-4; }
+    .cc-uptime-row { @apply gap-2; grid-template-columns: minmax(0, 1fr) 64px; }
+    .cc-uptime-row .cc-strip { grid-column: 1 / -1; grid-row: 2; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cc-dashboard *, .widget-option, .widget-toggle input::before { transition: none !important; animation: none !important; }
+  }
+}
