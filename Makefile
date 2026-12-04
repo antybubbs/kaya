@@ -1,4 +1,11 @@
-.PHONY: build run stop logs shell release release-dev release-rc
+.PHONY: build run stop logs shell css css-watch release release-dev release-rc
+
+css:
+	npm install --no-audit --no-fund
+	npm run css
+
+css-watch:
+	npm run css:watch
 
 build:
 	docker build -t kaya:local .

@@ -478,15 +478,15 @@
         chart = chart || window.echarts.init(chartElement);
         chart.setOption({
           animation: false,
-          textStyle: { color: token("--k-text", "#e6e9ee") },
+          textStyle: { color: token("--ui-fg", "currentColor") },
           grid: { left: 40, right: 16, top: 36, bottom: 30 },
-          legend: { top: 0, textStyle: { color: token("--k-muted", "#8d97a6") } },
+          legend: { top: 0, textStyle: { color: token("--ui-muted", "currentColor") } },
           tooltip: { trigger: "axis" },
-          xAxis: { type: "category", data: ordered.map((run) => `#${run.id}`), axisLabel: { color: token("--k-muted", "#8d97a6") } },
-          yAxis: { type: "value", minInterval: 1, axisLabel: { color: token("--k-muted", "#8d97a6") }, splitLine: { lineStyle: { color: token("--k-divider", "#1a2028") } } },
+          xAxis: { type: "category", data: ordered.map((run) => `#${run.id}`), axisLabel: { color: token("--ui-muted", "currentColor") } },
+          yAxis: { type: "value", minInterval: 1, axisLabel: { color: token("--ui-muted", "currentColor") }, splitLine: { lineStyle: { color: token("--ui-divider", "currentColor") } } },
           series: [
-            ["Open", "open", token("--k-amber", "#f5a524")], ["Critical", "critical", token("--k-red", "#ff6b6b")],
-            ["New", "new", token("--k-blue", "#6fb4ff")], ["Resolved", "resolved", token("--k-green", "#3ecf8e")], ["Reopened", "reopened", "#c084fc"],
+            ["Open", "open", token("--ui-warn", "currentColor")], ["Critical", "critical", token("--ui-bad", "currentColor")],
+            ["New", "new", token("--ui-info", "currentColor")], ["Resolved", "resolved", token("--ui-good", "currentColor")], ["Reopened", "reopened", token("--ui-chart-4", "currentColor")],
           ].map(([name, field, color]) => ({ name, type: "line", data: ordered.map((run) => run[field]), itemStyle: { color }, lineStyle: { color }, symbolSize: 6 })),
         });
         chart.resize();

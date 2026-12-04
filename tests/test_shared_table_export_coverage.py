@@ -221,9 +221,9 @@ def test_new_export_templates_wire_the_shared_toolbar_endpoints():
 
 def test_export_icon_is_an_inline_svg_that_inherits_theme_colour_not_an_emoji():
     script = (ROOT / "app/static/js/tables.js").read_text(encoding="utf-8")
-    css = (ROOT / "app/static/css/app.css").read_text(encoding="utf-8")
-    kaya_css = (ROOT / "app/static/css/kaya.css").read_text(encoding="utf-8")
+    css = (ROOT / "frontend/content.css").read_text(encoding="utf-8")
     assert "⇩" not in script  # the old emoji glyph must be gone
     assert 'class="table-export-icon"' in script
-    assert ".table-export-icon{" in css and "stroke:currentColor" in css
-    assert "html[data-kaya-theme=command] .table-export-panel" in kaya_css
+    assert ".table-export-icon {" in css and "stroke: currentColor" in css
+    # The panel takes its colours from theme tokens, so it follows light and dark.
+    assert ".table-settings-panel, .table-export-panel { @apply" in css and "bg-panel" in css

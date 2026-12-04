@@ -1,3 +1,4 @@
+from tests.css_source import compact_css
 from pathlib import Path
 
 from sqlalchemy import create_engine
@@ -51,7 +52,7 @@ def test_new_user_rejects_a_surname_duplicated_inside_first_name():
 
 def test_user_editor_is_sectioned_responsive_and_uses_human_readable_oidc_time():
     template = Path("app/templates/user_form.html").read_text(encoding="utf-8")
-    stylesheet = Path("app/static/css/kaya.css").read_text(encoding="utf-8")
+    stylesheet = compact_css("frontend/modules/admin.css") + compact_css("frontend/kaya.css")
     assert "user-editor-shell" in template
     assert "Account details" in template
     assert "Access and authentication" in template
@@ -67,21 +68,22 @@ def test_user_editor_is_sectioned_responsive_and_uses_human_readable_oidc_time()
 
 def test_profile_dropdown_uses_theme_tokens_for_all_interaction_states():
     template = Path("app/templates/base.html").read_text(encoding="utf-8")
-    stylesheet = Path("app/static/css/kaya.css").read_text(encoding="utf-8")
+    stylesheet = compact_css("frontend/modules/admin.css") + compact_css("frontend/kaya.css")
     assert "{{ user.display_name }}" in template
-    assert 'class="account-link ghost"' in template
-    assert 'class="account-link ghost logout-link"' in template
-    assert ".account-heading strong{color:var(--text)}" in stylesheet
-    assert ".account-heading span{color:var(--muted)}" in stylesheet
-    assert ".account-popover .account-link:focus-visible" in stylesheet
-    assert ".account-popover .account-link:active" in stylesheet
-    assert ".account-popover .account-link:disabled" in stylesheet
-    assert "background:var(--panel2)" in stylesheet
+    assert 'class="account-link menu-item"' in template
+    assert 'class="account-link menu-item logout-link"' in template
+    # Every interaction state comes from theme tokens, so it works in light and dark.
+    assert ".account-heading strong{@apply truncate text-sm text-strong}" in stylesheet
+    assert ".account-heading span{@apply truncate text-xs text-muted}" in stylesheet
+    assert ".menu-item:focus-visible{@apply bg-raised text-strong}" in stylesheet
+    assert ".menu-item:active{@apply bg-selected text-strong}" in stylesheet
+    assert ".menu-item:disabled{@apply cursor-not-allowed opacity-50}" in stylesheet
+    assert "hover:bg-raised" in stylesheet
 
 
 def test_actual_user_profile_page_is_contained_sectioned_and_responsive():
     template = Path("app/templates/profile.html").read_text(encoding="utf-8")
-    stylesheet = Path("app/static/css/kaya.css").read_text(encoding="utf-8")
+    stylesheet = compact_css("frontend/modules/admin.css") + compact_css("frontend/kaya.css")
     assert "profile-page-shell" in template
     assert "profile-page-hero" in template
     assert "profile-signin-grid" in template

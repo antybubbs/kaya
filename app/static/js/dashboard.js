@@ -53,7 +53,8 @@
     const inPeak = rate(Math.max(...points.map(p => p.i))), outPeak = rate(Math.max(...points.map(p => p.o)));
     const aria = `Inbound and outbound gateway traffic over the ${data.range_label}: inbound peaked at ${inPeak.join(" ")}, outbound peaked at ${outPeak.join(" ")}, from ${points.length} data points`;
     const css = getComputedStyle(root);
-    const blue = css.getPropertyValue("--cc-blue").trim() || "#6fb4ff", amber = css.getPropertyValue("--cc-amber").trim() || "#f5a524", gridColour = css.getPropertyValue("--cc-divider-2").trim() || "#1c222b", base = css.getPropertyValue("--cc-control").trim() || "#2a3340";
+    const token = name => css.getPropertyValue(name).trim() || "currentColor";
+    const blue = token("--cc-blue"), amber = token("--cc-amber"), gridColour = token("--cc-divider-2"), base = token("--cc-control");
     return `<div class="cc-chart"><div class="cc-yaxis" aria-hidden="true">${ticks.map(t => `<span>${escapeHtml(t.join(" "))}</span>`).join("")}</div><div class="cc-chart-plot"><svg role="img" aria-label="${escapeHtml(aria)}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${[0.5, 60, 120, 180].map(v => `<line x1="0" y1="${v}" x2="${W}" y2="${v}" stroke="${gridColour}" vector-effect="non-scaling-stroke"></line>`).join("")}<line x1="0" y1="239.5" x2="${W}" y2="239.5" stroke="${base}" vector-effect="non-scaling-stroke"></line>${series("i", blue, 0.14)}${series("o", amber, 0.12)}</svg><div class="cc-xaxis" aria-hidden="true">${times.map(t => `<span>${escapeHtml(t)}</span>`).join("")}</div></div></div>`;
   }
   function renderTraffic(body, data) {
@@ -224,5 +225,5 @@
   monitorButton?.addEventListener("click", () => { layout.monitor_mode = !root.classList.contains("is-monitor-mode"); applyMonitor(layout.monitor_mode); save(); });
   if (layout.monitor_mode) applyMonitor(true);
 
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); }); window.addEventListener("online", refresh); window.addEventListener("pagehide", stop); window.addEventListener("pageshow", event => { if(event.persisted)start(); }); start();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); }); window.addEventListener("online", refresh); document.addEventListener("kaya:themechange", refresh); window.addEventListener("pagehide", stop); window.addEventListener("pageshow", event => { if(event.persisted)start(); }); start();
 })();

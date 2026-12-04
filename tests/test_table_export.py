@@ -56,8 +56,7 @@ def test_export_format_columns_and_filename_are_allowlisted():
 
 def test_shared_table_export_ui_is_reusable_accessible_and_precedes_settings():
     script = (ROOT / "app/static/js/tables.js").read_text(encoding="utf-8")
-    css = (ROOT / "app/static/css/app.css").read_text(encoding="utf-8")
-    responsive = (ROOT / "app/static/css/responsive.css").read_text(encoding="utf-8")
+    css = (ROOT / "frontend/content.css").read_text(encoding="utf-8")
     assert 'toolbar.insertBefore(exportMenu, settings)' in script
     assert 'Export as CSV' in script and 'Export as Text' in script
     assert 'aria-label="Export table"' in script and 'role="menuitem"' in script
@@ -65,8 +64,10 @@ def test_shared_table_export_ui_is_reusable_accessible_and_precedes_settings():
     assert 'menu.dataset.loading === "true"' in script and 'button.disabled = true' in script
     assert 'hiddenColumns.has(key)' in script and 'data.exportUrl' not in script
     assert 'safeCsvValue' in script and 'startsWith' not in script[script.index("function safeCsvValue"):script.index("function delimitedContent")]
-    assert '.table-export' in css and 'html[data-theme=light] .table-export-panel' in css
-    assert '.table-export-panel' in responsive and 'position:fixed' in responsive
+    # One token-based rule set serves both themes; tables.js pins the panel with
+    # left/top on wide screens, which needs fixed positioning there.
+    assert '.table-export-panel {' in css and 'bg-panel' in css
+    assert '@media (min-width: 851px) { .table-export-panel { position: fixed; } }' in css
 
 
 def test_sensitive_tables_are_excluded_and_server_tables_use_approved_endpoints():

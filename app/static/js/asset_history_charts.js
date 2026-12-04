@@ -19,16 +19,17 @@
   const formatPercent = (value) => (finite(value) ? `${Number(value)}%` : "No data");
   const formatMs = (value) => (finite(value) ? `${Number(value)} ms` : "No data");
 
+  // Colours come from the --ui-* theme tokens, so charts follow light and dark.
   const palette = (element) => ({
-    primary: cssToken(element, "--kaya-orange", "#ff8a00"),
-    secondary: "#2dd4bf",
-    good: cssToken(element, "--kaya-success", "#22c55e"),
-    bad: cssToken(element, "--kaya-danger", "#ef4444"),
-    muted: cssToken(element, "--muted", "#9ca3af"),
-    grid: cssToken(element, "--kaya-border-soft", "rgba(148,163,184,.16)"),
-    line: cssToken(element, "--kaya-border", "#2a303a"),
-    panel: cssToken(element, "--panel", "#14171d"),
-    text: cssToken(element, "--text", "#f5f5f2"),
+    primary: cssToken(element, "--ui-chart-1", "currentColor"),
+    secondary: cssToken(element, "--ui-chart-5", "currentColor"),
+    good: cssToken(element, "--ui-good", "currentColor"),
+    bad: cssToken(element, "--ui-bad", "currentColor"),
+    muted: cssToken(element, "--ui-muted", "currentColor"),
+    grid: cssToken(element, "--ui-divider", "currentColor"),
+    line: cssToken(element, "--ui-line", "currentColor"),
+    panel: cssToken(element, "--ui-panel", "Canvas"),
+    text: cssToken(element, "--ui-strong", "CanvasText"),
   });
 
   // Chart kinds: which point fields become lines, their colours and value formatting.
@@ -130,9 +131,8 @@
     // The History tab starts hidden, so the first real render happens when it gains a size.
     const resizeObserver = new ResizeObserver(() => { render(); chart.resize(); });
     resizeObserver.observe(element);
-    const themeObserver = new MutationObserver(render);
-    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-kaya-theme"] });
-    window.addEventListener("beforeunload", () => { resizeObserver.disconnect(); themeObserver.disconnect(); chart.dispose(); }, { once: true });
+    document.addEventListener("kaya:themechange", render);
+    window.addEventListener("beforeunload", () => { resizeObserver.disconnect(); document.removeEventListener("kaya:themechange", render); chart.dispose(); }, { once: true });
   };
 
   chartElements.forEach(mount);

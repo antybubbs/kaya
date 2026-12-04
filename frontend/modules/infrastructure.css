@@ -1,0 +1,74 @@
+/* =====================================================================
+   Infrastructure: Asset Manager list and Rack Manager
+   (hardware_assets.html, rack_manager.html, rack_detail.html;
+   behaviour in rack_manager.js). Device colours in the rack elevation are
+   user-chosen and arrive as --device-color on each device.
+   ===================================================================== */
+@layer components {
+  /* asset list header */
+  .asset-manager-toolbar, .asset-manager-actions { @apply flex flex-wrap items-center gap-2; }
+
+  /* rack list */
+  .rack-create-panel { @apply mt-4; }
+  .rack-form-grid, .rack-device-form { @apply grid gap-3.5; }
+  .rack-form-grid { @apply items-end lg:grid-cols-4; }
+  .rack-form-grid .wide { @apply lg:col-span-3; }
+  .rack-form-actions { @apply flex justify-end max-lg:justify-start; }
+  .rack-card-grid { @apply grid gap-4; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  .rack-card { @apply grid min-h-32 grid-cols-[2.625rem_1fr] gap-3.5 rounded-xl border border-line bg-panel p-4 text-fg no-underline shadow-card transition-colors hover:border-control hover:text-fg; }
+  .rack-card strong { @apply block text-sm font-semibold text-strong; }
+  .rack-card :is(span, small) { @apply mt-1 block text-sm text-muted; }
+  .rack-card-mini { @apply grid gap-px rounded-md border border-line bg-sunken p-1; grid-template-rows: repeat(42, 1fr); }
+  .rack-card-mini i { @apply min-h-px bg-raised; }
+  .rack-card-mini i.filled { @apply bg-accent; }
+
+  /* rack detail header */
+  .rack-detail-header .module-title-row { @apply items-start; }
+  .rack-detail-header .module-heading { @apply grid gap-1.5; }
+  .rack-header-actions { @apply flex flex-wrap items-center gap-2; }
+  .rack-header-separator { @apply h-5 w-px bg-line text-transparent; }
+  .rack-side-switch { @apply inline-flex rounded-lg bg-raised p-0.5; }
+  .rack-side-switch a { @apply inline-flex h-7 items-center rounded-md px-3 text-xs font-medium text-muted no-underline hover:text-strong; }
+  .rack-side-switch a.active { @apply bg-panel text-strong shadow-card; }
+
+  /* elevation */
+  .rack-workspace { @apply grid items-start gap-4 lg:grid-cols-[minmax(360px,1fr)_minmax(320px,420px)]; }
+  .rack-elevation-panel { @apply min-w-0 overflow-x-auto rounded-xl border border-line bg-panel p-5 shadow-card; }
+  .rack-elevation { @apply grid min-w-[360px] gap-2; grid-template-columns: 48px minmax(300px, 620px); }
+  .rack-unit-labels, .rack-rails { @apply grid gap-0.5 overflow-hidden; grid-auto-rows: 0; grid-template-rows: repeat(var(--rack-units), 22px); }
+  .rack-unit-labels button { @apply min-w-10 cursor-pointer rounded border-0 bg-transparent p-0 font-mono text-[11px] font-medium text-muted shadow-none hover:bg-raised hover:text-strong; }
+  .rack-rails { @apply relative rounded-lg border-[6px] border-control bg-sunken px-3 py-2; }
+  /* labels line up with the units inside the rails' border and padding */
+  .rack-unit-labels { @apply py-3.5; }
+  .rack-unit { @apply col-start-1 min-h-0 rounded-[3px] border border-line;
+    background: repeating-linear-gradient(90deg, var(--ui-raised) 0 10px, var(--ui-panel) 10px 12px); }
+  .rack-unit span { display: none; }
+  .rack-unit:not(.occupied)::after { content: "empty"; @apply block px-2 py-px text-right text-[11px] text-faint; }
+  .rack-unit.drop-target { box-shadow: inset 0 0 0 2px var(--ui-accent); }
+  .rack-device { --device-color: var(--ui-accent); @apply relative z-[1] col-start-1 flex min-h-0 cursor-grab select-none flex-col justify-center overflow-hidden rounded-[3px] px-3 py-1 text-white;
+    background: linear-gradient(90deg, var(--device-color), color-mix(in srgb, var(--device-color) 55%, var(--ui-sunken))); box-shadow: inset 0 0 0 1px color-mix(in srgb, black 15%, transparent); }
+  .rack-device :is(strong, span, small) { @apply truncate; }
+  .rack-device strong { @apply text-xs font-semibold; }
+  .rack-device :is(span, small) { @apply text-[11px] opacity-90; }
+  .rack-device.is-dragging { @apply z-[5] cursor-grabbing opacity-95 shadow-pop; outline: 2px solid var(--ui-accent); }
+  .rack-device-1u { @apply justify-center px-2 py-px; }
+  .rack-device-1u :is(span, small) { display: none; }
+  .rack-device-1u strong { @apply text-[9px] leading-none; }
+  .rack-device-2u { @apply px-2.5 py-0.5; }
+  .rack-device-2u small { display: none; }
+  .rack-device-2u strong { @apply text-[10px] leading-tight; }
+  .rack-device-resize { @apply absolute bottom-0.5 right-0.5 h-[11px] min-h-[11px] w-3.5 cursor-ns-resize rounded border border-white/40 bg-black/50 p-0 shadow-none hover:bg-black/70; }
+  .rack-device-resize::before { content: ""; @apply block size-full; background: repeating-linear-gradient(180deg, transparent 0 2px, color-mix(in srgb, white 60%, transparent) 2px 3px); }
+
+  /* side panel */
+  .rack-side-panel { @apply grid min-w-0 gap-4; }
+  .rack-form-pair { @apply grid gap-3 sm:grid-cols-2; }
+  .rack-color-input { @apply h-9 w-16 cursor-pointer rounded-lg border border-line bg-panel p-1; appearance: auto; }
+  .rack-color-input::-webkit-color-swatch-wrapper { padding: 0; }
+  .rack-color-input::-webkit-color-swatch { @apply rounded border-0; }
+  .rack-item-list { @apply grid gap-2.5; }
+  .rack-item-list details { @apply rounded-lg border border-line p-3; }
+  .rack-item-list summary :is(span, small) { @apply block; }
+  .rack-item-list summary small { @apply mt-0.5 text-muted; }
+  .rack-item-list :is(a, p, form) { @apply mt-2.5; }
+}

@@ -49,6 +49,22 @@ jobs:
       - name: Diff whitespace
         run: git diff --check
 
+  stylesheet:
+    # app/static/css/kaya-ui.css is committed so the app and image need no Node
+    # step at runtime; fail if it no longer matches the frontend/ sources.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install the pinned Tailwind CLI
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Rebuild kaya-ui.css
+        run: npm run css
+      - name: Committed stylesheet is current
+        run: git diff --exit-code -- app/static/css/kaya-ui.css
+
   postgresql:
     runs-on: ubuntu-24.04
     env:

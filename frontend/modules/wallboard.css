@@ -1,0 +1,92 @@
+/* =====================================================================
+   Uptime Wallboard (network_monitor_wallboard.html and the passcode page
+   network_monitor_wallboard_challenge.html). Both are standalone pages
+   that load kaya-ui.css and theme.js; the cards come from monitor.css.
+   ===================================================================== */
+@layer components {
+  .network-wallboard { @apply m-0 min-h-svh overflow-x-hidden bg-bg text-fg; }
+  .wallboard-header { @apply sticky top-0 z-30 grid items-center gap-3 border-b border-line px-4 py-2.5 backdrop-blur max-lg:grid-cols-[1fr_auto] max-sm:grid-cols-1 lg:grid-cols-[minmax(180px,1fr)_auto_auto_auto];
+    background: color-mix(in srgb, var(--ui-shell) 92%, transparent); }
+  .wallboard-brand { @apply flex min-w-0 items-center gap-2.5; }
+  .wallboard-brand img { @apply h-8 max-w-24 object-contain; }
+  .wallboard-brand div { @apply grid min-w-0; }
+  .wallboard-brand :is(strong, span) { @apply truncate; }
+  .wallboard-brand strong { @apply text-sm text-strong; }
+  .wallboard-brand span, .wallboard-status, [data-wallboard-updated] { @apply text-xs text-muted; }
+  .wallboard-counts, .wallboard-status, .wallboard-header-actions { @apply flex flex-wrap items-center gap-x-3.5 gap-y-2; }
+  .wallboard-counts, .wallboard-status { @apply max-lg:col-span-full; }
+  .wallboard-counts span { @apply text-xs text-muted; }
+  .wallboard-counts strong { @apply ml-1 font-mono text-sm text-strong; }
+  .wallboard-header-actions { @apply justify-end max-sm:justify-start; }
+  .wallboard-header-actions form { @apply m-0; }
+  .wallboard-connection { @apply inline-flex items-center gap-1.5 font-medium; }
+  .wallboard-connection::before { content: ""; @apply inline-block size-1.5 rounded-full bg-current; }
+  .wallboard-connection.live { @apply text-good-text; }
+  .wallboard-connection:is(.reconnecting, .delayed) { @apply text-warn-text; }
+  .wallboard-connection.failed { @apply text-bad-text; }
+  .wallboard-main { @apply box-border w-full p-3 max-sm:p-2; }
+  .wallboard-main .monitor-summary-cards { @apply mb-3; }
+  .wallboard-main .monitor-live-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); container-type: inline-size; }
+  .network-wallboard[data-wallboard-columns="2"] .monitor-live-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .network-wallboard[data-wallboard-columns="3"] .monitor-live-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .network-wallboard[data-wallboard-columns="4"] .monitor-live-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .network-wallboard[data-wallboard-columns="5"] .monitor-live-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .network-wallboard[data-wallboard-columns="6"] .monitor-live-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .network-wallboard[data-wallboard-columns="8"] .monitor-live-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  @media (max-width: 1150px) { .network-wallboard[data-wallboard-columns]:not([data-wallboard-columns="auto"]) .monitor-live-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); } }
+  @media (max-width: 620px) { .wallboard-main .monitor-live-grid { grid-template-columns: 1fr; } }
+  .wallboard-main .monitor-card { container-type: inline-size; }
+  .network-wallboard[data-wallboard-density="compact"] .monitor-card { @apply p-3; }
+  .network-wallboard[data-wallboard-density="compact"] .monitor-card-chart { height: 130px; }
+  .network-wallboard[data-wallboard-density="dense"] .monitor-card { @apply p-2.5; }
+  .network-wallboard[data-wallboard-density="dense"] .monitor-card-chart { height: 82px; }
+  .network-wallboard[data-wallboard-density="dense"] .monitor-state-reason { display: none; }
+  .network-wallboard[data-wallboard-density="dense"] .monitor-meta { @apply my-2; }
+  .network-wallboard[data-show-graphs="false"] .monitor-card-chart-shell,
+  .network-wallboard[data-show-summary="false"] [data-wallboard-summary],
+  .network-wallboard[data-show-actions="false"] .monitor-card-actions,
+  .network-wallboard[data-show-ip-addresses="false"] .monitor-card-ip,
+  .network-wallboard[data-show-last-result="false"] .monitor-last-result,
+  .network-wallboard[data-show-rolling-average="false"] .monitor-rolling-average,
+  .network-wallboard[data-show-availability="false"] .monitor-availability,
+  .network-wallboard[data-show-header="false"] .wallboard-header { display: none; }
+  .network-wallboard.is-editing-layout[data-show-actions="false"] .monitor-card-actions { display: flex !important; }
+  .network-wallboard.is-editing-layout[data-show-actions="false"] .monitor-card-actions > :not(.monitor-keyboard-order) { display: none; }
+  .wallboard-floating-controls { @apply fixed right-3 top-3 z-20 hidden; }
+  .network-wallboard[data-show-header="false"] .wallboard-floating-controls { @apply inline-flex; }
+  .is-editing-layout .monitor-card { outline: 1px dashed var(--ui-accent-line); }
+  .monitor-card.is-dragging { @apply opacity-55; }
+
+  @container (max-width: 430px) {
+    .monitor-card .monitor-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .monitor-card :is(.monitor-rolling-average, .monitor-card-actions) { display: none; }
+    .monitor-card .monitor-card-chart { height: 120px; }
+  }
+  @container (max-width: 310px) {
+    .monitor-card :is(.monitor-card-ip, .monitor-state-reason, .monitor-last-result) { display: none; }
+    .monitor-card .monitor-meta { grid-template-columns: minmax(0, 1fr); }
+    .monitor-card .monitor-card-chart { height: 80px; }
+  }
+
+  /* controls drawer */
+  .wallboard-controls { @apply fixed right-3 top-3 z-[60] box-border grid max-h-[calc(100vh-1.5rem)] w-[min(340px,calc(100vw-1.5rem))] gap-3 overflow-auto rounded-xl border border-line bg-panel p-4 shadow-pop; }
+  .wallboard-controls[hidden] { display: none; }
+  .wallboard-controls > label:not(.checkbox-row) { @apply grid gap-1.5 text-sm font-medium text-strong; }
+  .wallboard-controls-heading { @apply flex items-start justify-between; }
+  .wallboard-controls-heading div { @apply grid; }
+  .wallboard-controls-heading strong { @apply text-strong; }
+  .wallboard-controls-heading small { @apply text-xs text-muted; }
+  .wallboard-toggle-list { @apply grid gap-2; }
+  .wallboard-refresh-control { @apply border-b border-line pb-3; }
+  .wallboard-refresh-control small { @apply text-xs font-normal leading-snug text-muted; }
+
+  /* passcode page */
+  .wallboard-challenge-page { @apply m-0 flex min-h-svh items-center justify-center bg-bg p-5; }
+  .wallboard-challenge { @apply box-border w-full max-w-md p-7; }
+  .wallboard-challenge-brand { @apply mb-5 flex items-center gap-2.5 font-semibold text-strong; }
+  .wallboard-challenge-brand img { @apply h-8 max-w-28 object-contain; }
+  .wallboard-challenge h1 { @apply mb-1 text-xl; }
+  .wallboard-challenge > p { @apply mb-4 text-sm text-muted; }
+  .wallboard-challenge form { @apply grid gap-3.5; }
+  .wallboard-challenge form > label:not(.checkbox-row) { @apply grid gap-1.5 text-sm font-medium text-strong; }
+}
