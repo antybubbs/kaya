@@ -19,6 +19,8 @@
 @import "./modules/dns.css";
 @import "./modules/monitor.css";
 @import "./modules/wallboard.css";
+@import "./modules/traffic.css";
+@import "./modules/performance.css";
 
 @source "../app/templates";
 @source "../app/static/js";
