@@ -16,6 +16,7 @@
 @import "./content.css";
 @import "./modules/dashboard.css";
 @import "./modules/networking.css";
+@import "./modules/dns.css";
 
 @source "../app/templates";
 @source "../app/static/js";
@@ -90,6 +91,8 @@
   --ui-chart-2: #0ea5e9;
   --ui-chart-3: #10b981;
   --ui-chart-4: #a855f7;
+  --ui-chart-5: #14b8a6;
+  --ui-chart-6: #f43f5e;
   --ui-overlay: rgb(9 9 11 / 0.45);
   --ui-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
   --ui-shadow-lg: 0 16px 40px -12px rgb(0 0 0 / 0.18);

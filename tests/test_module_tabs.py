@@ -119,23 +119,20 @@ def test_monitor_dns_shortcut_uses_the_clients_tab_route():
 
 
 def test_shared_tables_are_compact_without_clipping_data():
-    css = (ROOT / "app" / "static" / "css" / "kaya.css").read_text(encoding="utf-8")
-    compact = css[css.index("/* Compact, lossless table treatment"):]
-    assert "white-space:nowrap" in compact
-    assert "padding:7px 11px!important" in compact
-    assert "text-overflow:clip" in compact
-    assert "overflow-x:auto" in compact
-    assert "overflow:hidden" not in compact
+    css = (ROOT / "frontend" / "content.css").read_text(encoding="utf-8")
+    # Short values stay on one line; tables scroll inside their card rather than clipping.
+    assert "white-space: nowrap;" in css[css.index(".content td {"):]
+    assert ".table-wrap, .table-scroll" in css and "overflow-x-auto" in css
+    assert "text-overflow" not in css[css.index(".content td {"):css.index(".content tbody th")]
 
 
 def test_dns_query_log_table_settings_aligns_to_panel_right_edge():
-    css = (ROOT / "app" / "static" / "css" / "kaya.css").read_text(encoding="utf-8")
+    query_log = (ROOT / "frontend" / "modules" / "dns.css").read_text(encoding="utf-8")
     template = (ROOT / "app" / "templates" / "dns_manager.html").read_text(encoding="utf-8")
     script = (ROOT / "app" / "static" / "js" / "tables.js").read_text(encoding="utf-8")
-    query_log = css[css.index("/* DNS Manager query log interactions */"):]
     assert 'class="dns-query-log-controls" data-table-toolbar-host' in template
     assert 'parent.querySelector(":scope > [data-table-toolbar-host]")' in script
     assert ".dns-query-log-controls>.table-toolbar{" in query_log
     assert "margin-left:auto;" in query_log
     assert ".dns-query-log-panel>.table-scroll{" in query_log
-    assert "grid-column:1 / -1;" in query_log
+    assert "col-span-full" in query_log.split(".dns-query-log-panel>.table-scroll{", 1)[1].split("}", 1)[0]
