@@ -201,7 +201,7 @@ compose config --quiet
 export PROJECT ROOT APP_IMAGE TEST_IMAGE SOURCE_IMAGE TARGET_IMAGE PORT ROOT_DIR PRE_UPGRADE_ARCHIVE
 export -f compose tests app_exec wait_ready start_stack setup_token smoke revision server_version latest_archive backup verify_backup preflight post_verify replace_image preflight_failure_preserves_source unsupported_major_probe role_privileges locale_inventory extension_inventory sequence_validation representative_data post_write worker_write retained_sqlite restore_app failed_after_image_replacement_recovers no_major_or_downgrade security_review
 
-scenario 1 "Current supported PostgreSQL pin identified" grep -q 'postgres:16.14' docker-compose.yml
+scenario 1 "Current supported PostgreSQL pin identified" grep -q 'postgres:16.16' docker-compose.yml
 scenario 2 "PostgreSQL 16 platform contract" tests python -c 'from app.db.platform_compatibility import SUPPORTED_POSTGRES_MAJOR; assert SUPPORTED_POSTGRES_MAJOR == 16'
 scenario 3 "Patch-upgrade preflight" start_stack
 ROLE_BEFORE="$(role_metadata)"
@@ -220,7 +220,7 @@ CURRENT_ALEMBIC_HEAD="$(docker run --rm --entrypoint python "$APP_IMAGE" /app/sc
 export CURRENT_ALEMBIC_HEAD
 scenario 14 "Same data volume reused" bash -c 'test "$(revision)" = "$CURRENT_ALEMBIC_HEAD"'
 scenario 15 "New PostgreSQL 16.x starts" bash -c 'wait_ready'
-scenario 16 "PostgreSQL server version changed as expected" bash -c '[[ "$(server_version)" == 16.14* ]]'
+scenario 16 "PostgreSQL server version changed as expected" bash -c '[[ "$(server_version)" == 16.16* ]]'
 scenario 17 "Kaya reconnects" post_verify
 scenario 18 "SQLAlchemy pool recovers" post_verify
 scenario 19 "Existing data preserved" bash -c 'compose exec -T postgres psql -U kaya -d kaya -Atc "select count(*) from users" | tail -n 1 | grep -q "[1-9]"'

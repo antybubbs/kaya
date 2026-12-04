@@ -138,7 +138,7 @@ Open your browser:
 http://SERVER-IP:8080/setup
 ```
 
-Kaya works without an environment file, I wanted this to be easier to install. The default stack uses PostgreSQL 16.14 on a private Compose network and accepts the hostname or IP address you use to reach it, whether that is direct Docker port access or a reverse proxy such as NetBird.
+Kaya works without an environment file, I wanted this to be easier to install. The default stack uses PostgreSQL 16.16 on a private Compose network and accepts the hostname or IP address you use to reach it, whether that is direct Docker port access or a reverse proxy such as NetBird.
 
 For hardened installs, set `ALLOWED_HOSTS` to your known hostnames or IPs in your compose file. When `ALLOWED_HOSTS` is blank, Kaya does not enforce host filtering.
 
@@ -168,7 +168,7 @@ My suggestion, install Kaya and sort the settings out in your Site Administratio
 # Docker Compose
 
 The repository's `docker-compose.yml` is the supported production stack. It
-starts Kaya, PostgreSQL 16.14, the secure-send gateway and guacd. PostgreSQL
+starts Kaya, PostgreSQL 16.16, the secure-send gateway and guacd. PostgreSQL
 is private to the Compose network and is persisted in the Docker volume
 `kaya_postgres_data`; it is not published on host port 5432. Existing SQLite
 installations use the separate, explicit `docker-compose.upgrade.yml` override

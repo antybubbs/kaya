@@ -171,7 +171,7 @@ KAYA_RUNTIME_GID="$(docker run --rm --entrypoint sh "$IMAGE_A" -c 'id -g kaya')"
 export PHASE7D_PROJECT="${PROJECT_PREFIX}_config" PHASE7D_ROOT="$RUN_ROOT/config"
 export PHASE7D_IMAGE="$IMAGE_A" PHASE7D_HTTP_PORT=18090 PHASE7D_GATEWAY_PORT=18990
 docker compose -p "$PHASE7D_PROJECT" -f "$PRIMARY_FILE" -f "$OVERRIDE_FILE" config --quiet
-grep -q 'postgres:16.14' <(docker compose -p "$PHASE7D_PROJECT" -f "$PRIMARY_FILE" -f "$OVERRIDE_FILE" config)
+grep -q 'postgres:16.16' <(docker compose -p "$PHASE7D_PROJECT" -f "$PRIMARY_FILE" -f "$OVERRIDE_FILE" config)
 ! grep -q '5432:' <(docker compose -p "$PHASE7D_PROJECT" -f "$PRIMARY_FILE" -f "$OVERRIDE_FILE" config)
 docker compose -p "$PHASE7D_PROJECT" -f "$PRIMARY_FILE" -f "$UPGRADE_FILE" -f "$OVERRIDE_FILE" config --quiet
 grep -q 'sqlite-postgres-upgrade:' <(docker compose -p "$PHASE7D_PROJECT" -f "$PRIMARY_FILE" -f "$UPGRADE_FILE" -f "$OVERRIDE_FILE" config)

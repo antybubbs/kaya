@@ -73,3 +73,65 @@ The shared public evaluation deployment and its cross-cutting application mode w
 - Agents receive decrypted backup credentials and backup keys when jobs are dispatched.
 - Background jobs run in the web process.
 - Multi-replica deployments could duplicate polling and job processing.
+
+## Runtime maintenance residual risks
+
+The December 2026 runtime maintenance uses Python 3.12.16, Node 24.23.0,
+PostgreSQL 16.16, `npm ci`, and supported Debian package updates. The final
+Kaya image has no fixable HIGH or CRITICAL findings when Trivy is run with
+`--ignore-unfixed`. The non-ignored scan still reports Debian vulnerabilities
+for which the current Debian 12 metadata provides no fixed version. These are
+recorded here as pending owner acceptance for production release; no blanket
+Trivy exclusion is used.
+
+### Kaya application image
+
+The unique CRITICAL findings currently reported by Trivy are:
+
+| CVE | Component | Remediation status | Practical exposure and mitigation | Review trigger |
+|---|---|---|---|---|
+| CVE-2023-45853 | zlib1g | No fixed version reported by current Debian metadata | Relevant to crafted compressed input. Kaya does not expose a general decompression endpoint; keep package current and constrain upload/media processing. | Debian fix or Trivy vendor-status change |
+| CVE-2023-6879 | libaom3 | No fixed version reported | Relevant to crafted AV1/media input through ffmpeg. Media conversion is bounded and authenticated; update Debian multimedia packages when fixed. | Debian/ffmpeg security update |
+| CVE-2025-47917 | libmbedcrypto7 | No fixed version reported | Transitive multimedia/crypto exposure, not a Kaya protocol endpoint. Keep image refreshed and avoid untrusted media sources. | Debian fix or affected feature change |
+| CVE-2025-7458 | libsqlite3-0 | No fixed version reported | Local database parsing only; no attacker-controlled database file is accepted by normal deployment. Keep database files owner-controlled. | Debian SQLite fix |
+| CVE-2026-135736 | ffmpeg libraries | No fixed version reported | Media parsing risk if an authenticated user submits crafted media. Preserve authentication, size limits and isolated conversion. | Debian/ffmpeg fix |
+| CVE-2026-34873 / CVE-2026-34875 | libmbedcrypto7 | No fixed version reported | Same transitive crypto exposure as above; no direct network listener. | Debian fix |
+| CVE-2026-58016 | libglib2.0-0 | No fixed version reported | Transitive multimedia dependency; exposure depends on crafted media processing. | Debian/ffmpeg fix |
+| CVE-2026-60002 | openssh-client | No fixed version reported | Client-only package used for outbound Remote Manager connections; not an SSH server. Restrict destination, credentials and host-key policy. | Debian OpenSSH fix |
+| CVE-2026-6653 | libxml2 | No fixed version reported | XML parsing is limited to supported application/integration inputs; retain size and format validation. | Debian libxml2 fix |
+
+### Official PostgreSQL image
+
+The official `postgres:16.16` image remains required. Trivy reports these
+unique CRITICAL findings:
+
+| CVE | Component | Remediation status | Practical exposure and mitigation | Review trigger |
+|---|---|---|---|---|
+| CVE-2025-68121 | gosu Go stdlib `v1.24.6` | Fixed in newer Go releases, but not yet in the official gosu binary | gosu is a startup privilege-drop helper inside the PostgreSQL container, not a Kaya network endpoint. Retain official image, restrict container access and update when Docker Library publishes a rebuilt gosu. | New official PostgreSQL image or gosu release |
+| CVE-2026-6653 | PostgreSQL image libxml2 | No fixed version reported by current image metadata | PostgreSQL container dependency; exposure is through database-side library use, not Kaya HTTP. Keep the official image current and monitor Debian updates. | Official PostgreSQL image refresh |
+
+The same PostgreSQL image also has HIGH gosu/Go standard-library findings and
+Debian OpenSSL/zstd findings. These are genuine upstream results, not
+suppressed scanner records. A custom PostgreSQL image or unsupported package
+replacement is not an approved mitigation.
+
+### Dependency locking improvement
+
+The Python requirements file remains version-pinned but does not use pip hash
+locking. Hash-locked Python requirements are a separate future security
+improvement and are intentionally outside this maintenance change.
+
+### Production release checklist
+
+Before production release, obtain owner acceptance for the residual container
+findings above and complete:
+
+1. Two-node HA replication, synchronisation, failover and recovery validation
+   using disposable or approved non-production nodes.
+2. End-to-end Remote Manager SSH validation against a disposable SSH target.
+3. End-to-end Guacamole browser-session validation through the supported proxy
+   path, including authentication, connection and teardown.
+4. Re-run the Kaya and PostgreSQL Trivy scans, `pip-audit`, `npm audit`, the
+   full test suite, and `git diff --check` from the release candidate.
+5. Confirm no production database, live HA node, release tag or production
+   image is changed until the separate release approval is recorded.

@@ -1,6 +1,6 @@
 # SQLite lifecycle policy
 
-PostgreSQL 16.14 is Kaya's only production database authority.
+PostgreSQL 16.16 is Kaya's only production database authority.
 
 ## Supported uses of SQLite
 

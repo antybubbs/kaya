@@ -11,7 +11,7 @@ from sqlalchemy.engine import Engine
 
 
 SUPPORTED_POSTGRES_MAJOR = 16
-SUPPORTED_POSTGRES_IMAGE = "postgres:16.14"
+SUPPORTED_POSTGRES_IMAGE = "postgres:16.16"
 
 
 class DatabasePlatformCompatibilityError(RuntimeError):

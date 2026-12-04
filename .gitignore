@@ -6,6 +6,7 @@ postgres-backups/*
 !postgres-backups/.gitkeep
 data/secrets/
 __pycache__/
+node_modules/
 *.py[cod]
 .pytest_cache/
 .pytest-tmp-*/

@@ -4,7 +4,7 @@
 **Documentation version:** `dev`
 
 Kaya's supported production architecture is Docker Compose with PostgreSQL
-16.14 as the only production database authority. SQLite remains available for
+16.16 as the only production database authority. SQLite remains available for
 controlled legacy/recovery operations and local development; it cannot be a
 fresh-install database or a runtime fallback. See [SQLite lifecycle policy](sqlite-lifecycle-policy.md).
 The supported platform, PostgreSQL major-version guard, patch-update policy,
@@ -62,7 +62,7 @@ readiness; it does not expose a public HTTP endpoint.
 
 The stack starts Kaya, PostgreSQL, the secure-send gateway and guacd, waits for
 PostgreSQL health, and then runs Kaya's normal Alembic preparation. PostgreSQL
-is private to the Compose network and is pinned to `postgres:16.14`; port 5432
+is private to the Compose network and is pinned to `postgres:16.16`; port 5432
 is not published on the host. Complete the setup wizard at
 `http://SERVER-IP:8080/setup`.
 
@@ -145,7 +145,7 @@ Historical phase-specific Compose files used by CI remain under
 ## Compose Services
 
 - `kaya`
-- `postgres` using `postgres:16.14`
+- `postgres` using `postgres:16.16`
 - `secure-send-gateway`
 - `guacd` using `guacamole/guacd:1.6.0`
 
@@ -264,7 +264,7 @@ If using remote backup targets, verify credentials and mount/access behaviour ou
 ## PostgreSQL operations
 
 Kaya's PostgreSQL deployment includes an opt-in native backup worker in
-`ci/compose/docker-compose.phase8-ops.yml`. It uses the pinned `postgres:16.14` client,
+`ci/compose/docker-compose.phase8-ops.yml`. It uses the pinned `postgres:16.16` client,
 writes custom-format `pg_dump` archives to the persistent
 `KAYA_POSTGRES_BACKUP_DIR`, verifies each archive with `pg_restore --list` and
 a SHA-256 sidecar, and applies a count-based retention policy. The worker reads
@@ -295,7 +295,7 @@ readiness is exercised by the existing DB-backed application smoke path.
 
 PostgreSQL patch upgrades are a separate operation from Kaya application
 updates, legacy SQLite migration and future PostgreSQL major upgrades. The
-production image is explicitly pinned to `postgres:16.14`. Follow the
+production image is explicitly pinned to `postgres:16.16`. Follow the
 [PostgreSQL 16 patch-upgrade runbook](postgresql-patch-upgrade.md), create and
 verify a `pre_postgres_upgrade` backup, and run the read-only preflight before
 changing the image. Do not use `docker compose down -v`, do not mount a
@@ -306,7 +306,7 @@ backup is the authoritative database rollback mechanism.
 The supported architecture is:
 
 ```text
-Kaya -> PostgreSQL 16.14 container -> kaya_postgres_data volume
+Kaya -> PostgreSQL 16.16 container -> kaya_postgres_data volume
 ```
 
 The equivalent shell helper is `scripts/init-postgres-secret.sh`. The password
@@ -326,7 +326,7 @@ databases.
 
 `docker compose down` preserves `kaya_postgres_data`; `docker compose down -v`
 is destructive and is not a routine upgrade command. PostgreSQL major version
-16 is pinned to `postgres:16.14`, the current supported PostgreSQL 16 minor at
+16 is pinned to `postgres:16.16`, the current supported PostgreSQL 16 minor at
 the time of this Phase 3 implementation. PostgreSQL major versions receive
 five years of upstream support; PostgreSQL 16 is scheduled for support through
 9 November 2028. Minor updates may be applied deliberately within major 16;

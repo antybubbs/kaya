@@ -94,7 +94,7 @@ services:
     restart: unless-stopped
 
   postgres:
-    image: postgres:16.14
+    image: postgres:16.16
     restart: unless-stopped
     environment:
       POSTGRES_DB: kaya

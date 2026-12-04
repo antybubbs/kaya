@@ -1,4 +1,11 @@
-FROM python:3.12.11-slim
+FROM node:24-bookworm-slim AS node-dependencies
+
+WORKDIR /build
+
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
+
+FROM python:3.12.16-slim-bookworm
 
 ARG APP_VERSION=dev
 
@@ -12,15 +19,26 @@ WORKDIR /app
 RUN addgroup --system kaya \
     && adduser --system --ingroup kaya kaya \
     && apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg gosu iputils-ping nodejs npm openssh-client \
+    && apt-get install -y --no-install-recommends \
+        ffmpeg \
+        gosu \
+        iputils-ping \
+        openssh-client \
+        libpam-modules \
+        libpam-modules-bin \
+        libpam-runtime \
+        libpam0g \
+        libzstd1 \
+        zlib1g \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
 RUN python -m pip install --no-cache-dir "pip==26.2.2" \
-    && python -m pip install --no-cache-dir -r requirements.txt
+    && python -m pip install --no-cache-dir -r requirements.txt \
+    && python -m pip uninstall -y pip
 
-COPY package.json .
-RUN npm install --omit=dev --no-audit --no-fund
+COPY --from=node-dependencies /usr/local/bin/node /usr/local/bin/node
+COPY --from=node-dependencies /build/node_modules /app/node_modules
 
 COPY app ./app
 COPY scripts ./scripts

@@ -12,7 +12,7 @@ disposable_volume="${project}_volume"
 disposable_network="${project}_network"
 disposable_container="${project}_container"
 sentinel_created=false
-export PHASE12A_PROJECT="$project" PHASE12A_ROOT="$root" PHASE12A_POSTGRES_IMAGE="${PHASE12A_POSTGRES_IMAGE:-postgres:16.14}"
+export PHASE12A_PROJECT="$project" PHASE12A_ROOT="$root" PHASE12A_POSTGRES_IMAGE="${PHASE12A_POSTGRES_IMAGE:-postgres:16.16}"
 
 python scripts/kaya_validation_resources.py validate-project --project "$project"
 if [[ -L "$root" || ( -e "$root" && ! -d "$root" ) ]]; then

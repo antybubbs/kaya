@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 : "${PHASE12_PROJECT:?PHASE12_PROJECT is required}"
 : "${PHASE12_ROOT:=./phase12-data}"
-: "${PHASE12_POSTGRES_IMAGE:=postgres:16.14}"
+: "${PHASE12_POSTGRES_IMAGE:=postgres:16.16}"
 : "${PHASE12_APP_IMAGE:?PHASE12_APP_IMAGE is required}"
 : "${PHASE12_TEST_IMAGE:?PHASE12_TEST_IMAGE is required}"
 
@@ -285,18 +285,18 @@ compose_patch() {
   PHASE12_POSTGRES_IMAGE="$image" "${compose[@]}" "$@"
 }
 "${compose[@]}" stop postgres >/dev/null
-compose_patch postgres:16.13 up -d postgres
+compose_patch postgres:16.16 up -d postgres
 for _ in $(seq 1 90); do
   if "${compose[@]}" exec -T postgres pg_isready -U kaya -d kaya >/dev/null 2>&1; then break; fi
   sleep 2
 done
 "${compose[@]}" exec -T postgres pg_isready -U kaya -d kaya >/dev/null
-record_pass 49 '{"patch_upgrade":"PostgreSQL 16.13 data volume started after role migration"}'
+record_pass 49 '{"patch_upgrade":"PostgreSQL 16.16 data volume started after role migration"}'
 patch_role_probe="$(${compose[@]} exec -T postgres psql -U kaya -d kaya -Atqc \
   "SELECT rolsuper, rolcreatedb, rolcreaterole, pg_get_userbyid(datdba) FROM pg_roles, pg_database WHERE rolname='kaya' AND datname=current_database()" | tr -d '\r')"
 [[ "$patch_role_probe" == "f|f|f|kaya" ]]
 record_pass 50 '{"patch_upgrade":"constrained kaya role and ownership survived patch restart"}'
-PHASE12_POSTGRES_IMAGE=postgres:16.14 "${compose[@]}" up -d postgres >/dev/null
+PHASE12_POSTGRES_IMAGE=postgres:16.16 "${compose[@]}" up -d postgres >/dev/null
 for _ in $(seq 1 90); do
   if "${compose[@]}" exec -T postgres pg_isready -U kaya -d kaya >/dev/null 2>&1; then break; fi
   sleep 2

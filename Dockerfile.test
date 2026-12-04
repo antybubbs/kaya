@@ -1,10 +1,11 @@
-FROM python:3.12.11-slim
+FROM node:24-bookworm-slim AS node-runtime
+
+FROM python:3.12.16-slim-bookworm
 
 WORKDIR /workspace
 COPY requirements.txt /tmp/requirements.txt
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends nodejs \
-    && rm -rf /var/lib/apt/lists/* \
-    && pip install --no-cache-dir -r /tmp/requirements.txt pytest
+RUN pip install --no-cache-dir -r /tmp/requirements.txt pytest
+
+COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
 
 CMD ["python", "-m", "pytest", "-q"]
