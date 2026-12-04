@@ -21,6 +21,8 @@
 @import "./modules/wallboard.css";
 @import "./modules/traffic.css";
 @import "./modules/performance.css";
+@import "./modules/infrastructure.css";
+@import "./modules/asset_detail.css";
 
 @source "../app/templates";
 @source "../app/static/js";
