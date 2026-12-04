@@ -30,6 +30,7 @@
 @import "./modules/remote.css";
 @import "./modules/ha.css";
 @import "./modules/admin.css";
+@import "./modules/auth.css";
 
 @source "../app/templates";
 @source "../app/static/js";

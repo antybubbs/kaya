@@ -52,7 +52,7 @@ def test_obsolete_idp_integration_sidebar_item_is_removed():
 def test_login_redesign_keeps_accessible_auth_controls_and_local_assets():
     template = Path("app/templates/login.html").read_text(encoding="utf-8")
     script = Path("app/static/js/login.js").read_text(encoding="utf-8")
-    stylesheet = Path("app/static/css/login.css").read_text(encoding="utf-8")
+    stylesheet = Path("frontend/modules/auth.css").read_text(encoding="utf-8")
 
     assert 'name="csrf_token"' in template
     assert 'name="email"' in template
@@ -77,7 +77,7 @@ def test_login_redesign_keeps_accessible_auth_controls_and_local_assets():
 
 
 def test_login_mobile_layout_is_single_column_without_horizontal_overflow():
-    stylesheet = Path("app/static/css/login.css").read_text(encoding="utf-8")
+    stylesheet = Path("frontend/modules/auth.css").read_text(encoding="utf-8")
 
     assert "overflow-x: hidden" in stylesheet
     assert "@media (max-width: 820px)" in stylesheet
