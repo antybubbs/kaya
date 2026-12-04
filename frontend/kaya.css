@@ -376,7 +376,9 @@
 @layer components {
   .app-main { @apply flex min-h-svh min-w-0 flex-col lg:pl-64; transition: padding .15s ease; }
   body.sidebar-collapsed .app-main { @apply lg:pl-16; }
-  .content { @apply mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8; }
+  /* The workspace fills the space between the sidebar and the window edge; individual forms
+     and wizards keep their own width limits. 24px gutters on desktop, 16px on phones. */
+  .content { @apply w-full min-w-0 flex-1 px-4 py-6 sm:px-6; }
   .content.remote-main { @apply max-w-none flex-none p-0; }
 
   /* sidebar */
@@ -447,7 +449,7 @@
   }
 
   /* top bar */
-  .app-topbar { @apply sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b border-line px-4 backdrop-blur sm:px-6 lg:px-8;
+  .app-topbar { @apply sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b border-line px-4 backdrop-blur sm:px-6;
     background: color-mix(in srgb, var(--ui-bg) 82%, transparent); padding-top: env(safe-area-inset-top, 0px); }
   .breadcrumbs { @apply flex min-w-0 items-center gap-1.5 text-sm text-muted; }
   .breadcrumb-item { @apply hidden truncate text-muted no-underline hover:text-strong sm:inline; }

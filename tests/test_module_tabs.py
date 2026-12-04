@@ -2,6 +2,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from jinja2 import Environment, FileSystemLoader
+from app.core.icons import icon
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +37,7 @@ def test_remote_manager_uses_the_documented_workspace_exception():
 
 def test_remote_manager_settings_link_is_server_rendered_for_admins_only():
     environment = Environment(loader=FileSystemLoader(ROOT / "app" / "templates"), autoescape=True)
+    environment.globals["icon"] = icon  # registered the same way in app/core/templating.py
     template = environment.get_template("_remote_host_rail.html")
 
     admin_html = template.render(user=SimpleNamespace(role="admin"), rows=[])

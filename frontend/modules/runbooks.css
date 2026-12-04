@@ -249,22 +249,22 @@
   @media(max-width:1100px) {
     .runbook-dashboard-header { grid-template-columns: 1fr auto; }
     .runbook-global-search { grid-column: 1/-1; grid-row: 2; }
-    .runbook-overview-grid { grid-template-columns: repeat(2,1fr); }
-    .runbook-dashboard-columns { grid-template-columns: 1fr; }
+    .runbook-overview-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .runbook-dashboard-columns { grid-template-columns: minmax(0,1fr); }
     .runbook-dashboard-rail { grid-template-columns: repeat(2,1fr); }
     .runbook-workspace-header { grid-template-columns: auto 1fr; }
     .runbook-workspace-actions { grid-column: 1/-1; justify-content: flex-end; }
     .runbook-save-state { margin-right: auto; }
   }
   @media(max-width:760px) {
-    .runbook-dashboard-shell { grid-template-columns: 1fr; }
+    .runbook-dashboard-shell { grid-template-columns: minmax(0,1fr); }
     .runbook-module-nav { display: flex; overflow: auto; position: static; }
     .runbook-module-nav a { white-space: nowrap; }
     .runbook-nav-label { display: none; }
     .runbook-dashboard-header { display: flex; flex-wrap: wrap; }
     .runbook-global-search { order: 3; width: 100%; }
     .runbook-header-actions { margin-left: auto; }
-    .runbook-overview-grid, .runbook-dashboard-rail { grid-template-columns: 1fr; }
+    .runbook-overview-grid, .runbook-dashboard-rail { grid-template-columns: minmax(0,1fr); }
     .runbook-feed-row { grid-template-columns: auto minmax(0,1fr); }
     .runbook-row-actions { grid-column: 2; }
     .runbook-inline-create, .runbook-inline-create form { grid-template-columns: 1fr; }

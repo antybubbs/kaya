@@ -15,24 +15,24 @@
   {% if is_popout %}
   <header class="remote-popout-tabbar">
     <div class="remote-popout-tab active">
-      <span class="remote-tab-icon">{% if remote.protocol == 'rdp' %}RDP{% elif remote.protocol == 'vnc' %}VNC{% else %}&gt;_{% endif %}</span>
+      <span class="remote-tab-icon">{{ icon("terminal" if remote.protocol == 'ssh' else "monitor", "remote-tool-icon") }}</span>
       <span class="remote-tab-title">{{ remote_label }}</span>
       <span class="remote-tab-protocol">{{ remote.protocol|upper }}</span>
       {% if remote.protocol == 'vnc' %}
       <div class="remote-input-menu" data-remote-input-menu>
-        <button type="button" class="remote-tab-tool remote-input-toggle" data-remote-input-toggle disabled aria-haspopup="menu" aria-expanded="false" title="Choose VNC input mode">INPUT</button>
+        <button type="button" class="remote-tab-tool remote-input-toggle" data-remote-input-toggle disabled aria-haspopup="menu" aria-expanded="false" title="Choose VNC input mode" aria-label="Choose VNC input mode">{{ icon("mouse-pointer-click", "remote-tool-icon") }}<span class="sr-only" data-remote-input-label>Input</span></button>
         <div class="remote-input-list" data-remote-input-list hidden role="menu"></div>
       </div>
       {% endif %}
       {% if remote.protocol in ['rdp', 'vnc'] %}
       <div class="remote-keys-menu" data-remote-keys-menu>
-        <button type="button" class="remote-tab-tool remote-keys-toggle" data-remote-keys-toggle disabled aria-haspopup="menu" aria-expanded="false" title="Send special keys">Keys</button>
+        <button type="button" class="remote-tab-tool remote-keys-toggle" data-remote-keys-toggle disabled aria-haspopup="menu" aria-expanded="false" title="Send special keys" aria-label="Send special keys">{{ icon("keyboard", "remote-tool-icon") }}</button>
         <div class="remote-keys-list" data-remote-keys-list hidden role="menu"></div>
       </div>
       {% endif %}
       {% if recording_enabled|default(false) %}
       <span class="remote-recording-tools remote-recording-tools-inline" data-recording-tools>
-      <button type="button" data-recording-toggle disabled>Record</button>
+      <button type="button" class="remote-tab-tool remote-tab-record-text" data-recording-toggle disabled>Record</button>
       <span data-recording-status>Ready</span>
       </span>
       {% endif %}

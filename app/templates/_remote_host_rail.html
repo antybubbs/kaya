@@ -5,8 +5,8 @@
       <span>{{ rows|length }}</span>
     </div>
     {% if user.role == 'admin' %}
-    <a class="button secondary remote-host-settings-link" href="/remote-manager/settings">
-      <span aria-hidden="true">&#9881;</span>
+    <a class="remote-tool-button remote-host-settings-link" href="/remote-manager/settings">
+      {{ icon("settings", "remote-tool-icon") }}
       <span>Settings</span>
     </a>
     {% endif %}
@@ -17,8 +17,8 @@
       <input type="search" data-remote-search placeholder="Search hosts...">
     </label>
     <div class="remote-host-toolbar" aria-label="Host tools">
-      {% if remote_label_fn is not defined %}<button class="button secondary" type="button" title="Group hosts by IP/WAN category" data-remote-group-toggle>Grp</button>{% endif %}
-      <a class="button secondary" href="/networking/vlan-ip-manager/new" title="Add host" data-remote-host-add>+</a>
+      {% if remote_label_fn is not defined %}<button class="remote-tool-button remote-group-toggle" type="button" title="Group hosts by IP/WAN category" data-remote-group-toggle>{{ icon("list", "remote-tool-icon remote-group-icon-list") }}{{ icon("layers", "remote-tool-icon remote-group-icon-group") }}<span data-remote-group-label>Group</span></button>{% endif %}
+      <a class="remote-tool-button is-icon" href="/networking/vlan-ip-manager/new" title="Add host" aria-label="Add host" data-remote-host-add>{{ icon("plus", "remote-tool-icon") }}</a>
     </div>
   </div>
   <div class="remote-host-list">

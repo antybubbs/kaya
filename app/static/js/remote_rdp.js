@@ -68,7 +68,7 @@ if (root) {
     const available = protocol === "vnc" && connected && displayReady && !inputModeChanging;
     if (inputToggle) {
       inputToggle.disabled = !available;
-      inputToggle.textContent = inputMode === "view-only" ? "View only" : "Input";
+      (inputToggle.querySelector("[data-remote-input-label]") || inputToggle).textContent = inputMode === "view-only" ? "View only" : "Input";
     }
     if (inputList) inputList.querySelectorAll("button").forEach((button) => {
       button.disabled = !available;
