@@ -1,4 +1,4 @@
-const CACHE_VERSION = "kaya-static-v4";
+const CACHE_VERSION = "kaya-static-v5";
 const scopePath = new URL(self.registration.scope).pathname.replace(/\/$/, "");
 const staticPath = `${scopePath}/static`;
 const OFFLINE_URL = `${staticPath}/offline.html`;
@@ -7,8 +7,7 @@ const PRECACHE_URLS = [
   `${staticPath}/brand/kaya-favicon-192.png`,
   `${staticPath}/brand/kaya-favicon-512.png`,
   `${staticPath}/brand/kaya-apple-touch-icon-180.png`,
-  `${staticPath}/css/sidebar.css`,
-  `${staticPath}/images/sidebar/sidebar-infrastructure-bg.webp`
+  `${staticPath}/css/kaya-ui.css`
 ];
 
 self.addEventListener("install", (event) => {

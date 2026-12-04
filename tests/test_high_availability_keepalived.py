@@ -280,6 +280,7 @@ def test_deployment_ui_and_agent_protocol_keep_dhcp_outside_keepalived_setup():
     assert "data-ha-deployment-role" in template
     assert "Preferred and Backup show the configured priority" in template
     assert "Node configuration fingerprint" in template
+    assert ".ha-agent-diagnostic" in stylesheet
     # hidden diagnostics stay hidden through the global [hidden] rule in the base layer
     assert "[hidden] { display: none !important; }" in Path("frontend/kaya.css").read_text(encoding="utf-8")
     assert "updateDeploymentLiveStatus(data.nodes)" in shared_live_script

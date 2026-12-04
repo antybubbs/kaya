@@ -57,38 +57,26 @@ def test_contextual_administration_items_are_omitted_for_editor_and_viewer_roles
 
 
 def test_shared_navigation_styles_keep_settings_separate_and_mobile_reachable():
-    css = (ROOT / "app" / "static" / "css" / "kaya.css").read_text(encoding="utf-8")
-    assert ".module-nav__pages" in css
-    assert "overflow-x:auto" in css
-    assert ".module-nav__actions" in css
-    assert "margin-left:auto" in css
-    assert ":focus-visible" in css
-    active_rule = css[css.index(".module-nav__pages>a.active"):css.index(".module-nav__pages>a:focus-visible")]
-    assert "box-shadow:none" in active_rule
-    assert "inset 0 -2px" not in active_rule
+    css = (ROOT / "frontend" / "content.css").read_text(encoding="utf-8")
+    assert ".module-nav__pages { @apply flex min-w-0 flex-1 gap-1 overflow-x-auto; }" in css
+    assert ".module-nav__actions { @apply ml-auto flex items-center; }" in css
+    # Active tabs use the design's accent underline, not an inset shadow.
+    active_rule = css[css.index(".module-nav a.active"):]
+    active_rule = active_rule[:active_rule.index("}")]
+    assert "border-accent" in active_rule and "inset" not in active_rule
+    assert ":focus-visible" in (ROOT / "frontend" / "kaya.css").read_text(encoding="utf-8")
 
 
-def test_refresh_theme_keeps_desktop_tabs_out_of_a_scroll_container():
-    # The refresh's -1px tab underline offset overflows .module-nav__pages vertically, and kaya.css
-    # makes that strip overflow-x:auto everywhere, which left a live scroll container on desktop.
-    css = (ROOT / "app" / "static" / "css" / "kaya-refresh.css").read_text(encoding="utf-8")
-    desktop = css[css.index("@media (min-width:1024px){"):]
-    desktop = desktop[:desktop.index("}\n}") + 1]
-    assert ".module-nav,.module-nav__pages{overflow:visible!important}" in desktop
-    assert ".module-nav__pages{flex-wrap:wrap!important}" in desktop
-    narrow = css[css.index("@media (max-width:1023px){"):]
-    narrow = narrow[:narrow.index("}\n}") + 1]
-    # Narrow screens keep kaya.css's sideways scrolling, but never a vertical scroll.
-    assert ".module-nav__pages{overflow-y:hidden!important}" in narrow
-    assert "overflow-x" not in narrow
+def test_desktop_tabs_are_not_a_scroll_container_and_narrow_tabs_scroll_sideways_only():
+    css = (ROOT / "frontend" / "content.css").read_text(encoding="utf-8")
+    assert "@media (min-width: 1024px) { .module-nav__pages { overflow: visible; flex-wrap: wrap; } }" in css
+    narrow = css[css.index("@media (max-width: 1023px) {"):]
+    assert ".module-nav__pages { overflow-y: hidden;" in narrow
 
 
-def test_refresh_theme_keeps_card_inset_around_edge_to_edge_tables():
-    css = (ROOT / "app" / "static" / "css" / "kaya-refresh.css").read_text(encoding="utf-8")
-    table_card = ".panel:is(:has(> table),:has(> .table-scroll),:has(> .table-wrap))"
-    # The card itself still gives its table the full width ...
-    assert ".panel:has(> table),.panel:has(> .table-scroll),.panel:has(> .table-wrap){padding:0!important;overflow:hidden}" in css
-    # ... while every other child keeps the canonical 20px inset and vertical breathing room.
-    assert f"{table_card}>:not(table,.table-scroll,.table-wrap){{padding-left:20px!important;padding-right:20px!important}}" in css
-    assert f"{table_card}>:not(table,.table-scroll,.table-wrap,header,.panel-heading,.runbook-section-header):first-child{{padding-top:16px!important}}" in css
-    assert f"{table_card}>:not(table,.table-scroll,.table-wrap):last-child{{padding-bottom:16px!important}}" in css
+def test_table_cards_run_tables_edge_to_edge_and_keep_the_inset_elsewhere():
+    css = (ROOT / "frontend" / "content.css").read_text(encoding="utf-8")
+    assert ".panel:has(> table), .panel:has(> .table-wrap), .panel:has(> .table-scroll), .panel:has(> .ad-table-scroll) { @apply overflow-hidden p-0; }" in css
+    assert "> :not(table, .table-wrap, .table-scroll, .ad-table-scroll, script, form[hidden]) { @apply px-5; }" in css
+    assert ":first-child { @apply pt-4; }" in css
+    assert ":last-child { @apply pb-4; }" in css

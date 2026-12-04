@@ -104,12 +104,13 @@ def test_contextual_administration_is_not_duplicated_globally():
     assert '<header><span>Categories</span></header>' not in settings
 
 
-def test_shared_tabs_do_not_restore_the_orange_bottom_border():
-    css = (ROOT / "app" / "static" / "css" / "kaya.css").read_text(encoding="utf-8")
-    shared = css[css.index("/* Shared module navigation."):]
-    assert ".module-tabs" in shared
-    assert "box-shadow:none!important" in shared
-    assert "overflow-x:auto" in shared
+def test_shared_tabs_use_the_accent_underline_and_scroll_sideways():
+    css = (ROOT / "frontend" / "content.css").read_text(encoding="utf-8")
+    assert ".module-nav, .module-tabs, .compute-tabs, .category-tabs { @apply mb-6 flex flex-wrap items-end" in css
+    active = css[css.index(".module-nav a.active"):]
+    assert "@apply border-accent text-strong; }" in active[:active.index("}") + 1]
+    assert "box-shadow" not in active[:active.index("}")]
+    assert "overflow-x-auto" in css
 
 
 def test_monitor_dns_shortcut_uses_the_clients_tab_route():

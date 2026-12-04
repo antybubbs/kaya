@@ -46,7 +46,7 @@
   .rack-unit:not(.occupied)::after { content: "empty"; @apply block px-2 py-px text-right text-[11px] text-faint; }
   .rack-unit.drop-target { box-shadow: inset 0 0 0 2px var(--ui-accent); }
   .rack-device { --device-color: var(--ui-accent); @apply relative z-[1] col-start-1 flex min-h-0 cursor-grab select-none flex-col justify-center overflow-hidden rounded-[3px] px-3 py-1 text-white;
-    background: linear-gradient(90deg, var(--device-color), color-mix(in srgb, var(--device-color) 55%, var(--ui-sunken))); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .15); }
+    background: linear-gradient(90deg, var(--device-color), color-mix(in srgb, var(--device-color) 55%, var(--ui-sunken))); box-shadow: inset 0 0 0 1px color-mix(in srgb, black 15%, transparent); }
   .rack-device :is(strong, span, small) { @apply truncate; }
   .rack-device strong { @apply text-xs font-semibold; }
   .rack-device :is(span, small) { @apply text-[11px] opacity-90; }
@@ -58,7 +58,7 @@
   .rack-device-2u small { display: none; }
   .rack-device-2u strong { @apply text-[10px] leading-tight; }
   .rack-device-resize { @apply absolute bottom-0.5 right-0.5 h-[11px] min-h-[11px] w-3.5 cursor-ns-resize rounded border border-white/40 bg-black/50 p-0 shadow-none hover:bg-black/70; }
-  .rack-device-resize::before { content: ""; @apply block size-full; background: repeating-linear-gradient(180deg, transparent 0 2px, rgb(255 255 255 / .6) 2px 3px); }
+  .rack-device-resize::before { content: ""; @apply block size-full; background: repeating-linear-gradient(180deg, transparent 0 2px, color-mix(in srgb, white 60%, transparent) 2px 3px); }
 
   /* side panel */
   .rack-side-panel { @apply grid min-w-0 gap-4; }

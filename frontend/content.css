@@ -53,6 +53,13 @@
   .module-nav__actions { @apply ml-auto flex items-center; }
   .module-nav__settings { @apply -mb-px inline-flex items-center gap-1.5 px-2 pb-2.5 text-sm text-muted no-underline hover:text-strong; }
   .module-nav__badge { @apply ml-0.5; }
+  /* Desktop tabs wrap instead of becoming a scroll container; narrow screens scroll sideways only. */
+  @media (min-width: 1024px) { .module-nav__pages { overflow: visible; flex-wrap: wrap; } }
+  @media (max-width: 1023px) {
+    .module-nav__pages { overflow-y: hidden; overscroll-behavior-inline: contain; }
+    .module-nav__pages > a, .module-nav__actions > a { min-height: 44px; }
+    .settings-internal-sidebar { max-height: min(42dvh, 360px); overflow: auto; }
+  }
 
   /* ------------------------------------------------ cards / panels */
   .panel, .record-panel, .remote-settings-card, .about-panel, .settings-card, .authentication-card, .profile-page-card, .user-editor-card {

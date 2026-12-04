@@ -32,8 +32,8 @@ def test_service_worker_only_caches_safe_get_assets():
 
 def test_mobile_shell_and_pwa_metadata_are_global():
     base = (ROOT / "app" / "templates" / "base.html").read_text(encoding="utf-8")
-    responsive = (STATIC / "css" / "responsive.css").read_text(encoding="utf-8")
-    core_styles = (STATIC / "css" / "kaya.css").read_text(encoding="utf-8")
+    shell = (ROOT / "frontend" / "kaya.css").read_text(encoding="utf-8")
+    content = (ROOT / "frontend" / "content.css").read_text(encoding="utf-8")
     assert 'viewport-fit=cover' in base
     assert 'rel="manifest"' in base
     assert "data-mobile-nav-toggle" in base
@@ -41,29 +41,25 @@ def test_mobile_shell_and_pwa_metadata_are_global():
     assert "data-install-kaya" in base
     assert "data-ios-install-guide" in base
     assert "Add to Home Screen" in base
-    assert "@media (max-width:1023px)" in responsive
-    assert "transform:translateX(-105%)" in responsive
-    assert ".table-scroll" in responsive
-    assert "white-space:nowrap" in responsive
-    assert "font-size:16px!important" in responsive
-    assert ".mobile-menu-button," in core_styles
-    assert ".widget-mobile-move{" in core_styles
-    assert "display:none!important" in core_styles
-    assert ".is-editing .widget-mobile-move{display:flex!important}" in core_styles
+    assert "@media (max-width: 1023px)" in shell
+    assert ".sidebar { transform: translateX(-100%);" in shell
+    assert ".mobile-menu-button { @apply lg:hidden; }" in shell
+    # Tables scroll inside their card rather than the page, and inputs never trigger iOS zoom.
+    assert ".table-wrap, .table-scroll" in content and "overflow-x-auto" in content
+    assert "@media (max-width: 640px) { input, select, textarea { font-size: 16px; } }" in shell
 
 
-def test_responsive_styles_load_last_and_cover_shared_mobile_interactions():
+def test_shared_mobile_interactions_are_covered_by_the_kaya_ui_sources():
     base = (ROOT / "app" / "templates" / "base.html").read_text(encoding="utf-8")
-    responsive = (STATIC / "css" / "responsive.css").read_text(encoding="utf-8")
-    assert base.index("css/responsive.css") > base.index("css/sidebar.css")
-    assert base.index("css/responsive.css") > base.index("css/secret_vault.css")
-    assert ".module-nav__pages{overscroll-behavior-inline:contain" in responsive
-    assert ".module-nav__pages>a,.module-nav__actions>a{min-height:44px!important" in responsive
-    assert ".topbar{align-items:flex-start;flex-wrap:wrap" in responsive
-    assert ".remote-manager-hero>.button{grid-column:1!important" in responsive
-    assert "pre{max-width:100%;overflow:auto" in responsive
-    assert ".settings-internal-sidebar{max-height:min(42dvh,360px);overflow:auto" in responsive
-    assert ".panel:has(table){overflow-x:auto;overflow-y:visible" in responsive
+    content = (ROOT / "frontend" / "content.css").read_text(encoding="utf-8")
+    # One stylesheet: there is no load order between legacy sheets left to get wrong.
+    assert base.count('rel="stylesheet"') == 1 and "css/kaya-ui.css" in base
+    narrow = content[content.index("@media (max-width: 1023px) {"):]
+    assert ".module-nav__pages { overflow-y: hidden; overscroll-behavior-inline: contain; }" in narrow
+    assert ".module-nav__pages > a, .module-nav__actions > a { min-height: 44px; }" in narrow
+    assert ".settings-internal-sidebar { max-height: min(42dvh, 360px); overflow: auto; }" in narrow
+    assert ".content pre { @apply overflow-x-auto" in content
+    assert ".module-header, .topbar, .page-heading { @apply mb-6 flex flex-wrap" in content
 
 
 def test_offline_page_contains_no_infrastructure_data_or_inline_script():
