@@ -128,8 +128,8 @@
   .button.secondary, button.secondary, .ghost, .button.ghost {
     @apply border-line bg-panel text-fg hover:bg-raised hover:text-strong; }
   .ghost, .button.ghost { @apply border-transparent bg-transparent shadow-none; }
-  .button.danger, button.danger { @apply bg-bad text-white hover:bg-bad hover:text-white hover:brightness-95; }
-  .button.secondary.danger, button.secondary.danger { @apply border-bad-line bg-bad-soft text-bad-text hover:bg-bad hover:text-white; }
+  .button.danger, button.danger { @apply bg-bad-strong text-white hover:bg-bad-strong hover:text-white hover:brightness-110; }
+  .button.secondary.danger, button.secondary.danger { @apply border-bad-line bg-bad-soft text-bad-text hover:bg-bad-strong hover:text-white; }
   .button.small, button.small, .button.compact, td .button, td button:not(.icon-btn) { @apply h-8 px-2.5 text-xs; }
   .icon-button { @apply inline-grid size-9 cursor-pointer place-items-center rounded-lg border border-transparent bg-transparent text-muted hover:bg-raised hover:text-strong; }
   .inline-actions, .form-actions, .profile-card-actions, .remote-settings-actions, .authentication-actions { @apply flex flex-wrap items-center gap-2; }
@@ -141,7 +141,7 @@
   .form-grid.one, .remote-settings-grid.one { @apply sm:grid-cols-1; }
   .remote-settings-grid.three, .form-grid.three { @apply lg:grid-cols-3; }
   .form-grid > .wide, .form-grid > .full, .form-grid > .form-actions, .remote-settings-grid > .wide { @apply sm:col-span-2 lg:col-span-full; }
-  .content form label:not(.checkbox-row, .checkbox-label, .inline-toggle, .remote-setting-row, .check, .module-access-option, [class*=switch]) { @apply grid gap-1.5 text-sm font-medium text-strong; }
+  .content form label:not(.checkbox-row, .checkbox-label, .inline-toggle, .remote-setting-row, .check, .module-access-option, [class*=switch]) { @apply grid content-start gap-1.5 text-sm font-medium text-strong; }
   .content form label:not(.checkbox-row, .checkbox-label, .inline-toggle, .remote-setting-row, .check) > small { @apply font-normal text-muted; }
   .checkbox-row, .checkbox-label { @apply flex items-start gap-2.5 text-sm font-normal text-fg; }
   .checkbox-row input, .checkbox-label input { @apply mt-0.5; }
@@ -165,7 +165,9 @@
   /* ------------------------------------------------ tables */
   .content table, .popover table { @apply w-full border-separate border-spacing-0 text-sm; }
   .content th { @apply whitespace-nowrap border-b border-line bg-sunken px-4 py-2.5 text-left text-xs font-medium text-muted; }
-  .content td { @apply border-b border-divider px-4 py-3 align-middle text-fg; }
+  .content td { @apply border-b border-divider px-4 py-3 align-middle text-fg; white-space: nowrap; }
+  .content td:is(.wrap, [colspan]), .content td :is(p, .wrap) { white-space: normal; }
+  .content td.wrap { @apply min-w-56 max-w-md; }
   .content tbody th { @apply bg-transparent text-sm font-medium text-strong; }
   .content tbody tr:last-child > :is(td, th) { @apply border-b-0; }
   .content tbody tr:hover > td { @apply bg-sunken; }
@@ -228,9 +230,30 @@
   .event-feed { @apply grid gap-3; }
   .table-filter, .table-panel-filters { @apply flex flex-wrap items-center gap-2; }
   details > summary { @apply cursor-pointer; }
+  /* shared table toolbar built by tables.js: filters, Export menu, Table settings */
+  .table-toolbar { @apply mb-3 flex flex-wrap items-center justify-end gap-2; }
+  .table-toolbar.has-filters { @apply justify-between; }
+  .table-toolbar > .table-panel-filters, .table-toolbar > .category-tabs { @apply mb-0 mr-auto; }
+  .panel:is(:has(> table), :has(> .table-wrap), :has(> .table-scroll)) > .table-toolbar { @apply mb-0 border-b border-line py-3; }
   .table-settings, .table-export, .favourites-menu { @apply relative inline-block; }
-  .table-settings > summary, .table-export > summary, .favourites-menu > summary { @apply inline-flex h-9 list-none items-center gap-2 rounded-lg border border-line bg-panel px-3 text-sm font-medium text-fg shadow-card hover:bg-raised; }
-  .table-settings > summary::-webkit-details-marker, .table-export > summary::-webkit-details-marker { display: none; }
-  .table-settings-panel, .table-export-panel { @apply absolute right-0 top-11 z-30 grid w-72 gap-2 rounded-xl border border-line bg-panel p-3 text-sm shadow-pop; }
+  .table-settings > summary, .table-export > summary, .favourites-menu > summary { @apply inline-flex h-8 list-none items-center gap-2 rounded-lg border border-line bg-panel px-2.5 text-xs font-medium text-fg shadow-card hover:bg-raised hover:text-strong; }
+  .table-settings > summary::-webkit-details-marker, .table-export > summary::-webkit-details-marker, .favourites-menu > summary::-webkit-details-marker { display: none; }
+  .table-export-icon { @apply block size-3.5 shrink-0; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; }
+  .table-settings-panel, .table-export-panel { @apply absolute right-0 top-10 z-40 grid gap-1 rounded-xl border border-line bg-panel p-1.5 text-sm shadow-pop; }
+  .table-settings-panel { @apply max-h-[70vh] w-72 gap-1.5 overflow-auto p-3; }
+  .table-settings-panel label { @apply flex items-center gap-2 whitespace-nowrap text-xs font-normal text-fg; }
+  .table-settings-panel .table-filter { @apply block; }
+  .table-settings-panel .table-filter input { @apply h-8 min-h-8 text-xs; }
+  .table-export-panel { @apply min-w-44; }
+  @media (min-width: 851px) { .table-export-panel { position: fixed; } }
+  .table-export-panel button { @apply flex min-h-8 w-full cursor-pointer items-center rounded-lg border-0 bg-transparent px-2.5 text-left text-sm text-fg hover:bg-raised hover:text-strong; }
+  .table-export-status { @apply fixed bottom-4 right-4 z-50 rounded-lg border border-line bg-panel px-4 py-2 text-sm text-fg shadow-pop; }
+  .table-export-status:empty { display: none; }
+  .table-export-status.is-error { @apply border-bad-line bg-bad-soft text-bad-text; }
+  th.sortable { @apply cursor-pointer select-none hover:text-strong; }
+  th.sortable::after { content: ""; @apply ml-1.5 inline-block text-faint; }
+  th.sortable[data-direction=asc]::after { content: "91"; }
+  th.sortable[data-direction=desc]::after { content: "93"; }
+  .table-check { @apply inline-flex items-center gap-2; }
   .bulk-action-bar { @apply mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-accent-line bg-accent-soft px-4 py-2.5 text-sm; }
 }

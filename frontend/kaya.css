@@ -15,6 +15,7 @@
 
 @import "./content.css";
 @import "./modules/dashboard.css";
+@import "./modules/networking.css";
 
 @source "../app/templates";
 @source "../app/static/js";
@@ -79,6 +80,7 @@
   --ui-bad-text: #b91c1c;
   --ui-bad-soft: #fef2f2;
   --ui-bad-line: #fecaca;
+  --ui-bad-strong: #dc2626;
   --ui-info: #0ea5e9;
   --ui-info-text: #0369a1;
   --ui-info-soft: #f0f9ff;
@@ -128,6 +130,7 @@
   --ui-bad-text: #fca5a5;
   --ui-bad-soft: rgb(248 113 113 / 0.1);
   --ui-bad-line: rgb(248 113 113 / 0.25);
+  --ui-bad-strong: #dc2626;
   --ui-info: #38bdf8;
   --ui-info-text: #7dd3fc;
   --ui-info-soft: rgb(56 189 248 / 0.1);
@@ -175,6 +178,7 @@
   --color-bad-text: var(--ui-bad-text);
   --color-bad-soft: var(--ui-bad-soft);
   --color-bad-line: var(--ui-bad-line);
+  --color-bad-strong: var(--ui-bad-strong);
   --color-info: var(--ui-info);
   --color-info-text: var(--ui-info-text);
   --color-info-soft: var(--ui-info-soft);
@@ -231,8 +235,8 @@
   .btn-primary { @apply bg-accent text-accent-fg shadow-card hover:bg-accent-hover hover:text-accent-fg; }
   .btn-secondary { @apply border-line bg-panel text-fg shadow-card hover:bg-raised hover:text-strong; }
   .btn-ghost { @apply text-muted hover:bg-raised hover:text-strong; }
-  .btn-danger { @apply bg-bad text-white shadow-card hover:brightness-95 hover:text-white; }
-  .btn-danger-soft { @apply border-bad-line bg-bad-soft text-bad-text hover:bg-bad hover:text-white; }
+  .btn-danger { @apply bg-bad-strong text-white shadow-card hover:brightness-110 hover:text-white; }
+  .btn-danger-soft { @apply border-bad-line bg-bad-soft text-bad-text hover:bg-bad-strong hover:text-white; }
   .btn-sm { @apply h-8 px-2.5 text-xs; }
   .btn-xs { @apply h-7 gap-1.5 px-2 text-xs; }
   .icon-btn { @apply inline-grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-muted transition-colors hover:bg-raised hover:text-strong; }

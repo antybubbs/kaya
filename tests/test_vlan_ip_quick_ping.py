@@ -96,7 +96,7 @@ def test_quick_ping_rejects_missing_csrf_and_rate_excess(monkeypatch, db):
 
 def test_detail_and_table_ping_controls_keep_separate_ui_contracts():
     javascript = Path("app/static/js/ip_addresses.js").read_text(encoding="utf-8")
-    stylesheet = Path("app/static/css/app.css").read_text(encoding="utf-8")
+    stylesheet = Path("frontend/modules/networking.css").read_text(encoding="utf-8")
     table_template = Path("app/templates/ip_addresses.html").read_text(encoding="utf-8")
     detail_template = Path("app/templates/ip_address_detail.html").read_text(encoding="utf-8")
 
@@ -107,31 +107,30 @@ def test_detail_and_table_ping_controls_keep_separate_ui_contracts():
     assert 'data-ping-record-id' in table_template
     assert 'quick-ping-label">Ping' in table_template
     assert 'quick-ping-success' in javascript and 'quick-ping-no-response' in javascript and 'quick-ping-error' in javascript
-    assert ".quick-ping-button.quick-ping-success{background:" in stylesheet and "!important" in stylesheet
-    assert ".quick-ping-button.quick-ping-no-response{background:" in stylesheet
-    assert ".quick-ping-button.quick-ping-error{background:" in stylesheet
+    assert ".quick-ping-button.quick-ping-success" in stylesheet
+    assert ".quick-ping-button.quick-ping-no-response" in stylesheet
+    assert ".quick-ping-button.quick-ping-error" in stylesheet
 
 
-def test_quick_ping_result_colours_outrank_kaya_refresh_button_overrides():
-    # kaya-refresh.css loads last and nests `.button.secondary{background:transparent!important}` (and its
-    # light-theme :is() variant) under html:not(#kaya-refresh), giving id-level specificity. Result colours
-    # declared with plain class selectors were silently overridden, leaving the button neutral at runtime.
+def _rule(stylesheet: str, selector: str) -> str:
+    assert selector in stylesheet, selector
+    return stylesheet.split(selector, 1)[1].split("}", 1)[0]
+
+
+def test_quick_ping_result_colours_outrank_secondary_button_styles_in_both_themes():
+    # The table ping button is a `.button.secondary`; its result colours must use a more
+    # specific selector than content.css's `.button.secondary` so they are never neutral.
+    # Colours come from good/bad/warn tokens, which have light and dark values.
     # Dynamic computed-colour proof: scripts/quick_ping_browser_acceptance.mjs.
-    stylesheet = Path("app/static/css/app.css").read_text(encoding="utf-8")
-    refresh = Path("app/static/css/kaya-refresh.css").read_text(encoding="utf-8")
-    base = Path("app/templates/base.html").read_text(encoding="utf-8")
-
-    assert "html:not(#kaya-refresh){" in refresh
-    assert base.index("css/app.css") < base.index("css/kaya-refresh.css")
-    for state in ("success", "no-response", "error"):
-        rule = f"html:not(#kaya-refresh) .ip-row-actions .button.quick-ping-button.quick-ping-{state}{{background:"
-        assert rule in stylesheet
-        declarations = stylesheet.split(rule, 1)[1].split("}", 1)[0]
-        assert "!important" in declarations and "border-color:" in declarations and "color:" in declarations
-    for state in ("ping-up", "ping-down"):
-        rule = f"html:not(#kaya-refresh) .service-card.{state}[data-ping-card] button[data-ping-url]{{background:"
-        assert rule in stylesheet
-        assert "!important" in stylesheet.split(rule, 1)[1].split("}", 1)[0]
+    stylesheet = Path("frontend/modules/networking.css").read_text(encoding="utf-8")
+    content = Path("frontend/content.css").read_text(encoding="utf-8")
+    assert ".button.secondary, button.secondary" in content
+    for state, tone in (("success", "good"), ("no-response", "bad"), ("error", "warn")):
+        declarations = _rule(stylesheet, f".ip-row-actions .button.quick-ping-button.quick-ping-{state}")
+        assert f"border-{tone}-line" in declarations and f"bg-{tone}-soft" in declarations and f"text-{tone}-text" in declarations
+    for state, tone in (("ping-up", "good"), ("ping-down", "bad")):
+        declarations = _rule(stylesheet, f".service-card.{state}[data-ping-card] button[data-ping-url]")
+        assert f"bg-{tone}-soft" in declarations
     # The loading spinner sits inside the icon slot so it cannot overlap the "Ping" label.
-    assert ".quick-ping-button.is-loading .quick-ping-icon::after{animation:quick-ping-spin" in stylesheet
+    assert ".quick-ping-button.is-loading .quick-ping-icon::after" in stylesheet and "animation: quick-ping-spin" in stylesheet
     assert ".quick-ping-button.is-loading::after" not in stylesheet

@@ -1,15 +1,16 @@
 {% extends "base.html" %}
-{% block extra_head %}<link rel="stylesheet" href="/static/css/remote.css?v={{ asset_version }}">{% endblock %}
 {% block content %}
-<div class="topbar"><div><h1>{% if record %}Edit VLAN/IP Record{% else %}Add VLAN/IP Record{% endif %}</h1></div></div>
+<header class="page-header"><div class="min-w-0 flex-1"><h1 class="page-title">{% if record %}Edit VLAN/IP Record{% else %}Add VLAN/IP Record{% endif %}</h1></div></header>
 {% if error %}<div class="alert">{{ error }}</div>{% endif %}
 {% if dns_client %}<div class="alert success"><strong>Creating from DNS observation:</strong> Review the discovered values below. Saving will create the managed record and link it to {{ dns_client.friendly_name or dns_client.hostname or dns_client.current_ip or dns_client.mac_address }}.</div>{% endif %}
 {% if dhcp_range %}<div class="alert"><strong>DHCP address:</strong> {{ dns_client.current_ip }} is inside {{ dhcp_range.name }}. The record has been set to Dynamic and will be identified by its MAC/provider identity as its lease changes.</div>{% endif %}
-<section class="panel">
-<form method="post" class="form-grid">
+<form method="post" class="grid gap-4">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="traffic_monitoring_control" value="1">
   {% if dns_client %}<input type="hidden" name="dns_client_id" value="{{ dns_client.id }}">{% endif %}
+  <section class="card">
+  <header class="card-header"><h2 class="card-title">Overview</h2></header>
+  <div class="card-body form-grid">
   <label>IP Address<input name="address" placeholder="192.168.1.1" value="{{ record.address if record else dns_client.current_ip if dns_client else '' }}" required></label>
   <label>VLAN<select name="vlan_id" required>{% for vlan in vlans %}<option value="{{ vlan.id }}" {% if (record and record.vlan_id == vlan.id) or (not record and selected_vlan_id == vlan.id) %}selected{% endif %}>{{ vlan.name }}{% if vlan.subnet_cidr %} — {{ vlan.subnet_cidr }}{% endif %}</option>{% endfor %}</select></label>
   <label>Category<select name="category"><option value=""></option>{% for category in categories %}<option value="{{ category }}" {% if record and record.category == category %}selected{% endif %}>{{ category }}</option>{% endfor %}</select></label>
@@ -17,7 +18,11 @@
   <label>MAC Address<input name="mac_address" placeholder="e8:db:84:68:4c:b8" value="{{ record.mac_address if record and record.mac_address else dns_client.normalised_mac if dns_client else '' }}"></label>
   <label>Description<textarea name="description">{{ record.description if record and record.description else 'Created from DNS observation' if dns_client else '' }}</textarea></label>
   <label>Static/Dynamic<select name="assignment_type">{% for option in assignment_types %}<option value="{{ option }}" {% if (record and record.assignment_type == option) or (not record and selected_assignment_type|default('Static') == option) %}selected{% endif %}>{{ option }}</option>{% endfor %}</select></label>
-  <div class="wide monitor-settings">
+  </div>
+  </section>
+  <section class="card monitor-settings">
+    <header class="card-header"><h2 class="card-title">Uptime</h2></header>
+    <div class="card-body grid gap-4">
     <div class="monitor-threshold-heading"><label class="checkbox-label"><input name="monitor_enabled" type="checkbox" value="1" {% if monitor and monitor.is_enabled %}checked{% endif %}> Show in Uptime</label><label class="checkbox-label"><input name="monitor_maintenance_mode" type="checkbox" value="1" {% if monitor and monitor.is_in_maintenance %}checked{% endif %}> Maintenance mode</label></div>
     <div class="form-grid">
       <label>Monitor display name<input name="monitor_display_name" placeholder="Uses name or IP address if blank" value="{{ monitor.display_name if monitor and monitor.display_name else '' }}"></label>
@@ -38,17 +43,23 @@
     </div>
     {% set monitor_field_prefix = 'monitor_' %}
     {% include "_network_monitor_threshold_fields.html" %}
-  </div>
-  <div class="wide monitor-settings">
+    </div>
+  </section>
+  <section class="card monitor-settings">
+    <header class="card-header"><h2 class="card-title">Network Traffic</h2></header>
+    <div class="card-body grid gap-2">
     {% if user.role == 'admin' %}
     <label class="checkbox-label"><input name="traffic_monitoring_enabled" type="checkbox" value="1" {% if traffic_monitoring and traffic_monitoring.is_enabled %}checked{% endif %}> Opt in to Network Traffic device usage</label>
     {% else %}
     <input type="hidden" name="traffic_monitoring_enabled" value="{% if traffic_monitoring and traffic_monitoring.is_enabled %}1{% endif %}">
     <span class="muted">Network Traffic device usage is controlled by an administrator.</span>
     {% endif %}
-    <span class="muted">Stores bounded attributed aggregates only; it does not change firewall export settings or create a device inventory record.</span>
-  </div>
-  <div class="wide monitor-settings">
+    <span class="field-help">Stores bounded attributed aggregates only; it does not change firewall export settings or create a device inventory record.</span>
+    </div>
+  </section>
+  <section class="card monitor-settings">
+    <header class="card-header"><h2 class="card-title">Remote Manager</h2></header>
+    <div class="card-body grid gap-4">
     <label class="checkbox-label"><input name="remote_enabled" type="checkbox" value="1" {% if remote and remote.is_enabled %}checked{% endif %}> Show in Remote Manager</label>
     <div class="form-grid">
       <label>Remote display name<input name="remote_display_name" placeholder="Uses name or IP address if blank" value="{{ remote.display_name if remote and remote.display_name else '' }}"></label>
@@ -152,24 +163,31 @@
         </label>
       </div>
     </details>
-  </div>
+    </div>
+  </section>
+  <section class="card">
+  <header class="card-header"><h2 class="card-title">Notes and Custom Fields</h2></header>
+  <div class="card-body form-grid">
   <label class="wide">Notes<textarea name="notes">{{ record.notes if record and record.notes else '' }}</textarea></label>
-  <div class="wide"><h2>Custom Fields</h2></div>
+  {% if custom_fields %}<h3 class="wide">Custom Fields</h3>{% endif %}
   {% for field in custom_fields %}
   {% set current_value = custom_values.get(field.id, '') %}
   {% if field.field_type == 'textarea' %}
   <label class="wide">{{ field.label }}<textarea name="custom_{{ field.id }}" {% if field.is_required %}required{% endif %}>{{ current_value }}</textarea></label>
   {% elif field.field_type == 'radio' %}
-  <div><label>{{ field.label }}</label>{% for option in option_list(field) %}<label><input name="custom_{{ field.id }}" type="radio" value="{{ option }}" {% if current_value == option %}checked{% endif %} {% if field.is_required %}required{% endif %}> {{ option }}</label>{% endfor %}</div>
+  <div class="field"><span class="field-label">{{ field.label }}</span>{% for option in option_list(field) %}<label class="check"><input name="custom_{{ field.id }}" type="radio" value="{{ option }}" {% if current_value == option %}checked{% endif %} {% if field.is_required %}required{% endif %}> {{ option }}</label>{% endfor %}</div>
   {% elif field.field_type == 'select' %}
   <label>{{ field.label }}<select name="custom_{{ field.id }}" {% if field.is_required %}required{% endif %}><option value=""></option>{% for option in option_list(field) %}<option value="{{ option }}" {% if current_value == option %}selected{% endif %}>{{ option }}</option>{% endfor %}</select></label>
   {% else %}
   <label>{{ field.label }}<input name="custom_{{ field.id }}" value="{{ current_value }}" {% if field.is_required %}required{% endif %}></label>
   {% endif %}
   {% endfor %}
-  <button class="button secondary" type="reset">Reset</button>
-  <button type="submit">Save</button>
+  </div>
+  </section>
+  <div class="form-actions border-t-0 pt-0">
+    <button class="btn-secondary" type="reset">Reset</button>
+    <button class="btn-primary" type="submit">{{ icon("check") }}Save</button>
+  </div>
 </form>
-</section>
 <script src="/static/js/ip_addresses.js?v={{ asset_version }}" defer></script>
 {% endblock %}
