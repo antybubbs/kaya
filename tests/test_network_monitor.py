@@ -767,8 +767,7 @@ def test_dashboard_uses_rolling_echarts_with_duplicate_and_visibility_guards():
     cards = (root / "app" / "templates" / "_network_monitor_cards.html").read_text(encoding="utf-8")
     script = (root / "app" / "static" / "js" / "network_monitor.js").read_text(encoding="utf-8")
     wallboard_script = (root / "app" / "static" / "js" / "network_monitor_wallboard.js").read_text(encoding="utf-8")
-    css = (root / "app" / "static" / "css" / "app.css").read_text(encoding="utf-8")
-    kaya_css = (root / "app" / "static" / "css" / "kaya.css").read_text(encoding="utf-8")
+    css = (root / "frontend" / "modules" / "monitor.css").read_text(encoding="utf-8")
     assert "data-monitor-card-chart" in cards
     assert "latency-spark" not in cards and "uptime-strip" not in cards
     assert "card.seen.has" in script
@@ -783,7 +782,7 @@ def test_dashboard_uses_rolling_echarts_with_duplicate_and_visibility_guards():
     assert "drawLiveTrace" in script
     assert "formatLiveLatency" in script
     assert "monitor-heartbeat" not in script
-    assert ".monitor-heartbeat{" not in css
+    assert ".monitor-heartbeat " not in css
     assert "@keyframes monitor-heartbeat" not in css
     assert script.index('if (state !== previousState)') < script.index('card.element.classList.add(`state-${state}`)')
     assert "data.push([now, latest.latency" in script
@@ -792,7 +791,7 @@ def test_dashboard_uses_rolling_echarts_with_duplicate_and_visibility_guards():
     assert "animation: false" in script
     assert "chartUpdateOption" in script
     assert "id: `latency-${card.id}`" in script
-    assert "MutationObserver" in script
+    assert 'document.addEventListener("kaya:themechange", refreshCardTheme)' in script
     assert "formatLatency" in script
     assert "max: now + 250" in script
     assert "showSymbol: false, clip: true" in script
@@ -804,28 +803,25 @@ def test_dashboard_uses_rolling_echarts_with_duplicate_and_visibility_guards():
     assert "monitor-card-chart-shell" in cards
     assert "monitor-last-result" in cards
     assert '"/networking/ip-wan-monitor/collect"' not in script
-    assert ".monitor-live-grid{grid-template-columns:repeat(3" in css
-    assert "@media(max-width:1650px)" in css and "@media(max-width:950px)" in css
-    assert "@media(prefers-reduced-motion:reduce)" in css
-    assert ".monitor-live-card.state-healthy{background:linear-gradient" in css
-    assert ".monitor-live-card.state-offline,.monitor-live-card.monitor-card--offline" in css
-    assert "rgba(127,29,29,.58)" in css
-    assert ".monitor-live-card.state-offline" in kaya_css
-    assert "rgba(127,29,29,.72)" in kaya_css
-    assert "#14171d!important" in kaya_css
+    # Responsive card grid, reduced motion, and a per-state tone rail drawn from theme tokens.
+    assert ".monitor-live-grid { @apply grid-cols-1 md:grid-cols-2 2xl:grid-cols-3; }" in css
+    assert "@media (prefers-reduced-motion: reduce)" in css
+    assert ".monitor-live-card.state-healthy { --monitor-tone: var(--ui-good); }" in css
+    assert ".monitor-live-card:is(.state-offline, .monitor-card--offline)" in css
+    offline = css.split(".monitor-live-card:is(.state-offline, .monitor-card--offline)", 1)[1].split("}", 1)[0]
+    assert "--ui-bad-strong" in offline and "bg-soft" not in offline and "--ui-bad-soft" in offline
+    assert "box-shadow: inset 3px 0 0 var(--monitor-tone)" in css
     assert 'classList.toggle("monitor-card--offline", state === "offline")' in script
-    assert "html[data-kaya-theme=light-ops] .monitor-live-card.monitor-card--offline" in css
-    assert "box-shadow:inset 4px 0 0" in css
     assert ".monitor-live-card.state-warning .monitor-live-footer" not in css
     assert "min-width:calc(100% + 32px)" not in css
-    assert ".monitor-live-footer{background:transparent;border:0" in css
+    assert ".monitor-live-footer { @apply mt-auto" in css
     assert 'state.textContent = "● Live"' in script
     assert "stateLabels" not in script
     assert '"incidents", "checks"' in script
     assert "handle.hidden = !enabled; handle.disabled = !enabled" in wallboard_script
     assert "controls.hidden = !enabled" in wallboard_script
     assert "button.disabled = !enabled" in wallboard_script
-    assert "rgba(22,163,74,.04)" in css
+    assert "rgba(" not in css and "#" not in css.split("*/", 1)[1]  # colours only from theme tokens
 
 
 def test_healthy_monitor_renders_state_on_the_full_card():
@@ -1104,12 +1100,12 @@ def test_performance_workspace_uses_one_reusable_theme_aware_chart_without_navig
     root = Path(__file__).resolve().parents[1]
     template = (root / "app" / "templates" / "network_monitor_detail.html").read_text(encoding="utf-8")
     script = (root / "app" / "static" / "js" / "network_monitor.js").read_text(encoding="utf-8")
-    css = (root / "app" / "static" / "css" / "app.css").read_text(encoding="utf-8")
+    css = (root / "frontend" / "modules" / "monitor.css").read_text(encoding="utf-8")
     assert 'data-monitor-performance' in template and 'data-performance-custom' in template
     assert all(f"'{value}'" in template for value in ("1h", "6h", "24h", "7d", "30d", "90d", "1y", "custom"))
     assert "fetch(`${performance.dataset.endpoint}" in script
     assert "if (!performanceState.chart)" in script
-    assert "ResizeObserver" in script and "data-kaya-theme" in script
+    assert "ResizeObserver" in script and 'document.addEventListener("kaya:themechange", renderPerformanceChart)' in script
     assert 'updatePerformanceExportUrl()' in script
     assert 'dataset.exportUrl = `${performance.dataset.exportEndpoint}' in script
     assert 'window.location.assign(`${performance.dataset.endpoint}' not in script
@@ -1117,17 +1113,15 @@ def test_performance_workspace_uses_one_reusable_theme_aware_chart_without_navig
     assert "performanceState.chart.setOption" in script
     assert 'performanceEventAreas(payload.events || [], "paused", "resumed"' in script
     assert 'event_type="resumed" if monitor.is_enabled else "paused"' in (root / "app" / "routers" / "network_monitor.py").read_text(encoding="utf-8")
-    assert ".monitor-performance .performance-chart" in css
-    assert ".performance-overlays input[type=checkbox]" in css
-    assert "flex:0 0 16px;height:16px" in css
+    assert ".performance-chart {" in css and ".performance-overlays label" in css
     assert template.count('role="button" data-col=') == 10
     assert 'data-table-key="network-monitor-performance"' in template
     assert "performance-sort-button" not in template
-    assert '.performance-history-table th[data-performance-sort]{cursor:pointer;user-select:none}' in css
+    assert ".performance-history-table th[data-performance-sort] { @apply cursor-pointer" in css
     assert 'if (!["Enter", " "].includes(event.key)) return;' in script
-    assert ".monitor-performance-table-panel>.panel-heading{align-items:center" in css
-    assert ".performance-table-filter input{flex:0 1 280px;min-width:200px;width:280px}" in css
-    assert "html[data-kaya-theme=light-ops] .performance-custom-range" in css
+    assert ".performance-table-filter input { @apply w-72 min-w-48" in css
+    # One token-based rule serves both themes.
+    assert ".performance-custom-range { @apply" in css and "bg-sunken" in css
 
 
 def test_performance_year_range_is_bounded_to_daily_chart_points():

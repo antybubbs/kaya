@@ -21,7 +21,6 @@
   @media (prefers-reduced-motion: reduce) { .quick-ping-button.is-loading .quick-ping-icon::after { animation-duration: 2.4s; } }
 
   /* uptime evidence on records */
-  .monitor-summary-cards { @apply mb-4 grid-cols-2 md:grid-cols-5 xl:grid-cols-5; }
   .monitor-summary-cards .card { @apply rounded-lg shadow-none; }
   .monitor-summary-cards .card > strong { @apply text-lg; }
   .uptime-strip { @apply flex min-h-8 items-center gap-[2px]; }

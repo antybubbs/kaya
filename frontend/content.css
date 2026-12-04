@@ -27,7 +27,7 @@
   /* ------------------------------------------------ page header */
   .module-header, .topbar, .page-heading { @apply mb-6 flex flex-wrap items-start gap-x-4 gap-y-3; }
   .module-title-row { @apply flex min-w-0 flex-1 flex-wrap items-start gap-x-4 gap-y-2; }
-  .module-heading, .topbar > div:first-child { @apply min-w-0 flex-1; }
+  .module-heading, .topbar > div:first-child { @apply min-w-[min(100%,18rem)] flex-1; }
   .module-heading h1, .topbar h1, .module-header h1 { @apply text-2xl font-semibold tracking-tight text-strong; }
   .module-heading > p, .module-heading .muted, .topbar p, .module-description { @apply mt-1 max-w-3xl text-sm text-muted; }
   .module-stat { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-panel px-2 py-1 text-xs text-muted; }
@@ -194,12 +194,12 @@
   .platform-mark:is(.docker, .docker_agent) { @apply border-info-line bg-info-soft text-info-text; }
 
   /* ------------------------------------------------ alerts / notices */
-  .alert, .success:not(.table-chip, .status-pill), .notice, .warning:not(button, .table-chip, .status-pill, .service-pill) {
+  .alert, :is(div, p, section, aside, article):is(.success, .notice, .warning):not(.table-chip, .status-pill, .service-pill) {
     @apply grid gap-1 rounded-lg border px-4 py-3 text-sm; }
   .alert { @apply border-bad-line bg-bad-soft text-bad-text; }
-  .alert.success, .success:not(.table-chip, .status-pill) { @apply border-good-line bg-good-soft text-good-text; }
-  .notice, .alert.notice, .alert.info { @apply border-info-line bg-info-soft text-info-text; }
-  .warning:not(button, .table-chip, .status-pill, .service-pill), .alert.warning { @apply border-warn-line bg-warn-soft text-warn-text; }
+  .alert.success, :is(div, p, section, aside, article).success:not(.table-chip, .status-pill) { @apply border-good-line bg-good-soft text-good-text; }
+  :is(div, p, section, aside, article).notice, .alert.notice, .alert.info { @apply border-info-line bg-info-soft text-info-text; }
+  :is(div, p, section, aside, article).warning:not(.table-chip, .status-pill, .service-pill), .alert.warning { @apply border-warn-line bg-warn-soft text-warn-text; }
   :is(.alert, .notice, .success, .warning) strong { @apply font-semibold; }
   :is(.alert, .notice, .success, .warning) p { @apply m-0; }
   .content > :is(.alert, .notice, .success, .warning) { @apply mb-4; }

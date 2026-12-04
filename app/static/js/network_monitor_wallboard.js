@@ -1,7 +1,6 @@
 (() => {
   const root = document.querySelector("[data-wallboard], [data-dashboard-layout]");
   if (!root) return;
-  try { document.documentElement.dataset.kayaTheme = localStorage.getItem("kaya-theme") || "command"; } catch (_) {}
   const body = document.body;
   const grid = root.querySelector("[data-monitor-live-grid]");
   const controls = document.querySelector("[data-wallboard-controls]");
@@ -57,7 +56,7 @@
   document.addEventListener("keydown", event => { if (event.key === "Escape" && controls && !controls.hidden) controls.hidden = true; });
   document.querySelectorAll("[data-wallboard-fullscreen]").forEach(button => button.addEventListener("click", async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch (_) {} }));
   document.addEventListener("fullscreenchange", () => { document.querySelectorAll("[data-wallboard-fullscreen]").forEach(button => { button.textContent = document.fullscreenElement ? "Exit full screen" : "Full screen"; }); });
-  document.querySelector("[data-wallboard-theme]")?.addEventListener("click", () => { const theme = document.documentElement.dataset.kayaTheme === "light-ops" ? "command" : "light-ops"; document.documentElement.dataset.kayaTheme = theme; try { localStorage.setItem("kaya-theme", theme); } catch (_) {} });
+  // The theme button carries data-theme-toggle, so theme.js switches and stores the theme.
   const clock = document.querySelector("[data-wallboard-clock]");
   const tick = () => { if (clock) { const now = new Date(); clock.dateTime = now.toISOString(); clock.textContent = now.toLocaleTimeString(); } };
   tick(); window.setInterval(tick, 1000);

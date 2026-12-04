@@ -17,6 +17,8 @@
 @import "./modules/dashboard.css";
 @import "./modules/networking.css";
 @import "./modules/dns.css";
+@import "./modules/monitor.css";
+@import "./modules/wallboard.css";
 
 @source "../app/templates";
 @source "../app/static/js";

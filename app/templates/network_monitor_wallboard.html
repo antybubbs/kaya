@@ -1,16 +1,12 @@
 <!doctype html>
-<html lang="en" data-kaya-theme="command">
+<html lang="en" data-kaya-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{{ wallboard_name }} - {{ brand.name }}</title>
   <link rel="icon" href="{{ brand.favicon }}" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/css/app.css?v={{ asset_version }}">
-  <link rel="stylesheet" href="/static/css/kaya.css?v={{ asset_version }}">
-  <link rel="stylesheet" href="/static/css/network_monitor_wallboard.css?v={{ asset_version }}">
-  <link rel="stylesheet" href="/static/css/responsive.css?v={{ asset_version }}">
-  <link rel="stylesheet" href="/static/css/fonts.css?v={{ asset_version }}">
-  <link rel="stylesheet" href="/static/css/kaya-refresh.css?v={{ asset_version }}">
+  <script src="/static/js/theme.js?v={{ asset_version }}"></script>
+  <link rel="stylesheet" href="/static/css/kaya-ui.css?v={{ asset_version }}">
 </head>
 <body class="network-wallboard" data-wallboard-columns="{{ wallboard_preferences.columns }}" data-wallboard-density="{{ wallboard_preferences.density }}"{% for key in ['show_graphs','show_summary','show_actions','show_ip_addresses','show_last_result','show_rolling_average','show_availability','show_header'] %} data-{{ key|replace('_','-') }}="{{ 'true' if wallboard_preferences[key] else 'false' }}"{% endfor %}>
   <header class="wallboard-header" data-wallboard-header>
@@ -31,7 +27,7 @@
   <button class="button wallboard-floating-controls" type="button" data-wallboard-controls-toggle aria-expanded="false">Controls</button>
 
   <aside class="wallboard-controls" data-wallboard-controls hidden>
-    <div class="wallboard-controls-heading"><div><strong>Wallboard controls</strong><small>Changes apply immediately.</small></div><button type="button" class="icon-button" data-wallboard-controls-close aria-label="Close controls">&times;</button></div>
+    <div class="wallboard-controls-heading"><div><strong>Wallboard controls</strong><small>Changes apply immediately.</small></div><button type="button" class="icon-btn" data-wallboard-controls-close aria-label="Close controls">{{ icon("x") }}</button></div>
     {% if permissions.allow_display_changes %}
     {% if shared or user.role in ['admin','editor'] %}
     <label class="wallboard-refresh-control">Refresh cycle<select data-monitor-refresh-rate data-monitor-csrf="{{ shared_csrf if shared else csrf_token }}" data-monitor-rate-endpoint="{{ '/monitoring/ip-wan-monitor/wallboard/shared/' ~ wallboard_token ~ '/collection-rate' if shared else '/networking/ip-wan-monitor/collection-rate' }}"><option value="live" selected>Live</option><option value="five">Every 5 seconds</option><option value="ten">Every 10 seconds</option><option value="sixty">Every 60 seconds</option></select><small>Temporarily overrides backend checks while this Wallboard is open.</small></label>
@@ -47,7 +43,7 @@
     {% if permissions.allow_reorder %}<label class="checkbox-row"><input type="checkbox" data-wallboard-edit-layout> Edit layout</label>{% endif %}
     <div class="form-actions">
       {% if reset_endpoint %}<button class="button secondary" type="button" data-wallboard-reset>Reset layout</button>{% endif %}
-      <button class="button secondary" type="button" data-wallboard-theme>Toggle theme</button>
+      <button class="button secondary" type="button" data-wallboard-theme data-theme-toggle>{{ icon("sun", "size-4 theme-icon-sun") }}{{ icon("moon", "size-4 theme-icon-moon") }}Toggle theme</button>
       <button class="button secondary" type="button" data-wallboard-fullscreen>Full screen</button>
     </div>
     {% if shared %}<div class="form-actions"><form method="post" action="{{ lock_endpoint }}"><input type="hidden" name="csrf_token" value="{{ shared_csrf }}"><button class="button secondary" type="submit">Lock Wallboard</button></form>{% if remembered %}<form method="post" action="{{ forget_endpoint }}"><input type="hidden" name="csrf_token" value="{{ shared_csrf }}"><button class="button secondary" type="submit">Forget this display</button></form>{% endif %}</div>{% else %}<a class="button secondary" href="/networking/ip-wan-monitor">Exit Wallboard</a>{% endif %}

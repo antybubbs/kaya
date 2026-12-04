@@ -487,3 +487,18 @@ def test_wallboard_visibility_toggles_write_valid_data_attributes():
     script = (root / "app" / "static" / "js" / "network_monitor_wallboard.js").read_text(encoding="utf-8")
     assert 'body.setAttribute(`data-${key.replaceAll("_", "-")}`, value)' in script
     assert 'body.dataset[key.replaceAll("_", "-")]' not in script
+
+
+def test_wallboard_pages_follow_the_shared_kaya_theme():
+    # Issue #94: the Wallboard kept its own "kaya-theme" key and old theme names,
+    # so it ignored the theme chosen in the rest of Kaya.
+    root = Path(__file__).resolve().parents[1]
+    script = (root / "app" / "static" / "js" / "network_monitor_wallboard.js").read_text(encoding="utf-8")
+    for name in ("network_monitor_wallboard.html", "network_monitor_wallboard_challenge.html"):
+        template = (root / "app" / "templates" / name).read_text(encoding="utf-8")
+        assert "/static/js/theme.js" in template and "/static/css/kaya-ui.css" in template
+        assert "command" not in template and "light-ops" not in template
+        assert "css/app.css" not in template and "kaya-refresh.css" not in template
+    wallboard = (root / "app" / "templates" / "network_monitor_wallboard.html").read_text(encoding="utf-8")
+    assert "data-wallboard-theme data-theme-toggle" in wallboard
+    assert "kaya-theme" not in script and "light-ops" not in script and "localStorage" not in script
