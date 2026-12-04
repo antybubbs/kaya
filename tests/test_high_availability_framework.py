@@ -1,3 +1,4 @@
+from tests.css_source import compact_css
 import asyncio
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -35,7 +36,6 @@ from app.services.ha_clusters import HADraftError, create_cluster_draft, soft_de
 from app.services.ha_registry import SUPPORTED_HA_PROVIDERS
 from app.services.dns_providers import DNSProviderResult
 from app.services.site_settings import get_site_setting
-from tests.css_source import compact_css
 
 
 def database():

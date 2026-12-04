@@ -1,3 +1,4 @@
+from tests.css_source import compact_css
 from pathlib import Path
 
 
@@ -28,7 +29,7 @@ def test_admin_authentication_ui_explains_oidc_only_readiness_and_emergency_url(
 
 def test_authentication_uses_site_administration_sidebar_pages():
     template = Path("app/templates/authentication_settings.html").read_text(encoding="utf-8")
-    stylesheet = Path("app/static/css/authentication.css").read_text(encoding="utf-8")
+    stylesheet = compact_css("frontend/modules/admin.css")
 
     assert 'class="settings-layout"' in template
     assert 'class="panel settings-internal-sidebar"' in template

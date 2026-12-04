@@ -1,6 +1,6 @@
+from tests.css_source import compact_css
 from pathlib import Path
 import subprocess
-from tests.css_source import compact_css
 
 
 ROOT = Path(__file__).parents[1]

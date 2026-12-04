@@ -1,3 +1,4 @@
+from tests.css_source import compact_css
 import json
 import subprocess
 from datetime import datetime
@@ -15,7 +16,6 @@ from app.services.ha_agents import HAAgentError, desired_state, record_action_re
 from app.services.ha_keepalived import HAKeepalivedError, deployment_blockers, desired_keepalived_action, prepare_deployment, render_keepalived_config, request_manual_vip_move, validate_network
 from ha_agent.keepalived_runtime import KeepalivedRuntimeError, apply_desired_keepalived, validate_desired_configuration
 from ha_agent.kaya_ha_agent import State
-from tests.css_source import compact_css
 
 
 def database():

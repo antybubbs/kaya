@@ -29,6 +29,7 @@
 @import "./modules/gateway.css";
 @import "./modules/remote.css";
 @import "./modules/ha.css";
+@import "./modules/admin.css";
 
 @source "../app/templates";
 @source "../app/static/js";
@@ -353,6 +354,9 @@
   /* popovers / menus */
   .popover { @apply z-50 rounded-xl border border-line bg-panel p-1.5 shadow-pop; }
   .menu-item { @apply flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-fg no-underline hover:bg-raised hover:text-strong; }
+  .menu-item:focus-visible { @apply bg-raised text-strong; }
+  .menu-item:active { @apply bg-selected text-strong; }
+  .menu-item:disabled { @apply cursor-not-allowed opacity-50; }
 
   /* stat tiles */
   .stat { @apply rounded-xl border border-line bg-panel p-4 shadow-card; }
@@ -473,6 +477,20 @@
   .notification-popover > header span { @apply text-xs text-muted; }
   .notification-recent { @apply max-h-96 overflow-y-auto p-1.5; }
   .notification-popover > footer { @apply flex justify-between gap-3 border-t border-line px-4 py-2.5 text-sm; }
+  /* recent items rendered by notifications.js */
+  .notification-recent-item { @apply flex gap-3 rounded-lg px-2.5 py-2 text-fg no-underline hover:bg-raised hover:text-fg; }
+  .notification-recent-item > div { @apply grid min-w-0 gap-0.5; }
+  .notification-recent-item div > span { @apply text-[11px] capitalize text-muted; }
+  .notification-recent-item strong { @apply truncate text-sm font-medium text-strong; }
+  .notification-recent-item p { @apply m-0 line-clamp-2 text-xs text-muted; }
+  .notification-recent-item time { @apply text-[11px] text-faint; }
+  .notification-recent-item.unread { @apply bg-accent-soft; }
+  .notification-severity { @apply mt-1.5 size-2 shrink-0 rounded-full bg-info; }
+  .severity-warning .notification-severity { @apply bg-warn; }
+  .severity-critical .notification-severity { @apply bg-bad; }
+  .severity-success .notification-severity { @apply bg-good; }
+  .notification-empty { @apply px-2.5 py-6 text-center text-sm text-muted; }
+  .notification-menu.has-critical .notification-badge { @apply bg-bad-strong; }
 
   /* global toasts and dialogs */
   .connection-banner { @apply fixed inset-x-0 bottom-4 z-50 mx-auto w-fit rounded-lg border border-warn-line bg-warn-soft px-4 py-2 text-sm text-warn-text shadow-pop; }

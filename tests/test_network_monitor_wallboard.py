@@ -1,3 +1,4 @@
+from tests.css_source import compact_css
 import asyncio
 import json
 import re
@@ -432,7 +433,7 @@ def test_site_admin_wallboard_uses_grouped_responsive_settings_ui():
     root = Path(__file__).resolve().parents[1]
     template = (root / "app" / "templates" / "settings.html").read_text(encoding="utf-8")
     script = (root / "app" / "static" / "js" / "network_monitor_wallboard_admin.js").read_text(encoding="utf-8")
-    css = (root / "app" / "static" / "css" / "app.css").read_text(encoding="utf-8")
+    css = compact_css("frontend/modules/admin.css")
     for heading in ["Availability", "Identity and URL", "Authentication", "Session security", "Monitor access", "Display defaults", "Shared Wallboard permissions", "Session management"]:
         assert f">{heading}<" in template
     assert 'type="radio" name="wallboard_monitor_scope" value="all"' in template
@@ -444,7 +445,7 @@ def test_site_admin_wallboard_uses_grouped_responsive_settings_ui():
     assert "passcodeSubmit.disabled" in script
     assert "@media(max-width:650px)" in css
     assert ".wallboard-setup-summary" in css
-    assert ".ip-wan-admin,.ip-wan-settings-card{box-sizing:border-box;max-width:none!important;width:100%}" in css
+    assert ".ip-wan-admin,.ip-wan-settings-card{box-sizing:border-box;max-width:none;width:100%}" in css
 
 
 def test_site_admin_threshold_layout_has_groups_units_and_readable_timing():
