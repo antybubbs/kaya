@@ -1,7 +1,7 @@
 # Kaya database platform policy
 
 Kaya production uses PostgreSQL major version 16, pinned by the supported
-Compose deployment to `postgres:16.14`. The pin is changed only to an
+Compose deployment to `postgres:16.16`. The pin is changed only to an
 explicitly reviewed PostgreSQL 16.x tag after PostgreSQL upgrade validation. Alembic is
 the schema authority and
 the packaged migration graph must contain exactly one complete head.

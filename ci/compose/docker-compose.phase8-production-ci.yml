@@ -44,7 +44,7 @@ services:
       postgres-secret-init:
         condition: service_completed_successfully
   postgres-backup:
-    image: postgres:16.14
+    image: postgres:16.16
     container_name: ${KAYA_PHASE8_PROJECT}_backup
     profiles: [postgres-ops]
     environment:

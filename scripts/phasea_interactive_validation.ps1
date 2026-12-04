@@ -148,7 +148,7 @@ function Assert-DisposablePostgres {
         throw "Container ownership check failed: $labelJson"
     }
     $image = (Invoke-Checked "docker.exe" @("inspect", "--format", "{{.Config.Image}}", $containerId) "inspect-compose-image").Stdout
-    if ($image.Trim() -ne "postgres:16.14") { throw "Unexpected PostgreSQL image: $image" }
+    if ($image.Trim() -ne "postgres:16.16") { throw "Unexpected PostgreSQL image: $image" }
     $postgresDataPath = "/var/lib/postgresql/data"
     $tmpfsJson = (Invoke-Checked "docker.exe" @("inspect", "--format", "{{json .HostConfig.Tmpfs}}", $containerId) "inspect-compose-storage").Stdout.Trim()
     if (-not $tmpfsJson -or $tmpfsJson -eq "null") { throw "Refusing non-disposable PostgreSQL storage: HostConfig.Tmpfs is missing." }

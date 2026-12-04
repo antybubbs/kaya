@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build disposable Kaya image
         run: docker build --tag kaya:phase8b-${GITHUB_SHA} .
-      - name: Start isolated PostgreSQL 16.14
+      - name: Start isolated PostgreSQL 16.16
         env:
           KAYA_IMAGE: kaya:phase8b-${{ github.sha }}
           KAYA_DATA_DIR: ./phase8-data
@@ -223,7 +223,7 @@ jobs:
       PHASE11_ROOT: ./phase11-data
       PHASE11_PORT: 18120
       PHASE11_SOURCE_IMAGE: postgres:16.13
-      PHASE11_TARGET_IMAGE: postgres:16.14
+      PHASE11_TARGET_IMAGE: postgres:16.16
       PHASE11_APP_IMAGE: kaya:phase11-${{ github.sha }}
       PHASE11_TEST_IMAGE: kaya:phase11-tests-${{ github.sha }}
       KAYA_IMAGE: kaya:phase11-${{ github.sha }}
@@ -276,7 +276,7 @@ jobs:
     env:
       PHASE12_PROJECT: kaya_phase12_${{ github.run_id }}_${{ github.run_attempt }}
       PHASE12_ROOT: ./phase12-data
-      PHASE12_POSTGRES_IMAGE: postgres:16.14
+      PHASE12_POSTGRES_IMAGE: postgres:16.16
       PHASE12_APP_IMAGE: kaya:phase12-${{ github.sha }}
       PHASE12_TEST_IMAGE: kaya:phase12-tests-${{ github.sha }}
       PHASE12_HTTP_PORT: 18132

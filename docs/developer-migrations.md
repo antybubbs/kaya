@@ -32,7 +32,7 @@ Ordinary clean startup uses bounded integrity, foreign-key, revision, and requir
 
 ## Disposable PostgreSQL Stage A validation
 
-On Linux with Docker available, run the isolated PostgreSQL 16.15 workflow from the repository root:
+On Linux with Docker available, run the isolated PostgreSQL 16.16 workflow from the repository root:
 
 ```bash
 export KAYA_STAGEA_TEST_MARKER=I_UNDERSTAND_DISPOSABLE_STAGEA

@@ -33,5 +33,5 @@ def test_phase13_runner_uses_primary_compose_and_authoritative_regressions():
     assert "docker-compose.yml" in script
     assert "phase7d_runtime_validation.sh" in script
     assert "phase12_runtime_validation.sh" in script
-    assert "postgres:16.14" in script
+    assert "postgres:16.16" in script
     assert "summary']=={'PASS':50,'FAIL':0,'BLOCKED':0}" in script

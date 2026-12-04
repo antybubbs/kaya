@@ -41,7 +41,7 @@ jobs:
       ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
     services:
       postgres:
-        image: postgres:16.14
+        image: postgres:16.16
         env:
           POSTGRES_DB: kaya_test
           POSTGRES_USER: kaya_test
@@ -57,7 +57,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12.11"
+          python-version: "3.12.16"
       - name: Prepare disposable container path defaults
         run: |
           sudo mkdir -p /app/data/remote-recordings /app/uploads
@@ -82,7 +82,7 @@ jobs:
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12.11"
+          python-version: "3.12.16"
 
       - name: Install smoke-test dependencies
         run: python -m pip install --upgrade pip

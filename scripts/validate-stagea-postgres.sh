@@ -42,7 +42,7 @@ docker run -d --name "$container" \
     -e POSTGRES_PASSWORD="$password" \
     -e POSTGRES_DB="$primary_db" \
     -p "127.0.0.1:${port}:5432" \
-    postgres:16.15 >/dev/null
+    postgres:16.16 >/dev/null
 
 for attempt in {1..60}; do
     if docker exec "$container" pg_isready -U "$user" -d "$primary_db" >/dev/null 2>&1; then
@@ -108,4 +108,4 @@ for database in "$primary_db" "$from03_db"; do
 done
 
 pytest -q "$project_root/tests/test_database_engine_compatibility.py"
-echo "Stage A PostgreSQL validation passed for disposable PostgreSQL 16.15 targets."
+echo "Stage A PostgreSQL validation passed for disposable PostgreSQL 16.16 targets."

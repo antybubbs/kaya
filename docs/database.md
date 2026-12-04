@@ -3,7 +3,7 @@
 **Kaya version:** `dev`  
 **Documentation version:** `dev`
 
-The supported production database is PostgreSQL 16.14 in the primary Docker
+The supported production database is PostgreSQL 16.16 in the primary Docker
 Compose stack. SQLite remains supported for legacy/recovery workflows and
 local development.
 

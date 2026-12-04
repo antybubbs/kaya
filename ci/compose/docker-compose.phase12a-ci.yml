@@ -59,7 +59,7 @@ services:
       com.kaya.validation.disposable: "true"
 
   postgres:
-    image: ${PHASE12A_POSTGRES_IMAGE:-postgres:16.14}
+    image: ${PHASE12A_POSTGRES_IMAGE:-postgres:16.16}
     volumes: !override
       - type: volume
         source: postgres_data
@@ -76,7 +76,7 @@ services:
       com.kaya.validation.disposable: "true"
 
   postgres-role-migration-backup:
-    image: ${PHASE12A_POSTGRES_IMAGE:-postgres:16.14}
+    image: ${PHASE12A_POSTGRES_IMAGE:-postgres:16.16}
     volumes: !override
       - type: volume
         source: postgres_secret

@@ -2,7 +2,7 @@ name: kaya-phase8
 
 services:
   postgres:
-    image: postgres:16.14
+    image: postgres:16.16
     container_name: kaya_phase8_postgres
     environment:
       POSTGRES_DB: kaya
@@ -19,7 +19,7 @@ services:
     networks: [kaya_phase8]
 
   postgres-backup:
-    image: postgres:16.14
+    image: postgres:16.16
     container_name: kaya_phase8_backup
     environment:
       POSTGRES_DB: kaya

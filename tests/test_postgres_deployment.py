@@ -35,7 +35,7 @@ def test_postgresql_url_redaction_removes_password_and_preserves_identity():
 def test_postgresql_compose_keeps_database_private_and_password_external():
     compose = Path("docker-compose.yml").read_text(encoding="utf-8")
 
-    assert "image: ${KAYA_POSTGRES_IMAGE:-postgres:16.14}" in compose
+    assert "image: ${KAYA_POSTGRES_IMAGE:-postgres:16.16}" in compose
     assert "POSTGRES_PASSWORD:" not in compose
     assert "5432:" not in compose
     assert "kaya_postgres_data" in compose
@@ -50,7 +50,7 @@ def test_postgresql_compose_keeps_database_private_and_password_external():
 def test_primary_compose_is_postgresql_only_and_keeps_database_private():
     compose = Path("docker-compose.yml").read_text(encoding="utf-8")
 
-    assert "image: ${KAYA_POSTGRES_IMAGE:-postgres:16.14}" in compose
+    assert "image: ${KAYA_POSTGRES_IMAGE:-postgres:16.16}" in compose
     assert "DATABASE_URL: postgresql+psycopg://kaya@postgres:5432/kaya" in compose
     assert "KAYA_SQLITE_SOURCE_URL" not in compose
     assert "KAYA_PHASE6_AUTO_UPGRADE" not in compose
@@ -127,7 +127,7 @@ def test_phase7d_backup_probe_runs_with_postgres_client_image():
     overlay = Path("ci/compose/docker-compose.phase7d-ci.yml").read_text(encoding="utf-8")
 
     section = overlay.split("  postgres-role-migration-backup:", 1)[1].split("\n\n", 1)[0]
-    assert "image: ${KAYA_POSTGRES_IMAGE:-postgres:16.14}" in section
+    assert "image: ${KAYA_POSTGRES_IMAGE:-postgres:16.16}" in section
     assert "image: ${PHASE7D_IMAGE}" not in section
 
 

@@ -75,7 +75,7 @@ scenario 30 "Phase 6 failed-target retry flow" tests pytest -q tests/test_phase6
 scenario 31 "Phase 6 migration_id preserved on failure" tests pytest -q tests/test_phase6_cutover.py -k migration
 scenario 32 "Phase 6 preflight failure records FAILED safely" tests pytest -q tests/test_phase6_cutover.py -k preflight
 scenario 33 "Deprecated config precedence" tests pytest -q tests/test_database_password_file.py
-scenario 34 "Fresh installer PostgreSQL-only" bash -c 'grep -q "DATABASE_URL: postgresql+psycopg://kaya@postgres:5432/kaya" install-kaya.sh && grep -q "image: postgres:16.14" install-kaya.sh'
+scenario 34 "Fresh installer PostgreSQL-only" bash -c 'grep -q "DATABASE_URL: postgresql+psycopg://kaya@postgres:5432/kaya" install-kaya.sh && grep -q "image: postgres:16.16" install-kaya.sh'
 scenario 35 "Production entrypoint rejects SQLite authority" production_sqlite_rejection
 scenario 36 "Worker startup/write still PostgreSQL" bash -c 'compose exec -T postgres psql -U kaya -d kaya -Atc "select count(*) from audit_logs where action like '\''phase10.%'\''" | grep -q "[1-9]"'
 scenario 37 "Database diagnostics" tests pytest -q tests/test_postgres_operations.py

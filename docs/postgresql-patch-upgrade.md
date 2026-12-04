@@ -1,6 +1,6 @@
 # PostgreSQL 16 patch upgrades
 
-Kaya production is pinned to `postgres:16.14`. A reviewed, newer PostgreSQL
+Kaya production is pinned to `postgres:16.16`. A reviewed, newer PostgreSQL
 16.x patch image may be used after the Phase 11 readiness validation and a
 verified backup. A patch upgrade is distinct from a Kaya application update,
 legacy SQLite migration, and a PostgreSQL major upgrade.
@@ -36,7 +36,7 @@ the database.
 
 ```bash
 docker compose exec -T kaya python scripts/kaya_postgres_upgrade.py \
-  preflight --target-image postgres:16.14
+  preflight --target-image postgres:16.16
 ```
 
 ## Upgrade procedure
