@@ -88,13 +88,13 @@
   .record-hero .section-gap { @apply mt-4; }
   .record-layout { @apply grid items-start gap-4 lg:grid-cols-2; }
   .record-layout > .wide { @apply lg:col-span-2; }
-  .record-kv-list, .runbook-info-list, .ha-definition-list, .about-list { @apply divide-y divide-divider; }
-  .record-kv-list > div, .runbook-info-list > div, .ha-definition-list > div, .about-list > div { @apply grid grid-cols-1 gap-1 py-3 text-sm sm:grid-cols-[11rem_minmax(0,1fr)] sm:items-center sm:gap-4; }
+  .record-kv-list, .ha-definition-list, .about-list { @apply divide-y divide-divider; }
+  .record-kv-list > div, .ha-definition-list > div, .about-list > div { @apply grid grid-cols-1 gap-1 py-3 text-sm sm:grid-cols-[11rem_minmax(0,1fr)] sm:items-center sm:gap-4; }
   .record-kv-list > div:first-child, .ha-definition-list > div:first-child { @apply pt-1; }
   .record-kv-list > div:last-child, .ha-definition-list > div:last-child { @apply pb-0; }
   .record-kv-list.full > div { @apply sm:grid-cols-[11rem_minmax(0,1fr)]; }
-  .record-kv-list dt, .runbook-info-list dt, .ha-definition-list dt, .about-list dt { @apply text-muted; }
-  .record-kv-list dd, .runbook-info-list dd, .ha-definition-list dd, .about-list dd { @apply min-w-0 text-strong; overflow-wrap: anywhere; }
+  .record-kv-list dt, .ha-definition-list dt, .about-list dt { @apply text-muted; }
+  .record-kv-list dd, .ha-definition-list dd, .about-list dd { @apply min-w-0 text-strong; overflow-wrap: anywhere; }
   .record-kv-list dd textarea { @apply min-h-20; }
   .record-edit-grid { @apply grid gap-3 rounded-lg border border-dashed border-control p-3 sm:grid-cols-2 xl:grid-cols-3; }
   .record-edit-grid label { @apply grid gap-1 text-xs text-muted; }
