@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% block extra_head %}<link rel="stylesheet" href="/static/css/remote.css?v={{ asset_version }}">{% endblock %}
 {% block main_class %}remote-main{% endblock %}
 {% block content %}
 <div class="remote-workspace" data-remote-tabs data-remote-session-version="kaya-split-ui-1" data-remote-split-enabled="{{ '1' if split_screen_enabled else '0' }}">

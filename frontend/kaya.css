@@ -27,6 +27,7 @@
 @import "./modules/runbooks.css";
 @import "./modules/security.css";
 @import "./modules/gateway.css";
+@import "./modules/remote.css";
 
 @source "../app/templates";
 @source "../app/static/js";
@@ -54,6 +55,9 @@
 }
 @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("../vendor/fonts/ibm-plex/IBMPlexMono-Regular.woff2") format("woff2"); }
 @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("../vendor/fonts/ibm-plex/IBMPlexMono-Medium.woff2") format("woff2"); }
+/* Remote Manager terminal font (vendored, see remote_session.js font choices). */
+@font-face { font-family: "Caskaydia Cove Nerd Font Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("../vendor/fonts/CaskaydiaCoveNerdFontMono-Regular.ttf") format("truetype"); }
+@font-face { font-family: "Caskaydia Cove Nerd Font Mono"; font-style: normal; font-weight: 700; font-display: swap; src: url("../vendor/fonts/CaskaydiaCoveNerdFontMono-Bold.ttf") format("truetype"); }
 
 /* ------------------------------------------------------------- tokens */
 :root {
@@ -104,6 +108,9 @@
   --ui-chart-5: #14b8a6;
   --ui-chart-6: #f43f5e;
   --ui-overlay: rgb(9 9 11 / 0.45);
+  /* Remote session canvas (terminal, RDP and recording backdrops): dark in both themes. */
+  --ui-canvas: #050706;
+  --ui-canvas-fg: #d6deeb;
   --ui-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
   --ui-shadow-lg: 0 16px 40px -12px rgb(0 0 0 / 0.18);
   color-scheme: light;
@@ -158,6 +165,7 @@
 @theme inline {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-terminal: "Caskaydia Cove Nerd Font Mono", "IBM Plex Mono", Consolas, monospace;
 
   --color-bg: var(--ui-bg);
   --color-shell: var(--ui-shell);
@@ -197,6 +205,8 @@
   --color-info-soft: var(--ui-info-soft);
   --color-info-line: var(--ui-info-line);
   --color-overlay: var(--ui-overlay);
+  --color-canvas: var(--ui-canvas);
+  --color-canvas-fg: var(--ui-canvas-fg);
   --shadow-card: var(--ui-shadow);
   --shadow-pop: var(--ui-shadow-lg);
 }
@@ -360,7 +370,7 @@
   .app-main { @apply flex min-h-svh min-w-0 flex-col lg:pl-64; transition: padding .15s ease; }
   body.sidebar-collapsed .app-main { @apply lg:pl-16; }
   .content { @apply mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8; }
-  .content.remote-main { @apply max-w-none p-0; }
+  .content.remote-main { @apply max-w-none flex-none p-0; }
 
   /* sidebar */
   .sidebar { @apply fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-line bg-shell; padding-left: env(safe-area-inset-left, 0px); transition: width .15s ease, transform .2s ease; }

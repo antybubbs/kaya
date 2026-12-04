@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% block extra_head %}<link rel="stylesheet" href="/static/css/remote.css?v={{ asset_version }}">{% endblock %}
 {% block content %}
 {% set module_access = module_access|default([], true) %}
 {% macro switch(name, title, description) -%}

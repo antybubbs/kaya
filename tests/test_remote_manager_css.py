@@ -1,7 +1,14 @@
 from pathlib import Path
 
+from tests.css_source import compact_css
 
-REMOTE_CSS = Path(__file__).parents[1] / "app" / "static" / "css" / "remote.css"
+
+class _RemoteCss:
+    def read_text(self, encoding="utf-8"):
+        return compact_css("frontend/modules/remote.css")
+
+
+REMOTE_CSS = _RemoteCss()
 HOST_RAIL_TEMPLATE = Path(__file__).parents[1] / "app" / "templates" / "_remote_host_rail.html"
 
 
@@ -19,9 +26,9 @@ def test_remote_host_typography_uses_fluid_rail_container_units():
 def test_wide_remote_host_typography_stays_unchanged():
     css = REMOTE_CSS.read_text(encoding="utf-8")
 
-    assert ".remote-host-main strong{color:#f8fafc;display:block;font-size:15px" in css
+    assert ".remote-host-main strong{color:var(--ui-strong);display:block;font-size:15px" in css
     assert (
-        ".remote-host-main span{color:rgba(203,213,225,.62);"
+        ".remote-host-main span{color:var(--ui-muted);"
         "display:block;font-size:12px"
     ) in css
 
@@ -58,5 +65,5 @@ def test_rdp_host_cards_use_compact_accessible_certificate_shields():
     assert 'aria-label="{{ \'Certificate pinned\' if row.rdp_cert_fingerprints else \'System CA\' }}"' in template
     assert ".remote-host-status{align-items:center;display:flex;flex-direction:column" in css
     assert ".remote-host-copy{display:grid;grid-column:2;grid-row:1" in css
-    assert ".remote-host-status .remote-cert-shield{align-items:center;color:#94a3b8" in css
-    assert ".remote-host-status .remote-cert-shield.is-pinned{color:#4ade80}" in css
+    assert ".remote-host-status .remote-cert-shield{align-items:center;color:var(--ui-muted)" in css
+    assert ".remote-host-status .remote-cert-shield.is-pinned{color:var(--ui-good)}" in css

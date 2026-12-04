@@ -22,7 +22,7 @@ def test_registered_modules_use_shared_navigation_component():
 def test_remote_manager_uses_the_documented_workspace_exception():
     content = (ROOT / "app" / "templates" / "remote_manager.html").read_text(encoding="utf-8")
     host_rail = (ROOT / "app" / "templates" / "_remote_host_rail.html").read_text(encoding="utf-8")
-    styles = (ROOT / "app" / "static" / "css" / "remote.css").read_text(encoding="utf-8")
+    styles = (ROOT / "frontend" / "modules" / "remote.css").read_text(encoding="utf-8")
     assert "module_navigation(" not in content
     assert "remote-manager-hero" not in content
     assert '<div class="remote-workspace"' in content

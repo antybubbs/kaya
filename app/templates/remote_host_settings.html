@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% block extra_head %}<link rel="stylesheet" href="/static/css/remote.css?v={{ asset_version }}">{% endblock %}
 {% macro override_select(key, label, options, overrides) %}
 <label>{{ label }}
   {% set current = overrides.get(key, '') %}

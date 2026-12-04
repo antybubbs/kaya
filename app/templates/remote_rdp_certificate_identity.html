@@ -1,22 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-kaya-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Verify {{ remote_label }}</title>
-  <link rel="stylesheet" href="/static/css/app.css?v={{ asset_version }}">
-  <link rel="stylesheet" href="/static/css/kaya.css?v={{ asset_version }}">
-  <link rel="stylesheet" href="/static/css/remote.css?v={{ asset_version }}">
-  <link rel="stylesheet" href="/static/css/responsive.css?v={{ asset_version }}">
-  <link rel="stylesheet" href="/static/css/fonts.css?v={{ asset_version }}">
-  <link rel="stylesheet" href="/static/css/kaya-refresh.css?v={{ asset_version }}">
-  <script>
-    (function () {
-      var theme = localStorage.getItem("kaya.ui.theme") === "light-ops" ? "light-ops" : "command";
-      document.documentElement.dataset.kayaTheme = theme;
-      document.documentElement.dataset.theme = theme === "light-ops" ? "light" : "dark";
-    })();
-  </script>
+  <script src="/static/js/theme.js?v={{ asset_version }}"></script>
+  <link rel="stylesheet" href="/static/css/kaya-ui.css?v={{ asset_version }}">
 </head>
 <body class="remote-panel-body remote-identity-page">
   <main class="remote-identity-focus">
