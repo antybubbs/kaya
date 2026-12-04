@@ -141,8 +141,9 @@
   .form-grid.one, .remote-settings-grid.one { @apply sm:grid-cols-1; }
   .remote-settings-grid.three, .form-grid.three { @apply lg:grid-cols-3; }
   .form-grid > .wide, .form-grid > .full, .form-grid > .form-actions, .remote-settings-grid > .wide { @apply sm:col-span-2 lg:col-span-full; }
-  .content form label:not(.checkbox-row, .checkbox-label, .inline-toggle, .remote-setting-row, .check, .module-access-option, [class*=switch]) { @apply grid content-start gap-1.5 text-sm font-medium text-strong; }
-  .content form label:not(.checkbox-row, .checkbox-label, .inline-toggle, .remote-setting-row, .check) > small { @apply font-normal text-muted; }
+  /* zero specificity so module rules for their own labels always win */
+  :where(.content form label:not(.checkbox-row, .checkbox-label, .inline-toggle, .remote-setting-row, .check, .module-access-option, [class*=switch])) { @apply grid content-start gap-1.5 text-sm font-medium text-strong; }
+  :where(.content form label:not(.checkbox-row, .checkbox-label, .inline-toggle, .remote-setting-row, .check)) > small { @apply font-normal text-muted; }
   .checkbox-row, .checkbox-label { @apply flex items-start gap-2.5 text-sm font-normal text-fg; }
   .checkbox-row input, .checkbox-label input { @apply mt-0.5; }
   .checkbox-row small, .checkbox-label small { @apply block text-xs text-muted; }
@@ -195,7 +196,8 @@
 
   /* ------------------------------------------------ alerts / notices */
   .alert, :is(div, p, section, aside, article):is(.success, .notice, .warning):not(.table-chip, .status-pill, .service-pill) {
-    @apply grid gap-1 rounded-lg border px-4 py-3 text-sm; }
+    @apply block rounded-lg border px-4 py-3 text-sm; }
+  :is(.alert, .notice, .success, .warning) > * + * { @apply mt-1; }
   .alert { @apply border-bad-line bg-bad-soft text-bad-text; }
   .alert.success, :is(div, p, section, aside, article).success:not(.table-chip, .status-pill) { @apply border-good-line bg-good-soft text-good-text; }
   :is(div, p, section, aside, article).notice, .alert.notice, .alert.info { @apply border-info-line bg-info-soft text-info-text; }

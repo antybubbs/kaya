@@ -68,7 +68,7 @@
   .runbook-editor-toolbar>button { align-items: center; background: transparent; border: 1px solid transparent; border-radius: 6px; color: var(--ui-fg); display: inline-flex; font-size: 11px; font-weight: 600; justify-content: center; min-height: 30px; padding: 5px 8px; }
   .runbook-editor-toolbar>button:hover, .runbook-editor-toolbar>button:focus-visible { background: var(--ui-accent-soft); border-color: var(--ui-accent-line); }
   .runbook-toolbar-divider { background: var(--ui-line); height: 23px; margin: 0 3px; width: 1px; }
-  .content form label.runbook-toolbar-language, .runbook-toolbar-language { align-items: center; color: var(--ui-muted); display: flex; font-size: 12px; font-weight: 500; gap: 6px; margin-left: auto; }
+  .runbook-toolbar-language { align-items: center; color: var(--ui-muted); display: flex; font-size: 12px; font-weight: 500; gap: 6px; margin-left: auto; }
   .runbook-toolbar-language select { font-size: 11px; min-height: 30px; min-width: 118px; padding: 4px 26px 4px 8px; }
   .runbook-editor-toolbar>.runbook-code-insert { background: var(--ui-accent-soft); border-color: var(--ui-accent-line); color: var(--ui-accent-text); }
   .runbook-paste-status { color: var(--ui-muted); font-size: 11px; font-weight: 600; min-height: 16px; padding: 0 4px; }

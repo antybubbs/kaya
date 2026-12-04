@@ -25,6 +25,8 @@
 @import "./modules/asset_detail.css";
 @import "./modules/records.css";
 @import "./modules/runbooks.css";
+@import "./modules/security.css";
+@import "./modules/gateway.css";
 
 @source "../app/templates";
 @source "../app/static/js";
