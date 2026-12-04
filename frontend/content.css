@@ -228,6 +228,10 @@
   .detail-grid, .constrained-grid { @apply grid gap-4 lg:grid-cols-2; }
   .two { @apply sm:grid-cols-2; }
   .event-feed { @apply grid gap-3; }
+  .event-feed > div { @apply flex items-start gap-2.5; }
+  .event-feed i { @apply mt-1.5 size-1.5 shrink-0 rounded-full bg-accent; }
+  .event-feed p { @apply m-0; }
+  .event-feed small { @apply block text-xs text-muted; }
   .table-filter, .table-panel-filters { @apply flex flex-wrap items-center gap-2; }
   details > summary { @apply cursor-pointer; }
   /* shared table toolbar built by tables.js: filters, Export menu, Table settings */
