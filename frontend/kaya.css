@@ -28,6 +28,7 @@
 @import "./modules/security.css";
 @import "./modules/gateway.css";
 @import "./modules/remote.css";
+@import "./modules/ha.css";
 
 @source "../app/templates";
 @source "../app/static/js";

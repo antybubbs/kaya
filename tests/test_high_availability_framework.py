@@ -35,6 +35,7 @@ from app.services.ha_clusters import HADraftError, create_cluster_draft, soft_de
 from app.services.ha_registry import SUPPORTED_HA_PROVIDERS
 from app.services.dns_providers import DNSProviderResult
 from app.services.site_settings import get_site_setting
+from tests.css_source import compact_css
 
 
 def database():
@@ -291,7 +292,7 @@ def test_cluster_creation_explains_safe_setup_boundary():
 
 def test_setup_menu_is_not_clipped_or_forced_open():
     header = Path("app/templates/_high_availability_cluster_header.html").read_text(encoding="utf-8")
-    styles = Path("app/static/css/kaya.css").read_text(encoding="utf-8")
+    styles = compact_css("frontend/modules/ha.css")
     assert '<details class="ha-setup-menu {{' in header
     assert "{% if cluster_section in ['validation', 'agents', 'deployment'] %}open{% endif %}" not in header
     assert ".ha-detail-tabs{flex-wrap:wrap;overflow:visible}" in styles
@@ -333,7 +334,7 @@ def test_high_availability_uses_expandable_sidebar_hierarchy():
 
 
 def test_high_availability_header_actions_do_not_stretch():
-    stylesheet = Path("app/static/css/kaya.css").read_text(encoding="utf-8")
+    stylesheet = compact_css("frontend/modules/ha.css")
     assert ".ha-header{align-items:center;grid-template-columns:minmax(0,1fr) max-content" in stylesheet
     assert ".ha-header>.button{align-self:center;grid-column:2;justify-self:end;min-height:34px;width:auto}" in stylesheet
     assert ".ha-header>.button{justify-self:start}" in stylesheet

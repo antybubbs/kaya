@@ -27,6 +27,8 @@
   /* ------------------------------------------------ page header */
   .module-header, .topbar, .page-heading { @apply mb-6 flex flex-wrap items-start gap-x-4 gap-y-3; }
   .module-title-row { @apply flex min-w-0 flex-1 flex-wrap items-start gap-x-4 gap-y-2; }
+  /* actions sit at the right edge of the header row, as in the page-header pattern */
+  .module-title-row > :is(.module-actions, .module-toolbar, .module-primary-actions):last-child { @apply sm:ml-auto; }
   .module-heading, .topbar > div:first-child { @apply min-w-[min(100%,18rem)] flex-1; }
   .module-heading h1, .topbar h1, .module-header h1 { @apply text-2xl font-semibold tracking-tight text-strong; }
   .module-heading > p, .module-heading .muted, .topbar p, .module-description { @apply mt-1 max-w-3xl text-sm text-muted; }
