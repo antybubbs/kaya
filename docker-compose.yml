@@ -38,7 +38,6 @@ services:
 
   flow-collector:
     image: ${KAYA_IMAGE:-ghcr.io/antybubbs/kaya:${KAYA_VERSION:?KAYA_VERSION must be set to a stable Kaya release tag}}
-    container_name: kaya-flow-collector
     restart: unless-stopped
     command: ["python", "-m", "scripts.flow_collector"]
     environment:

@@ -20,5 +20,6 @@ def test_default_compose_includes_flow_collector_without_a_profile():
     assert "profiles" not in services["flow-collector"]
     assert "KAYA_VERSION:?KAYA_VERSION must be set to a stable Kaya release tag" in services["flow-collector"]["image"]
     assert "KAYA_FLOW_COLLECTOR_ENABLED" in services["flow-collector"]["environment"]
+    assert "container_name" not in services["flow-collector"]
     assert services["flow-collector"]["depends_on"]["kaya"]["condition"] == "service_healthy"
     assert services["flow-collector"]["depends_on"]["postgres"]["condition"] == "service_healthy"
