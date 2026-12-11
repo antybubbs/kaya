@@ -230,11 +230,11 @@ cd kaya
 
 ## 2. Select a Release
 
-Choose an appropriate published release from the [Releases page](https://github.com/antybubbs/kaya/releases).
+Choose an appropriate published latest release from the [Releases page](https://github.com/antybubbs/kaya/releases).
 
 Check out the corresponding release tag and create a `.env` file alongside `docker-compose.yml` with the matching image tag.
 
-For example, once v0.40.0 is published:
+For example, v0.40.0:
 
 ```env
 KAYA_VERSION=v0.40.0
