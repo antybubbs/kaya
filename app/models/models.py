@@ -635,7 +635,7 @@ class TrafficPollingLease(Base):
 
 
 class TrafficFlowCollectorState(Base):
-    """Redacted, bounded operational state for the optional flow collector."""
+    """Redacted, bounded operational state for the provisioned flow collector."""
 
     __tablename__ = "traffic_flow_collector_states"
     __table_args__ = (UniqueConstraint("source_id", name="uq_traffic_flow_collector_states_source"),)

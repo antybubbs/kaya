@@ -103,6 +103,29 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: Validate release deployment bundle
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          KAYA_VERSION: ${{ steps.meta.outputs.version }}
+          CHECKOUT_REF: ${{ steps.meta.outputs.checkout_ref }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "$CHECKOUT_REF^{commit}")"
+          test -f docker-compose.yml
+          test -f docker-compose.upgrade.yml
+          test -f install-kaya.sh
+          test -f upgrade-kaya.sh
+          ! grep -Eq 'KAYA_VERSION:-v[0-9]' docker-compose.yml docker-compose.upgrade.yml
+          docker compose -f docker-compose.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.upgrade.yml config --quiet
+          docker compose -f docker-compose.yml config --format json > "$RUNNER_TEMP/kaya-compose.json"
+          docker compose -f docker-compose.yml -f docker-compose.upgrade.yml config --format json > "$RUNNER_TEMP/kaya-upgrade-compose.json"
+          python scripts/validate_release_artifacts.py \
+            --compose-json "$RUNNER_TEMP/kaya-compose.json" \
+            --upgrade-compose-json "$RUNNER_TEMP/kaya-upgrade-compose.json" \
+            --version "$KAYA_VERSION"
+
       - name: Build and push main commit image
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/build-push-action@v6

@@ -49,6 +49,28 @@ def test_only_published_releases_can_reach_the_latest_tag():
     assert WORKFLOW.count("${{ steps.meta.outputs.image }}:latest") == 1
 
 
+def test_release_publish_validates_the_complete_deployment_bundle():
+    validation = workflow_step("Validate release deployment bundle")
+    assert "github.event_name == 'release'" in validation
+    for required_file in ("docker-compose.yml", "docker-compose.upgrade.yml", "install-kaya.sh", "upgrade-kaya.sh"):
+        assert f"test -f {required_file}" in validation
+    assert "! grep -Eq 'KAYA_VERSION:-v[0-9]' docker-compose.yml docker-compose.upgrade.yml" in validation
+    assert "docker compose -f docker-compose.yml config --quiet" in validation
+    assert "docker compose -f docker-compose.yml -f docker-compose.upgrade.yml config --quiet" in validation
+    assert 'git rev-parse "$CHECKOUT_REF^{commit}"' in validation
+    assert "config --format json" in validation
+    assert "scripts/validate_release_artifacts.py" in validation
+
+
+def test_release_artifact_validator_is_part_of_the_source_bundle():
+    validator = Path("scripts/validate_release_artifacts.py")
+    assert validator.is_file()
+    text = validator.read_text(encoding="utf-8")
+    for service in ("kaya", "postgres", "postgres-secret-init", "secure-send-gateway", "flow-collector", "guacd"):
+        assert service in text
+    assert "flow-collector must be a standard service" in text
+
+
 def test_published_prereleases_get_version_images_without_latest():
     metadata = workflow_step("Set image metadata")
     prerelease = workflow_step("Build and push prerelease image")
@@ -139,5 +161,27 @@ def test_release_commands_mark_only_prereleases_as_prerelease():
 
 def test_production_deployments_use_an_exact_release_by_default():
     compose = Path("docker-compose.yml").read_text(encoding="utf-8")
-    assert "ghcr.io/antybubbs/kaya:${KAYA_VERSION:-v0.28.0}" in compose
+    assert "ghcr.io/antybubbs/kaya:${KAYA_VERSION:?KAYA_VERSION must be set to a stable Kaya release tag}" in compose
+    assert compose.count("KAYA_VERSION:?KAYA_VERSION must be set to a stable Kaya release tag") == 4
     assert "ghcr.io/antybubbs/kaya:latest" not in compose
+
+
+def test_install_and_upgrade_helpers_are_release_aware_and_preserve_state():
+    installer = Path("install-kaya.sh").read_text(encoding="utf-8")
+    upgrader = Path("upgrade-kaya.sh").read_text(encoding="utf-8")
+
+    assert "releases/latest" in installer
+    assert "raw.githubusercontent.com" in installer
+    assert "docker compose config --quiet" in installer
+    assert "docker compose pull" in installer
+    assert "KAYA_VERSION:-v" not in installer
+    assert "releases/latest" in upgrader
+    assert "docker-compose.upgrade.yml" in upgrader
+    assert "kaya-upgrade-backup-" in upgrader
+    assert "docker compose config --quiet" in upgrader
+    assert "docker compose down" not in upgrader
+    assert "Refusing to downgrade Kaya" in upgrader
+    assert "pg_dump -U kaya -d kaya --format=custom --no-owner" in upgrader
+    assert "pg_restore --list" in upgrader
+    assert "--password" not in upgrader
+    assert "existing user configuration" not in installer.lower()

@@ -1,137 +1,54 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 
 APP_DIR="${APP_DIR:-/opt/kaya}"
-IMAGE="${1:-ghcr.io/antybubbs/kaya:latest}"
+REPOSITORY="${KAYA_REPOSITORY:-antybubbs/kaya}"
+REQUESTED_VERSION="${KAYA_VERSION:-${1:-}}"
+RAW_BASE="https://raw.githubusercontent.com/${REPOSITORY}"
+API_URL="https://api.github.com/repos/${REPOSITORY}/releases/latest"
 
-if [ -z "$IMAGE" ]; then
-  echo "Usage: $0 ghcr.io/owner/kaya:latest"
-  echo "Example: $0 ghcr.io/antybubbs/kaya:v1.0.0"
-  exit 1
+die() { echo "Kaya installation failed: $*" >&2; exit 1; }
+require_command() { command -v "$1" >/dev/null 2>&1 || die "$1 is required."; }
+require_command docker; require_command curl; require_command python3
+docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is required."
+
+if [ -z "$REQUESTED_VERSION" ]; then
+  REQUESTED_VERSION="$(curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 -H 'Accept: application/vnd.github+json' -H 'User-Agent: Kaya-installer' "$API_URL" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("tag_name", ""))')"
 fi
+[[ "$REQUESTED_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "KAYA_VERSION must be an exact stable tag such as v0.28.0."
+[[ "$REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "Invalid KAYA_REPOSITORY."
 
-if ! command -v docker >/dev/null 2>&1; then
-  echo "Docker is required before installing Kaya."
-  exit 1
-fi
-
-if ! docker compose version >/dev/null 2>&1; then
-  echo "Docker Compose v2 is required before installing Kaya."
-  exit 1
-fi
-
+umask 077
 sudo mkdir -p "$APP_DIR/data/remote-recordings" "$APP_DIR/data/secrets" "$APP_DIR/uploads"
 if [ ! -f "$APP_DIR/data/secrets/postgres_password" ]; then
-  umask 077
   python3 -c 'import secrets; print(secrets.token_urlsafe(64))' | sudo tee "$APP_DIR/data/secrets/postgres_password" >/dev/null
   sudo chmod 600 "$APP_DIR/data/secrets/postgres_password"
 fi
+
+tmp_dir="$(mktemp -d)"
+trap 'rm -rf "$tmp_dir"' EXIT
+for file in docker-compose.yml docker-compose.upgrade.yml; do
+  curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 -H 'User-Agent: Kaya-installer' "$RAW_BASE/$REQUESTED_VERSION/$file" -o "$tmp_dir/$file" || die "Could not download $file for $REQUESTED_VERSION."
+done
+sudo cp "$tmp_dir/docker-compose.yml" "$APP_DIR/docker-compose.yml"
+sudo cp "$tmp_dir/docker-compose.upgrade.yml" "$APP_DIR/docker-compose.upgrade.yml"
+if [ -f "$APP_DIR/.env" ]; then
+  cp "$APP_DIR/.env" "$tmp_dir/.env"
+else
+  : > "$tmp_dir/.env"
+fi
+if grep -q '^KAYA_VERSION=' "$tmp_dir/.env"; then
+  sed -i "s/^KAYA_VERSION=.*/KAYA_VERSION=$REQUESTED_VERSION/" "$tmp_dir/.env"
+else
+  printf 'KAYA_VERSION=%s\n' "$REQUESTED_VERSION" >> "$tmp_dir/.env"
+fi
+sudo cp "$tmp_dir/.env" "$APP_DIR/.env"
 sudo chown -R "$(id -u):$(id -g)" "$APP_DIR"
+chmod 600 "$APP_DIR/.env" "$APP_DIR/data/secrets/postgres_password"
 
-cat > "$APP_DIR/docker-compose.yml" <<COMPOSE
-name: kaya
-
-services:
-  kaya:
-    image: $IMAGE
-    container_name: kaya
-    restart: unless-stopped
-    environment:
-      DATABASE_URL: postgresql+psycopg://kaya@postgres:5432/kaya
-      KAYA_POSTGRES_DATABASE_URL: postgresql+psycopg://kaya@postgres:5432/kaya
-      DATABASE_PASSWORD_FILE: /run/kaya-secrets/postgres_password
-      FORWARDED_ALLOW_IPS: \${FORWARDED_ALLOW_IPS:-127.0.0.1}
-    ports:
-      - "\${KAYA_PORT:-8080}:8080"
-    volumes:
-      - ./data:/app/data
-      - ./uploads:/app/uploads
-      - ./data/remote-recordings:/app/data/remote-recordings
-      - kaya_postgres_secret:/run/kaya-secrets:ro
-    security_opt:
-      - no-new-privileges:true
-    cap_add:
-      - NET_RAW
-    read_only: true
-    healthcheck:
-      test: ["CMD-SHELL", "python -c \"import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5).status == 200 else 1)\" >/dev/null 2>&1"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 120s
-    tmpfs:
-      - /tmp:size=128m,noexec,nosuid
-  secure-send-gateway:
-    image: $IMAGE
-    container_name: kaya-secure-send
-    restart: unless-stopped
-    command: ["uvicorn", "app.security_gateway:app", "--host", "0.0.0.0", "--port", "8999", "--proxy-headers", "--forwarded-allow-ips", "\${FORWARDED_ALLOW_IPS:-127.0.0.1}", "--no-access-log", "--no-server-header"]
-    environment:
-      DATABASE_URL: postgresql+psycopg://kaya@postgres:5432/kaya
-      KAYA_POSTGRES_DATABASE_URL: postgresql+psycopg://kaya@postgres:5432/kaya
-      DATABASE_PASSWORD_FILE: /run/kaya-secrets/postgres_password
-      FORWARDED_ALLOW_IPS: \${FORWARDED_ALLOW_IPS:-127.0.0.1}
-      SKIP_DATABASE_MIGRATIONS: "true"
-      KAYA_GATEWAY_MODE: "true"
-    ports:
-      - "\${KAYA_SECURE_SEND_PORT:-8999}:8999"
-    volumes:
-      - ./data:/app/data
-      - kaya_postgres_secret:/run/kaya-secrets:ro
-    depends_on:
-      kaya:
-        condition: service_healthy
-    security_opt:
-      - no-new-privileges:true
-    read_only: true
-    tmpfs:
-      - /tmp:size=64m,noexec,nosuid
-      - /app/data/secret-vault:size=1m,noexec,nosuid
-      - /app/data/remote-recordings:size=1m,noexec,nosuid
-  guacd:
-    image: guacamole/guacd:1.6.0
-    container_name: kaya-guacd
-    restart: unless-stopped
-
-  postgres:
-    image: postgres:16.16
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: kaya
-      POSTGRES_USER: kaya
-      POSTGRES_PASSWORD_FILE: /run/kaya-secrets/postgres_password
-    secrets:
-      - postgres_password
-    volumes:
-      - kaya_postgres_data:/var/lib/postgresql/data
-      - kaya_postgres_secret:/run/kaya-secrets:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U kaya -d kaya"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
-      start_period: 10s
-
-secrets:
-  postgres_password:
-    file: ./data/secrets/postgres_password
-
-volumes:
-  kaya_postgres_data:
-    name: kaya_postgres_data
-  kaya_postgres_secret:
-    name: kaya_postgres_secret
-
-networks:
-  default:
-    driver: bridge
-    driver_opts:
-      com.docker.network.driver.mtu: "1280"
-COMPOSE
-
-echo "Kaya has been installed to $APP_DIR"
-echo ""
-echo "Start it with:"
-echo "  cd $APP_DIR && docker compose up -d"
-echo ""
-echo "Then open http://SERVER-IP:8080/setup to create the first admin account."
+cd "$APP_DIR"
+docker compose config --quiet || die "Downloaded Compose configuration did not validate."
+docker compose pull
+docker compose up -d
+echo "Kaya $REQUESTED_VERSION has been installed in $APP_DIR."
+echo "Open http://SERVER-IP:${KAYA_PORT:-8080}/setup to create the first administrator."

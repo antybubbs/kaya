@@ -35,30 +35,41 @@ A green CI execution is required before Phase 7 can be recommended READY.
 
 ## New installation
 
-From a clean checkout, start the primary stack:
+Install the latest stable release with the release-aware helper:
 
 ```bash
-docker compose up -d
+curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+  https://raw.githubusercontent.com/antybubbs/kaya/main/install-kaya.sh | bash
 ```
 
-The optional Stage 3A flow collector is a separate UDP process and is not
-started by the default stack. Enable it only after configuring at least one
-NetFlow v9 or Cisco NSEL source with an exact exporter IP allowlist:
+To install a specific stable release, pass its tag or set `KAYA_VERSION`:
 
 ```bash
-docker compose --profile flow-collector up -d flow-collector
+curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+  https://raw.githubusercontent.com/antybubbs/kaya/main/install-kaya.sh | \
+  KAYA_VERSION=vX.Y.Z bash
 ```
+
+The helper writes the matching Compose files and `.env`; users do not edit
+either file. A clean checkout is intended for development and must have an
+explicit stable `KAYA_VERSION` in its environment before running Compose.
+
+The Stage 3A flow collector is a standard service and starts with the default
+stack. It remains idle with minimal resource use until flow collection is
+enabled and a NetFlow v9 or Cisco NSEL source has an exact exporter IP
+allowlist. No additional Compose profile or startup argument is required.
 
 When the NetFlow v9/Cisco NSEL protocol implementation changes, refresh the
-main Kaya image and the optional `flow-collector` image from the same release
+main Kaya image and the `flow-collector` image from the same release
 tag before restarting either service. Both services use the shared application
 code and must not be run at different protocol revisions.
 
 The collector binds loopback on the host by default. Set
 `KAYA_FLOW_COLLECTOR_HOST_BIND` deliberately when an exporter must reach a
 remote host, and keep the application container's bind address on the private
-Compose network. Its health probe is database-backed and reports listener
-readiness; it does not expose a public HTTP endpoint.
+Compose network. Its health probe reports disabled-idle or database-backed
+listener readiness; it does not expose a public HTTP endpoint. The default
+host bind remains loopback-only.
 
 The stack starts Kaya, PostgreSQL, the secure-send gateway and guacd, waits for
 PostgreSQL health, and then runs Kaya's normal Alembic preparation. PostgreSQL
@@ -128,11 +139,22 @@ docker compose up -d
 Historical phase-specific Compose files used by CI remain under
 `ci/compose/`; they are not documented deployment entry points.
 
+## High Availability and flow collection
+
+The standard Compose deployment contains one Flow Collector per Kaya
+deployment. It does not change Kaya HA replication or provider failover. The
+collector binds to loopback on the host by default, so exporters should be
+directed to the active ingestion host or an explicitly managed virtual IP;
+do not publish the same UDP listener from multiple HA nodes unless the
+network design intentionally routes traffic to only one active collector.
+Keep `KAYA_FLOW_COLLECTOR_ENABLED=false` on a standby that must not ingest
+traffic. Existing enabled collectors are preserved by the upgrade helper.
+
 ## Docker Service
 
-- Image: `ghcr.io/antybubbs/kaya:${KAYA_VERSION}` by default, currently
-  `v0.28.0`. Set `KAYA_VERSION` to the exact released version before an
-  upgrade; `KAYA_IMAGE` remains available for CI and explicitly pinned images.
+- Image: `ghcr.io/antybubbs/kaya:${KAYA_VERSION}`. `KAYA_VERSION` is required
+  and must be an exact stable release tag; `KAYA_IMAGE` remains available for
+  an explicitly pinned private mirror or digest.
 - Container port: `8080`
 - Host port: `${KAYA_PORT:-8080}`
 - Docker health probe: `http://127.0.0.1:8080/healthz`, checked every 15 seconds with a 5-second timeout, five retries, and a 120-second startup grace period for database preparation. Dependent services remain gated on a successful probe.
@@ -179,7 +201,7 @@ Important environment/configuration values include:
 - `BASE_URL`
 - `ALLOWED_HOSTS`
 - `FORWARDED_ALLOW_IPS` (trusted reverse-proxy IPs or CIDR networks; defaults to `127.0.0.1`)
-- `KAYA_VERSION` (exact release tag used by the production Compose default)
+- `KAYA_VERSION` (required exact stable release tag used by every Kaya service)
 - `KAYA_IMAGE` (optional complete image override; an image digest may be used
   when stronger provenance is required)
 - `SECURITY_CONTACT` (optional RFC 9116 `mailto:` or HTTPS contact URI; the
@@ -197,6 +219,71 @@ The entrypoint:
 - Does not search for or migrate SQLite databases.
 - Runs the safe `app.db` Alembic preparation lifecycle.
 - Starts Uvicorn.
+
+## Installation and upgrade
+
+For a new production installation, download the installer from the release
+being installed and run it as an operator with Docker access:
+
+```bash
+curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+  https://raw.githubusercontent.com/antybubbs/kaya/main/install-kaya.sh | bash
+```
+
+The installer resolves the latest stable GitHub release, downloads the
+matching Compose bundle, creates the PostgreSQL password with restrictive
+permissions, writes `.env`, validates the rendered configuration, pulls the
+exact application image and starts the stack. Pin a release explicitly with
+`KAYA_VERSION=vX.Y.Z` or by passing `vX.Y.Z`; prerelease images are not valid
+for this production installer.
+
+For a managed installation, run the matching release's upgrade helper from a
+trusted checkout or download it from the repository, optionally passing an
+exact target tag:
+
+```bash
+sudo APP_DIR=/opt/kaya bash ./upgrade-kaya.sh
+```
+
+To upgrade to a specific stable release:
+
+```bash
+sudo APP_DIR=/opt/kaya bash ./upgrade-kaya.sh vX.Y.Z
+```
+
+The helper records the current version from `.env`, downloads both Compose
+files for the target release, validates them before pulling images, creates
+and verifies a PostgreSQL custom-format backup when PostgreSQL is present,
+preserves all existing `.env` entries and persistent paths, and keeps a
+timestamped copy of the previous deployment files. Kaya's existing entrypoint
+performs the database migration lifecycle; the verified database backup is the
+rollback boundary for PostgreSQL failures.
+
+If an older installation has no `.env`, the helper derives its pinned version
+from the legacy Compose file and creates only the missing `KAYA_VERSION` entry;
+existing deployment settings remain untouched.
+
+Do not use `latest`, manually copy a Compose file from another release, or
+run `docker compose down -v` during an upgrade.
+
+The helper refuses semantic-version downgrades. If startup or migration fails,
+leave the new image and database in place, retain the helper's deployment-file
+backup, and follow the application-specific recovery procedure. Do not restore
+the old Compose files and start an older image against a database that may have
+been migrated. For PostgreSQL, restore a verified compatible database backup
+to a disposable target first; for legacy SQLite conversion, use the durable
+Phase 6 recovery commands below.
+
+To recover a failed deployment-file update before containers are changed:
+
+```bash
+sudo cp /opt/kaya/.kaya-upgrade-backup-<timestamp>/docker-compose.yml /opt/kaya/
+sudo cp /opt/kaya/.kaya-upgrade-backup-<timestamp>/docker-compose.upgrade.yml /opt/kaya/
+sudo cp /opt/kaya/.kaya-upgrade-backup-<timestamp>/.env /opt/kaya/
+```
+
+Only perform this file restore when `docker compose up` has not migrated the
+database. Otherwise use a verified database restore and a compatible image.
 
 ## Upgrade Considerations
 

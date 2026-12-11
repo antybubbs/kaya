@@ -671,6 +671,11 @@ class FlowCollector:
     def run(self) -> None:
         if not self.settings["enabled"]:
             logger.info("flow_collector.disabled")
+            # The standard Compose deployment always starts this service, but
+            # disabled collection must remain a cheap, restart-stable idle
+            # process until an operator enables it through deployment config.
+            while not self.stop_event.wait(30):
+                pass
             return
         self.socket = socket.socket(socket.AF_INET6 if ":" in self.settings["bind_address"] else socket.AF_INET, socket.SOCK_DGRAM)
         self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 0)

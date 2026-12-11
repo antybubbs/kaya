@@ -2,7 +2,7 @@ name: kaya
 
 services:
   kaya:
-    image: ${KAYA_IMAGE:-ghcr.io/antybubbs/kaya:${KAYA_VERSION:-v0.40.0}}
+    image: ${KAYA_IMAGE:-ghcr.io/antybubbs/kaya:${KAYA_VERSION:?KAYA_VERSION must be set to a stable Kaya release tag}}
     build:
       context: .
     container_name: kaya
@@ -37,16 +37,15 @@ services:
       - /tmp:size=128m,noexec,nosuid
 
   flow-collector:
-    image: ${KAYA_IMAGE:-ghcr.io/antybubbs/kaya:${KAYA_VERSION:-v0.40.0}}
+    image: ${KAYA_IMAGE:-ghcr.io/antybubbs/kaya:${KAYA_VERSION:?KAYA_VERSION must be set to a stable Kaya release tag}}
     container_name: kaya-flow-collector
-    profiles: ["flow-collector"]
     restart: unless-stopped
     command: ["python", "-m", "scripts.flow_collector"]
     environment:
       DATABASE_URL: postgresql+psycopg://kaya@postgres:5432/kaya
       KAYA_POSTGRES_DATABASE_URL: postgresql+psycopg://kaya@postgres:5432/kaya
       DATABASE_PASSWORD_FILE: /run/kaya-secrets/postgres_password
-      KAYA_FLOW_COLLECTOR_ENABLED: "true"
+      KAYA_FLOW_COLLECTOR_ENABLED: ${KAYA_FLOW_COLLECTOR_ENABLED:-false}
       KAYA_FLOW_COLLECTOR_BIND_ADDRESS: "0.0.0.0"
       KAYA_FLOW_COLLECTOR_PORT: ${KAYA_FLOW_COLLECTOR_PORT:-2055}
       KAYA_FLOW_COLLECTOR_WORKERS: ${KAYA_FLOW_COLLECTOR_WORKERS:-2}
@@ -76,7 +75,7 @@ services:
       - /tmp:size=32m,noexec,nosuid
 
   secure-send-gateway:
-    image: ${KAYA_IMAGE:-ghcr.io/antybubbs/kaya:${KAYA_VERSION:-v0.40.0}}
+    image: ${KAYA_IMAGE:-ghcr.io/antybubbs/kaya:${KAYA_VERSION:?KAYA_VERSION must be set to a stable Kaya release tag}}
     container_name: kaya-secure-send
     restart: unless-stopped
     command: ["uvicorn", "app.security_gateway:app", "--host", "0.0.0.0", "--port", "8999", "--proxy-headers", "--forwarded-allow-ips", "${FORWARDED_ALLOW_IPS:-127.0.0.1}", "--no-access-log", "--no-server-header"]
@@ -111,7 +110,7 @@ services:
     restart: unless-stopped
 
   postgres-secret-init:
-    image: ${KAYA_IMAGE:-ghcr.io/antybubbs/kaya:${KAYA_VERSION:-v0.40.0}}
+    image: ${KAYA_IMAGE:-ghcr.io/antybubbs/kaya:${KAYA_VERSION:?KAYA_VERSION must be set to a stable Kaya release tag}}
     restart: "no"
     entrypoint: ["/bin/sh", "/app/scripts/init-postgres-secret.sh"]
     command: ["/run/kaya-secrets/postgres_password"]

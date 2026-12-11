@@ -1,4 +1,4 @@
-"""Container health check for the optional flow collector process."""
+"""Container health check for the standard flow collector process."""
 from __future__ import annotations
 
 import sys
@@ -16,7 +16,8 @@ from app.services.flow_collector import collector_settings
 
 def main() -> int:
     if not collector_settings()["enabled"]:
-        return 1
+        # Disabled is a supported idle state in the default deployment.
+        return 0
     with SessionLocal() as db:
         state = db.get(TrafficFlowCollectorGlobalState, 1)
         if not state or state.listener_state != "running":

@@ -89,6 +89,17 @@ Before release:
 - upgrade path is documented;
 - release notes are complete;
 - backup and rollback implications are understood.
+- the rendered release Compose bundle contains every standard service, including
+  Flow Collector without an optional profile;
+- all first-party services resolve to the exact release image version;
+- the installer, upgrade helper and both Compose files are present at the same
+  release commit;
+- canonical guide links resolve before an RC or Stable release is considered
+  ready.
+
+The release workflow must validate these properties from the checked-out release
+commit. A local Compose file or manually edited artifact is not evidence that the
+published release bundle is complete.
 
 ## Tags and artefacts
 

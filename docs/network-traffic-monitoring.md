@@ -68,7 +68,9 @@ Retiring a source sets it disabled and deleted while retaining its row and any
 future historical foreign-key data. Existing Uptime monitoring has its own
 scheduler and tables and is unaffected. The traffic feature defaults to
 disabled. Stage 2 adds bounded SNMP polling when explicitly enabled; Stage 3A
-adds a separate optional NetFlow v9/Cisco NSEL collector process.
+adds a separate standard NetFlow v9/Cisco NSEL collector process. The process
+is provisioned by the default Compose stack but remains disabled and idle until
+deployment configuration enables it and a flow source is configured.
 
 ## Security boundary
 

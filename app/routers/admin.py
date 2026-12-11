@@ -3186,11 +3186,11 @@ def _network_traffic_admin_status(db: Session) -> dict:
         if not runtime.get("enabled"):
             status = "not_running"
             status_label = "Not running"
-            status_reason = "The optional flow-collector deployment setting is disabled and no collector heartbeat is recorded."
+            status_reason = "The flow-collector deployment setting is disabled and no collector heartbeat is recorded."
         else:
             status = "not_detected"
             status_label = "Not detected"
-            status_reason = "No collector heartbeat has been recorded. Start the optional flow-collector service."
+            status_reason = "No collector heartbeat has been recorded. Start the provisioned flow-collector service."
     elif global_state.listener_state != "running":
         status = "not_running"
         status_label = "Not running"

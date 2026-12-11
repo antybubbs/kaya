@@ -219,13 +219,30 @@ Kaya is designed to be straightforward to install using Docker Compose.
 - Docker Compose v2
 - Sufficient persistent storage for the database, uploads and recordings
 
-PostgreSQL and Guacamole's guacd service are included in the default Docker Compose deployment. You do not need to install them separately.
+For a new production installation, use the release-aware installer:
+
+```bash
+curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+  https://raw.githubusercontent.com/antybubbs/kaya/main/install-kaya.sh | bash
+```
+
+The installer selects the latest stable release, downloads the matching
+Compose files, creates the required secret and validates the stack before
+starting it. Pin an exact release with `KAYA_VERSION=vX.Y.Z` or by passing the
+tag as the installer argument.
+
+For development from a checkout, clone the repository and configure an exact
+`KAYA_VERSION` in `.env` before starting Compose:
+
+PostgreSQL and Guacamole's guacd service are included in the default Docker
+Compose deployment. You do not need to install them separately.
 
 ## 1. Clone the Repository
 
 ```bash
 git clone https://github.com/antybubbs/kaya.git
 cd kaya
+cp .env.example .env
 ```
 
 ## 2. Select a Release
@@ -254,6 +271,7 @@ The default deployment includes:
 - PostgreSQL password initialisation
 - PostgreSQL 16.16
 - Secure Send Gateway
+- Flow Collector
 - Apache Guacamole (guacd)
 
 PostgreSQL credentials are generated automatically and preserved across restarts.
@@ -269,6 +287,9 @@ http://SERVER-IP:8080/setup
 ```
 
 Retrieve the one-time setup token from the Kaya container logs:
+The default stack uses PostgreSQL 16.16 on a private Compose network and
+accepts the hostname or IP address you use to reach it, whether that is direct
+Docker port access or a reverse proxy such as NetBird.
 
 ```bash
 docker compose logs kaya
