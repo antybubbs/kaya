@@ -39,6 +39,7 @@ jobs:
     env:
       SECRET_KEY: phase8-ci-only-secret-key-012345678901234567890123456789
       ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      KAYA_VERSION: v0.40.0
     services:
       postgres:
         image: postgres:16.16
@@ -75,6 +76,8 @@ jobs:
     name: PostgreSQL runtime and recovery validation
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      KAYA_VERSION: v0.40.0
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -117,6 +120,7 @@ jobs:
       PHASE7D_IMAGE: kaya:phase9-${{ github.sha }}
       PHASE7D_HTTP_PORT: 18100
       PHASE7D_GATEWAY_PORT: 18200
+      KAYA_VERSION: v0.40.0
     steps:
       - uses: actions/checkout@v4
       - name: Build disposable images
