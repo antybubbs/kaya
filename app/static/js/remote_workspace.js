@@ -294,7 +294,26 @@
     return panel;
   };
 
-  const iconFor = (protocol) => (protocol === "rdp" ? "RDP" : protocol === "vnc" ? "VNC" : ">_");
+  // Lucide 0.468.0 shapes, matching the server-rendered icons used by the same controls.
+  const TAB_ICONS = {
+    "circle-dot": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/>",
+    "refresh-cw": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/><path d=\"M8 16H3v5\"/>",
+    "external-link": "<path d=\"M15 3h6v6\"/><path d=\"M10 14 21 3\"/><path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\"/>",
+    "x": "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>",
+    "keyboard": "<path d=\"M10 8h.01\"/><path d=\"M12 12h.01\"/><path d=\"M14 8h.01\"/><path d=\"M16 12h.01\"/><path d=\"M18 8h.01\"/><path d=\"M6 8h.01\"/><path d=\"M7 16h10\"/><path d=\"M8 12h.01\"/><rect width=\"20\" height=\"16\" x=\"2\" y=\"4\" rx=\"2\"/>",
+    "eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>",
+    "mouse-pointer-click": "<path d=\"M14 4.1 12 6\"/><path d=\"m5.1 8-2.9-.8\"/><path d=\"m6 12-1.9 2\"/><path d=\"M7.2 2.2 8 5.1\"/><path d=\"M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739l-1.04 4.35a.5.5 0 0 1-.95.074z\"/>",
+    "terminal": "<polyline points=\"4 17 10 11 4 5\"/><line x1=\"12\" x2=\"20\" y1=\"19\" y2=\"19\"/>",
+    "monitor": "<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\"/><line x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\"/><line x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\"/>"
+  };
+  const svgIcon = (name) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="remote-tool-icon" aria-hidden="true" focusable="false">${TAB_ICONS[name] || ""}</svg>`;
+  // Icon-only tab controls keep their meaning in an accessible name and a matching tooltip.
+  const iconTool = (button, name, label) => {
+    button.innerHTML = svgIcon(name);
+    button.setAttribute("aria-label", label);
+    button.title = label;
+  };
+  const iconFor = (protocol) => svgIcon(protocol === "ssh" ? "terminal" : "monitor");
 
   const setSplitEnabled = (enabled) => {
     if (!splitFeatureEnabled) {
@@ -364,8 +383,8 @@
       const recording = tab.recording || {};
       record.type = "button";
       record.className = `remote-tab-tool remote-tab-record${recording.active ? " active" : ""}`;
-      record.title = recording.status ? `Session recording: ${recording.status}` : "Session recording";
-      record.textContent = recording.active ? "S" : "Rec";
+      iconTool(record, "circle-dot", recording.status ? `Session recording: ${recording.status}` : "Session recording");
+      record.setAttribute("aria-pressed", String(Boolean(recording.active)));
       record.disabled = !recording.available;
       record.addEventListener("click", (event) => {
         event.stopPropagation();
@@ -378,8 +397,7 @@
         const inputToggle = document.createElement("button");
         inputToggle.type = "button";
         inputToggle.className = "remote-tab-tool remote-input-toggle";
-        inputToggle.textContent = tab.inputMode === "view-only" ? "View only" : "Input";
-        inputToggle.title = "Choose VNC input mode";
+        iconTool(inputToggle, tab.inputMode === "view-only" ? "eye" : "mouse-pointer-click", `Choose VNC input mode (current: ${tab.inputMode === "view-only" ? "View only" : "Interactive"})`);
         inputToggle.disabled = !tab.graphicalConnected || tab.inputModeChanging;
         inputToggle.setAttribute("aria-haspopup", "menu");
         inputToggle.setAttribute("aria-expanded", "false");
@@ -420,8 +438,7 @@
         const keysToggle = document.createElement("button");
         keysToggle.type = "button";
         keysToggle.className = "remote-tab-tool remote-keys-toggle";
-        keysToggle.textContent = "Keys";
-        keysToggle.title = "Send special keys";
+        iconTool(keysToggle, "keyboard", "Send special keys");
         keysToggle.disabled = !tab.graphicalConnected;
         keysToggle.setAttribute("aria-haspopup", "menu");
         keysToggle.setAttribute("aria-expanded", "false");
@@ -460,8 +477,7 @@
       const refresh = document.createElement("button");
       refresh.type = "button";
       refresh.className = "remote-tab-tool";
-      refresh.title = tab.protocol === "rdp" ? "Refresh display size" : "Refresh connection";
-      refresh.textContent = "R";
+      iconTool(refresh, "refresh-cw", tab.protocol === "rdp" ? "Refresh display size" : "Refresh connection");
       refresh.addEventListener("click", (event) => {
         event.stopPropagation();
         refreshTab(tab.id);
@@ -470,8 +486,7 @@
       const popout = document.createElement("button");
       popout.type = "button";
       popout.className = "remote-tab-tool";
-      popout.title = "Pop out session";
-      popout.textContent = "P";
+      iconTool(popout, "external-link", "Pop out session");
       popout.addEventListener("click", (event) => {
         event.stopPropagation();
         if (tab.protocol === "rdp" || tab.protocol === "vnc" || tab.protocol === "ssh") {
@@ -483,9 +498,8 @@
 
       const close = document.createElement("button");
       close.type = "button";
-      close.className = "remote-tab-tool";
-      close.title = "Close session";
-      close.textContent = "X";
+      close.className = "remote-tab-tool is-destructive";
+      iconTool(close, "x", "Close session");
       close.addEventListener("click", async (event) => {
         event.stopPropagation();
         close.disabled = true;
@@ -604,7 +618,9 @@
     }
     if (groupToggle) {
       groupToggle.classList.toggle("active", groupViewEnabled);
-      groupToggle.textContent = groupViewEnabled ? "List" : "Grp";
+      const groupLabel = groupToggle.querySelector("[data-remote-group-label]") || groupToggle;
+      groupLabel.textContent = groupViewEnabled ? "List" : "Group";
+      groupToggle.setAttribute("aria-pressed", String(groupViewEnabled));
       groupToggle.title = groupViewEnabled ? "Show a flat host list" : "Group hosts by IP/WAN category";
     }
     filterHosts();

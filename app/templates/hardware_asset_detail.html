@@ -10,7 +10,6 @@
 {%- if value -%}<time data-utc-time="{{ value }}" data-time-format="{{ format }}">{{ value[:16]|replace('T', ' ') }}</time>{%- endif -%}
 {%- endmacro %}
 {% macro plain_date(value) -%}{{ value.day ~ ' ' ~ value.strftime('%b %Y') }}{%- endmacro %}
-{% block extra_head %}<link rel="stylesheet" href="/static/css/asset_detail.css?v={{ asset_version }}">{% endblock %}
 {% block content %}
 {% set can_edit = user.role in ['admin','editor'] %}
 {% set primary_photo = photos|selectattr('is_primary')|first if photos else none %}
@@ -41,7 +40,6 @@
 <form id="asset-photo-remove" method="post" action="" data-photo-remove-form><input type="hidden" name="csrf_token" value="{{ csrf_token }}"></form>
 {% endif %}
 <div class="asset-page" data-asset-page>
-<nav class="ad-breadcrumb" aria-label="Breadcrumb"><span>Infrastructure</span><span aria-hidden="true">/</span><a href="/infrastructure/asset-manager">Asset Manager</a><span aria-hidden="true">/</span><span class="ad-current" aria-current="page">{{ record.name }}</span></nav>
 <form method="post" action="/infrastructure/asset-manager/{{ record.id }}/edit" class="inline-record ad-edit-form" data-inline-edit enctype="multipart/form-data">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 <section class="ad-card ad-summary" aria-label="Asset summary">

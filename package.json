@@ -10,6 +10,12 @@
     "ws": "^8.23.0"
   },
   "devDependencies": {
-    "playwright": "^1.64.0"
+    "playwright": "^1.64.0",
+    "@tailwindcss/cli": "4.1.11",
+    "tailwindcss": "4.1.11"
+  },
+  "scripts": {
+    "css": "tailwindcss -i frontend/kaya.css -o app/static/css/kaya-ui.css --minify",
+    "css:watch": "tailwindcss -i frontend/kaya.css -o app/static/css/kaya-ui.css --watch"
   }
 }

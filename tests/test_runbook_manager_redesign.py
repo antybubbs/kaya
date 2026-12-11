@@ -55,7 +55,7 @@ def test_dashboard_and_editor_expose_requested_navigation_and_workspace_controls
     nav = Path("app/templates/_runbook_nav.html").read_text(encoding="utf-8")
     editor = Path("app/templates/runbook_form.html").read_text(encoding="utf-8")
     script = Path("app/static/js/runbooks.js").read_text(encoding="utf-8")
-    stylesheet = Path("app/static/css/app.css").read_text(encoding="utf-8")
+    stylesheet = Path("frontend/modules/runbooks.css").read_text(encoding="utf-8")
     for item in ("Overview", "Runbooks", "Spaces", "Tags", "Templates", "Import"):
         assert item in nav
     for item in ("Total Runbooks", "Updated This Week", "Most Used", "Popular Tags", "Needs Review"):

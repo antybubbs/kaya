@@ -1,0 +1,59 @@
+/* =====================================================================
+   Secure Send recipient gateway (secure_send_gateway_unlock.html, secure_send_gateway_package.html). Served by app/security_gateway.py; the gateway CSP allows styles and fonts from 'self' only, and no scripts.
+   ===================================================================== */
+@layer components {
+  .gateway-page { @apply m-0 min-h-svh bg-bg font-sans text-sm text-fg antialiased; }
+  .gateway-shell { display: grid; min-height: 100vh; padding: 24px; place-items: center; }
+  .gateway-shell.wide .gateway-card { max-width: 780px; }
+  .gateway-card { background: var(--ui-sunken); border: 1px solid var(--ui-line); border-radius: 16px; box-shadow: var(--ui-shadow-lg); max-width: 500px; padding: 24px; width: 100%; }
+  .gateway-card > header { align-items: center; border-bottom: 1px solid var(--ui-line); display: flex; gap: 10px; margin-bottom: 22px; padding-bottom: 16px; }
+  .gateway-card > header img { border-radius: 10px; }
+  .gateway-card > header span, .gateway-card > header strong { display: block; }
+  .gateway-card > header span { color: var(--ui-muted); font-size: 11px; }
+  .gateway-lock { background: var(--ui-accent-soft); border: 1px solid var(--ui-accent-line); border-radius: 50%; color: var(--ui-accent-text); display: grid; font-size: 27px; height: 52px; place-items: center; width: 52px; }
+  .gateway-card h1 { font-size: 25px; margin: 12px 0 4px; }
+  .gateway-card h2 { font-size: 16px; margin: 0 0 12px; }
+  .gateway-card p { color: var(--ui-muted); margin: 0 0 18px; }
+  .gateway-card label { display: grid; font-weight: 500; gap: 6px; margin: 12px 0; }
+  .gateway-card input { background: var(--ui-sunken); border: 1px solid var(--ui-line); border-radius: 9px; color: var(--ui-fg); font: inherit; min-height: 42px; padding: 9px 11px; width: 100%; }
+  .gateway-card button { background: var(--ui-accent); border: 0; border-radius: 0.5rem; color: var(--ui-accent-fg); cursor: pointer; font: inherit; font-weight: 600; min-height: 40px; padding: 9px 14px; }
+  .gateway-card form > button { width: 100%; }
+  .gateway-card button.secondary { background: transparent; border: 1px solid var(--ui-line); color: var(--ui-fg); width: auto; }
+  .gateway-card > footer { border-top: 1px solid var(--ui-line); color: var(--ui-muted); font-size: 11px; margin-top: 22px; padding-top: 15px; text-align: center; }
+  .gateway-alert { background: var(--ui-bad-soft); border: 1px solid var(--ui-bad-line); border-radius: 9px; color: var(--ui-bad-text); padding: 10px 12px; }
+  .gateway-error { text-align: center; }
+  .gateway-error header { text-align: left; }
+  .gateway-error .gateway-lock { margin: auto; }
+  .gateway-package-heading { align-items: flex-start; display: flex; gap: 12px; justify-content: space-between; }
+  .gateway-package-heading h1 { margin-top: 5px; }
+  .gateway-card .gateway-package-heading button.secondary { font-size: 12px; min-height: 34px; padding: 6px 12px; }
+  .gateway-status { color: var(--ui-good-text); font-size: 10px; font-weight: 600; }
+  .gateway-content { background: var(--ui-sunken); border: 1px solid var(--ui-line); border-radius: 11px; margin-top: 14px; padding: 15px; }
+  .gateway-content pre { font: 13px/1.55 var(--font-mono); margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .gateway-section-copy { font-size: 13px; margin: -7px 0 14px ; }
+  .gateway-downloads .gateway-alert { margin-bottom: 12px; }
+  .gateway-download-all { align-items: center; background: var(--ui-accent-soft); border: 1px solid var(--ui-accent-line); border-radius: 10px; display: flex; gap: 16px; justify-content: space-between; padding: 12px; }
+  .gateway-download-all > div { min-width: 0; }
+  .gateway-download-all span, .gateway-download-all strong, .gateway-download-all small { display: block; }
+  .gateway-download-all strong { font-size: 14px; }
+  .gateway-download-all small { color: var(--ui-muted); font-size: 11px; margin-top: 2px; }
+  .gateway-download-label { color: var(--ui-accent-text); font-size: 10px; font-weight: 600; margin-bottom: 2px; }
+  .gateway-card .gateway-download-all form > button, .gateway-card .gateway-files button { font-size: 12px; min-height: 34px; padding: 6px 12px; white-space: nowrap; width: auto; }
+  .gateway-choice-label { align-items: center; color: var(--ui-muted); display: flex; font-size: 10px; font-weight: 600; gap: 10px; margin: 14px 0 9px; }
+  .gateway-choice-label::before, .gateway-choice-label::after { background: var(--ui-line); content: ""; height: 1px; }
+  .gateway-choice-label::before { width: 14px; }
+  .gateway-choice-label::after { flex: 1; }
+  .gateway-files { display: grid; gap: 7px; }
+  .gateway-files form { align-items: center; border: 1px solid var(--ui-line); border-radius: 9px; display: flex; gap: 12px; justify-content: space-between; padding: 9px 10px; }
+  .gateway-files span, .gateway-files strong, .gateway-files small { display: block; }
+  .gateway-files span { min-width: 0; }
+  .gateway-files strong { overflow-wrap: anywhere; }
+  .gateway-files small { color: var(--ui-muted); font-size: 10px; }
+  .gateway-vault-link { border: 1px solid var(--ui-line); border-radius: 9px; color: var(--ui-info-text); display: block; font-weight: 600; margin-top: 14px; padding: 11px; text-align: center; text-decoration: none; }
+  @media (max-width: 560px) {
+    .gateway-shell { padding: 12px; }
+    .gateway-card { padding: 18px; }
+    .gateway-package-heading, .gateway-download-all, .gateway-files form { align-items: stretch; flex-direction: column; }
+    .gateway-card button.secondary, .gateway-card .gateway-download-all form > button, .gateway-card .gateway-files button { width: 100%; }
+  }
+}

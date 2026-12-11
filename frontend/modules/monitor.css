@@ -1,0 +1,132 @@
+/* =====================================================================
+   Uptime (network_monitor.html, _network_monitor_cards.html,
+   network_monitor_detail.html; behaviour in network_monitor.js and
+   network_monitor_wallboard.js).
+   ===================================================================== */
+@layer components {
+  /* header controls */
+  .network-monitor-header .module-actions { @apply items-center; }
+  .monitor-layout-toggle { @apply h-9 items-center rounded-lg border border-line bg-panel px-3 shadow-card; }
+  .monitor-refresh-control { @apply flex items-center gap-2 text-sm text-muted; }
+  .monitor-refresh-control select { @apply w-auto; }
+  .monitor-refresh-control + small { @apply max-w-60 text-xs text-muted; }
+
+  /* status vocabulary shared by cards, detail and checks */
+  .status-pill:is(.healthy, .up) { @apply border-good-line bg-good-soft text-good-text; }
+  .status-pill:is(.warning, .recovering, .degraded) { @apply border-warn-line bg-warn-soft text-warn-text; }
+  .status-pill:is(.critical, .offline, .down) { @apply border-bad-line bg-bad-soft text-bad-text; }
+  .status-pill.maintenance { @apply border-info-line bg-info-soft text-info-text; }
+  .monitor-health-state { @apply inline-flex items-center rounded-md border border-line bg-sunken px-2 py-0.5 text-xs font-semibold tracking-wide text-muted; }
+  .monitor-health-state:is(.healthy, .up) { @apply border-good-line bg-good-soft text-good-text; }
+  .monitor-health-state:is(.warning, .recovering) { @apply border-warn-line bg-warn-soft text-warn-text; }
+  .monitor-health-state:is(.critical, .offline, .down) { @apply border-bad-line bg-bad-soft text-bad-text; }
+  .monitor-health-state.maintenance { @apply border-info-line bg-info-soft text-info-text; }
+
+  /* live cards */
+  .monitor-summary-cards { @apply mb-4; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
+  .monitor-grid { @apply grid gap-4; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  .monitor-live-grid { @apply grid-cols-1 md:grid-cols-2 2xl:grid-cols-3; }
+  .monitor-card { --monitor-tone: var(--ui-faint); @apply flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-panel p-4 shadow-card transition-colors;
+    box-shadow: inset 3px 0 0 var(--monitor-tone), var(--ui-shadow); }
+  .monitor-live-card.state-healthy { --monitor-tone: var(--ui-good); }
+  .monitor-live-card:is(.state-warning, .state-recovering) { --monitor-tone: var(--ui-warn); }
+  .monitor-live-card.state-critical { --monitor-tone: var(--ui-bad); }
+  .monitor-live-card:is(.state-offline, .monitor-card--offline) { --monitor-tone: var(--ui-bad-strong); @apply border-bad-line; background: linear-gradient(var(--ui-bad-soft), var(--ui-bad-soft)), var(--ui-panel); }
+  .monitor-live-card.state-maintenance { --monitor-tone: var(--ui-info); }
+  .monitor-card-header { @apply flex min-w-0 items-start justify-between gap-3; }
+  .monitor-card-identity { @apply min-w-0 flex-1; }
+  .monitor-card-identity h2 { @apply m-0 truncate text-base font-semibold; }
+  .monitor-card-identity h2 a { @apply text-strong no-underline hover:text-accent-text; }
+  .monitor-card-ip { @apply mt-0.5 truncate text-xs; }
+  .monitor-drag-handle { @apply hidden; }
+  .is-editing-layout .monitor-drag-handle:not([hidden]) { @apply inline-grid size-7 cursor-grab place-items-center rounded-md border border-line bg-panel text-muted; }
+  .monitor-state-reason { @apply mb-2 mt-1.5 min-h-[1.125rem] text-xs text-muted; overflow-wrap: anywhere; }
+  .monitor-meta { @apply my-3 grid min-w-0 grid-cols-3 gap-2; }
+  .monitor-meta span { @apply block text-xs text-muted; }
+  .monitor-meta strong { @apply block text-sm font-medium text-strong tabular-nums; overflow-wrap: anywhere; }
+  .monitor-card-chart-shell { @apply w-full min-w-0 overflow-hidden rounded-lg border border-line bg-sunken px-2.5 pb-1.5 pt-2; }
+  .monitor-card-chart { @apply w-full min-w-0; height: clamp(170px, 15vw, 230px); }
+  .monitor-error { @apply mt-2.5 text-xs text-bad-text; overflow-wrap: anywhere; }
+  .monitor-live-footer { @apply mt-auto flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-3 text-xs; }
+  .monitor-feed-state { @apply text-xs font-medium text-good-text; }
+  .monitor-feed-state:is(.delayed, .failed) { @apply text-warn-text; }
+  .monitor-feed-state.paused { @apply text-muted; }
+  .monitor-last-result { @apply ml-auto min-w-0 text-right text-muted; flex: 1 1 150px; }
+  .monitor-card-actions { @apply flex min-w-0 flex-wrap items-center gap-2 pt-3; }
+  .monitor-card-actions form { @apply m-0; }
+  .monitor-keyboard-order:not([hidden]) { @apply inline-flex gap-1; }
+  .monitor-offline-attention { animation: monitor-attention 1.2s ease-out 2; }
+  @keyframes monitor-attention { 50% { box-shadow: inset 3px 0 0 var(--ui-bad), 0 0 0 4px var(--ui-bad-soft); } }
+  @media (prefers-reduced-motion: reduce) { .monitor-offline-attention { animation: none; } .monitor-card { transition: none; } }
+
+  /* detail header */
+  .monitor-detail-header .breadcrumb { @apply mb-1 text-xs text-muted; }
+  .monitor-detail-header .breadcrumb a { @apply text-accent-text no-underline; }
+  .monitor-title-line { @apply flex flex-wrap items-center gap-2.5; }
+  .monitor-title-line h1 { @apply m-0; }
+  .monitor-identity { @apply mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-muted; }
+  .monitor-identity > * + * { @apply sm:border-l sm:border-line sm:pl-2.5; }
+  .monitor-identity a { @apply no-underline; }
+  .monitor-primary-actions { @apply items-center; }
+  .monitor-primary-actions form { @apply m-0; }
+  .monitor-detail-summary { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
+  .monitor-detail-summary small { @apply mt-0.5 block text-xs text-muted; }
+  .monitor-detail-summary .monitor-date { @apply text-base!; }
+
+  /* detail tabs: underline tabs, toggled by network_monitor.js */
+  .detail-tabs { @apply sticky top-14 z-10 bg-bg; }
+
+  /* overview */
+  .monitor-overview-grid { @apply grid gap-4 lg:grid-cols-[minmax(16rem,.72fr)_minmax(22rem,1.28fr)]; }
+  .monitor-facts { @apply m-0 grid gap-x-4 sm:grid-cols-2; }
+  .monitor-facts div { @apply border-t border-divider py-2.5; }
+  .monitor-facts dt { @apply text-xs text-muted; }
+  .monitor-facts dd { @apply m-0 mt-1 text-sm text-strong; overflow-wrap: anywhere; }
+  .monitor-heartbeats { @apply mb-3.5 mt-2 flex min-h-14 items-stretch gap-[3px] overflow-x-auto; }
+  .heartbeat-block { @apply min-w-[3px] flex-1 rounded-[3px] bg-raised transition-transform hover:-translate-y-0.5; }
+  .heartbeat-block:is(.up, .healthy) { @apply bg-good; }
+  .heartbeat-block:is(.warning, .recovering) { @apply bg-warn; }
+  .heartbeat-block:is(.down, .critical, .offline) { @apply bg-bad; }
+  .heartbeat-block.maintenance { @apply bg-info; }
+  .heartbeat-legend { @apply flex flex-wrap gap-3; }
+  .heartbeat-legend span { @apply inline-flex items-center gap-1.5 text-xs text-muted; }
+  .heartbeat-legend span::before { content: ""; @apply inline-block size-2 rounded-full bg-faint; }
+  .heartbeat-legend .up::before { @apply bg-good; }
+  .heartbeat-legend .warning::before { @apply bg-warn; }
+  .heartbeat-legend .down::before { @apply bg-bad; }
+  .monitor-chart { @apply h-96 w-full min-w-0 max-md:h-72; }
+  .chart-empty { @apply text-center; }
+
+  /* performance */
+  .monitor-performance { @apply grid min-w-0 gap-4; }
+  .monitor-performance-controls { @apply grid gap-3; }
+  .range-links { @apply flex flex-wrap items-center gap-1.5; }
+  .range-links .button.active, .range-links .active { @apply border-accent bg-accent text-accent-fg; }
+  .performance-custom-range { @apply flex flex-wrap items-end gap-2.5 rounded-lg border border-line bg-sunken p-3; }
+  .performance-custom-range label { @apply grid flex-[1_1_13rem] gap-1 text-xs; }
+  .performance-range-summary { @apply grid gap-0.5 text-sm; overflow-wrap: anywhere; }
+  .monitor-stat-grid { @apply grid gap-2 sm:grid-cols-2 lg:grid-cols-4; }
+  .monitor-stat-grid > .panel, .monitor-stat-grid > div { @apply p-3; }
+  .monitor-stat-grid span { @apply block text-xs text-muted; }
+  .monitor-stat-grid strong { @apply mt-1 block text-base font-semibold text-strong tabular-nums; }
+  .performance-overlays { @apply mb-3 flex flex-wrap gap-x-4 gap-y-2; }
+  .performance-overlays label { @apply inline-flex items-center gap-2 text-sm font-normal; }
+  .performance-chart { @apply h-[30rem] w-full min-w-0 max-md:h-96; }
+  .performance-table-filter { @apply ml-auto flex flex-nowrap items-center gap-2 max-md:ml-0 max-md:w-full max-md:flex-wrap; }
+  .performance-table-filter input { @apply w-72 min-w-48 max-md:w-full; }
+  .performance-history-table th[data-performance-sort] { @apply cursor-pointer hover:text-strong; }
+  .performance-history-table th[aria-sort=ascending]::after { content: " \2191"; }
+  .performance-history-table th[aria-sort=descending]::after { content: " \2193"; }
+
+  /* incidents and checks */
+  .incident-grid { @apply mt-3 grid gap-3; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .incident-card-heading { @apply flex flex-wrap items-center justify-between gap-2.5; }
+  .incident-card-heading > div { @apply flex items-center gap-2; }
+  .incident-card-heading h3 { @apply m-0; }
+  .event-feed > article { @apply flex items-start gap-3 rounded-lg border border-line p-3; }
+  .event-feed > article p { @apply mt-1; }
+  .monitor-check-filters { @apply items-end; }
+  .compact-field { @apply flex! items-center gap-2 text-xs! font-normal!; }
+  .compact-field :is(input, select) { @apply w-auto min-w-36; }
+  .monitor-detail-settings { @apply grid gap-4; }
+}

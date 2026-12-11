@@ -120,8 +120,8 @@ def test_controlled_failover_publishes_each_lifecycle_stage_once_with_channel_di
         assert [event.event_type for event in events] == ["pihole.failover.started", "pihole.failover.completed"]
         assert all(db.query(UserNotification).filter_by(notification_event_id=event.id, user_id=user.id).count() == 1 for event in events)
         assert all(db.query(UserNotification).filter_by(notification_event_id=event.id, user_id=excluded_admin.id).count() == 1 for event in events)
-        for event in events:
-            notification = db.query(UserNotification).filter_by(notification_event_id=event.id, user_id=user.id).one()
+        for notification_event in events:
+            notification = db.query(UserNotification).filter_by(notification_event_id=notification_event.id, user_id=user.id).one()
             assert {row.channel for row in db.query(NotificationDeliveryAttempt).filter_by(user_notification_id=notification.id)} == {"push", "email"}
         diagnostics = failover_status(run, db=db)["notifications"]
         assert diagnostics["started"]["delivery"]["push"]["queued"] == 1

@@ -70,27 +70,25 @@ RECIPIENT_PATH_RE = re.compile(
     r"^/[A-Za-z0-9_-]{64}(?:/unlock|/download-package|/logout|/files/[1-9][0-9]*)?$"
 )
 STATIC_FILES = {
-    "/assets/gateway.css": (
-        Path("app/static/css/secure-send-gateway.css"),
-        "text/css; charset=utf-8",
-    ),
     "/assets/logo.png": (
         Path("app/static/brand/kaya-favicon-192-transparent.png"),
         "image/png",
     ),
     "/favicon.svg": (Path("app/static/brand/kaya-favicon.svg"), "image/svg+xml"),
 }
-# The Kaya refresh theme and its self-hosted IBM Plex fonts. The paths mirror
-# /static/css and /static/vendor so fonts.css resolves its relative URLs here too.
+# The Kaya UI stylesheet (which includes the gateway styles) and the self-hosted
+# fonts it references. The paths mirror /static/css and /static/vendor so the
+# stylesheet's relative font URLs resolve here too. Each file is an explicit
+# allow-list entry; nothing else under /static is reachable through the gateway.
 THEME_ASSETS = {
-    "/assets/css/fonts.css": (Path("app/static/css/fonts.css"), "text/css; charset=utf-8"),
-    "/assets/css/kaya-refresh.css": (Path("app/static/css/kaya-refresh.css"), "text/css; charset=utf-8"),
+    "/assets/css/kaya-ui.css": (Path("app/static/css/kaya-ui.css"), "text/css; charset=utf-8"),
+    **{
+        f"/assets/vendor/fonts/inter/{name}.woff2": (Path(f"app/static/vendor/fonts/inter/{name}.woff2"), "font/woff2")
+        for name in ("inter-latin-wght-normal", "inter-latin-ext-wght-normal")
+    },
     **{
         f"/assets/vendor/fonts/ibm-plex/{name}.woff2": (Path(f"app/static/vendor/fonts/ibm-plex/{name}.woff2"), "font/woff2")
-        for name in (
-            "IBMPlexSans-Regular", "IBMPlexSans-Medium", "IBMPlexSans-SemiBold", "IBMPlexSans-Bold",
-            "IBMPlexMono-Regular", "IBMPlexMono-Medium", "IBMPlexMono-SemiBold",
-        )
+        for name in ("IBMPlexMono-Regular", "IBMPlexMono-Medium")
     },
 }
 STATIC_FILES.update(THEME_ASSETS)
@@ -333,12 +331,6 @@ async def public_error(request: Request, exc: HTTPException):
 @app.get("/healthz", include_in_schema=False)
 def healthz():
     return {"status": "ok"}
-
-
-@app.get("/assets/gateway.css", include_in_schema=False)
-@app.head("/assets/gateway.css", include_in_schema=False)
-def gateway_css():
-    return FileResponse(STATIC_FILES["/assets/gateway.css"][0], media_type="text/css")
 
 
 @app.get("/assets/logo.png", include_in_schema=False)

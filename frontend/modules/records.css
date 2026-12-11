@@ -1,0 +1,92 @@
+/* =====================================================================
+   Domain Manager, License Keys and VM/Docker Manager
+   (domain_*.html, licences.html, licence_*.html, compute_*.html;
+   behaviour in compute_manager.js).
+   ===================================================================== */
+@layer components {
+  /* domains */
+  .domain-poll-controls { @apply flex flex-wrap items-center gap-2 sm:ml-auto; }
+  .domain-poll-controls label { @apply flex items-center gap-2 whitespace-nowrap text-sm text-muted; }
+  .domain-poll-controls select { @apply w-auto min-w-32; }
+  .domain-record-list { @apply flex flex-wrap gap-2; }
+  :is(.domain-record-list, .domain-dns-type) span { @apply inline-flex rounded-md border border-line bg-sunken px-2 py-1 font-mono text-xs text-fg; }
+  .domain-dns-grid { @apply grid gap-3; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .domain-dns-type { @apply grid content-start gap-2 rounded-lg border border-line p-3; }
+  .domain-dns-type strong { @apply text-xs font-semibold text-muted; }
+  .runbook-check { @apply flex items-center gap-2.5; }
+
+  /* licences: favourites and the protected product key */
+  .favourites-menu > summary span { @apply rounded-md border border-accent-line bg-accent-soft px-1.5 py-0.5 text-[11px] leading-none text-accent-text; }
+  .favourites-popover { @apply absolute left-0 top-10 z-30 grid max-h-90 min-w-[min(320px,90vw)] gap-1 overflow-auto rounded-xl border border-line bg-panel p-1.5 shadow-pop; }
+  .favourites-popover a { @apply grid gap-0.5 rounded-lg px-2.5 py-2 text-fg no-underline hover:bg-raised; }
+  .favourites-popover strong { @apply truncate text-sm text-strong; }
+  .favourites-popover :is(span, p) { @apply m-0 text-xs text-muted; }
+  .favourite-star { @apply text-sm text-warn; }
+  .favourite-chip { @apply border-warn-line bg-warn-soft text-warn-text; }
+  .secret { @apply my-2 rounded-lg border border-line bg-sunken px-3 py-2.5 font-mono text-sm text-strong; overflow-wrap: anywhere; }
+  .record-panel .secret { @apply mb-2.5 mt-0; }
+  .secret input[data-edit] { @apply w-full font-mono; }
+
+  /* compute overview */
+  .live-indicator { @apply inline-flex items-center gap-2 rounded-md border border-good-line bg-good-soft px-2 py-1 text-xs font-medium text-good-text; }
+  .live-indicator i { @apply size-2 rounded-full bg-good; }
+  .live-indicator small { @apply font-normal text-muted; }
+  .live-indicator[data-live-state=updating] i { @apply bg-info; }
+  .live-indicator:is([data-live-state=delayed], [data-live-state=stale]) i { @apply bg-warn; }
+  .live-indicator[data-live-state=lost] i { @apply bg-bad; }
+  .compute-summary-grid { @apply mb-4 grid gap-4 sm:grid-cols-3 xl:grid-cols-5; }
+  .compute-summary-grid article, .resource-gauge { @apply rounded-xl border border-line bg-panel p-4 shadow-card; }
+  .compute-summary-grid :is(span, small) { @apply block text-sm text-muted; }
+  .compute-summary-grid small { @apply text-xs; }
+  .compute-summary-grid strong { @apply my-1 block text-2xl font-semibold tracking-tight text-strong tabular-nums; }
+  .compute-summary-grid .good strong { @apply text-good-text; }
+  .compute-summary-grid .warn { @apply border-warn-line; }
+  .compute-summary-grid .warn strong { @apply text-warn-text; }
+  .compute-resource-grid { @apply mb-4 grid gap-4 md:grid-cols-3; }
+  .resource-gauge > div:first-child { @apply flex items-center justify-between; }
+  .resource-gauge span { @apply text-sm text-muted; }
+  .resource-gauge strong { @apply text-lg font-semibold text-strong tabular-nums; }
+  .resource-track { @apply mt-3 h-1.5 overflow-hidden rounded-full bg-raised; }
+  .resource-track i { @apply block h-full rounded-full transition-[width] duration-300; background: var(--ui-chart-2); }
+  .compute-host-grid { @apply grid gap-4; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+  .compute-host-card { @apply block rounded-xl border border-line bg-panel p-4 text-fg no-underline shadow-card transition-colors hover:border-control hover:text-fg; }
+  .compute-host-card.status-offline { @apply border-bad-line; }
+  .compute-host-card header, .compute-host-card header > div { @apply flex items-center justify-between gap-2.5; }
+  .compute-host-card header > div { @apply justify-start; }
+  .compute-host-card strong { @apply block text-sm font-semibold text-strong; }
+  .compute-host-card small { @apply block text-xs text-muted; }
+  .status-dot { @apply text-xs font-medium text-good-text; }
+  .status-offline .status-dot { @apply text-bad-text; }
+  .mini-metrics { @apply mt-3.5 grid grid-cols-3 gap-2; }
+  .mini-metrics div { @apply rounded-lg bg-sunken p-2; }
+  .mini-metrics :is(span, strong) { @apply block; }
+  .mini-metrics span { @apply text-[11px] text-muted; }
+  .mini-metrics strong { @apply mt-0.5 text-sm font-medium tabular-nums; }
+  .host-error { @apply mt-2.5 truncate text-xs text-bad-text; }
+  .compute-lower-grid { @apply grid gap-4 lg:grid-cols-2; }
+  .inventory-counts { @apply grid grid-cols-2 gap-2 sm:grid-cols-3; }
+  .inventory-counts div { @apply rounded-lg border border-line p-2.5; }
+  .inventory-counts :is(span, strong) { @apply block; }
+  .inventory-counts span { @apply text-xs text-muted; }
+  .inventory-counts strong { @apply mt-1 text-xl font-semibold text-strong tabular-nums; }
+  .compute-empty { @apply text-center; }
+  .compute-empty-icon { @apply text-5xl text-accent; }
+
+  /* compute host and workload records */
+  .agent-token-row { @apply mt-3.5 grid items-end justify-start gap-3 md:grid-cols-[minmax(260px,620px)_auto]; }
+  .agent-guide { @apply grid gap-2 rounded-lg border border-good-line bg-good-soft p-3.5 text-fg; }
+  .agent-guide strong { @apply text-sm text-strong; }
+  .agent-guide p { @apply m-0 text-muted; }
+  .agent-guide ol { @apply m-0 list-decimal pl-5; }
+  .agent-guide li { @apply my-1; }
+  .agent-token-field { @apply min-w-0; }
+  .agent-token-action { @apply m-0 self-end; }
+  .agent-token-note { @apply mt-2; }
+  .agent-compose-field { @apply mt-4; }
+  .agent-compose-field textarea { @apply min-h-80 resize-y font-mono leading-snug; }
+  .workload-network-panel .panel-heading { @apply mb-3; }
+  .workload-addresses { @apply flex flex-wrap gap-2; }
+  .workload-address { @apply inline-flex flex-wrap items-center gap-2 rounded-lg border border-line bg-sunken px-2 py-1.5 text-fg no-underline hover:border-accent-line hover:bg-accent-soft; }
+  .workload-address small { @apply text-[11px] text-muted; }
+  .workload-address em { @apply rounded-md border border-good-line bg-good-soft px-1.5 py-0.5 text-[10px] font-medium not-italic text-good-text; }
+}

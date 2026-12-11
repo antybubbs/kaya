@@ -135,7 +135,7 @@ def test_wizard_and_copy_script_use_the_base_template_script_block():
 def test_gateway_package_makes_complete_and_individual_downloads_distinct():
     root = send_service.Path(__file__).parents[1]
     template = (root / "app" / "templates" / "secure_send_gateway_package.html").read_text(encoding="utf-8")
-    stylesheet = (root / "app" / "static" / "css" / "secure-send-gateway.css").read_text(encoding="utf-8")
+    stylesheet = (root / "frontend" / "modules" / "gateway.css").read_text(encoding="utf-8")
     assert "Download complete package" in template
     assert "Or download individual files" in template
     assert "Download file" in template and "Download ZIP" in template
@@ -240,24 +240,28 @@ def test_gateway_exposes_only_dedicated_static_assets():
     gateway.GATEWAY_HOST_CACHE.update({"expires": float("inf"), "hostname": "localhost"})
     with TestClient(gateway.app) as client:
         headers = {"Host": "localhost"}
-        assert client.get("/assets/gateway.css", headers=headers).status_code == 200
+        assert client.get("/assets/css/kaya-ui.css", headers=headers).status_code == 200
         assert client.get("/assets/logo.png", headers=headers).status_code == 200
         assert client.get("/favicon.svg", headers=headers).status_code == 200
         assert client.get("/static/js/login.js", headers=headers).status_code == 403
-        assert client.get("/assets/gateway.css", headers={"Host": "attacker.example"}).status_code == 403
-        # The refresh theme and its self-hosted fonts are explicit allow-list entries only.
-        for path, media_type in (("/assets/css/fonts.css", "text/css"), ("/assets/css/kaya-refresh.css", "text/css")):
-            response = client.get(path, headers=headers)
-            assert response.status_code == 200 and response.headers["content-type"].startswith(media_type)
+        assert client.get("/assets/css/kaya-ui.css", headers={"Host": "attacker.example"}).status_code == 403
+        # The Kaya UI stylesheet and its self-hosted fonts are explicit allow-list entries only.
+        response = client.get("/assets/css/kaya-ui.css", headers=headers)
+        assert response.status_code == 200 and response.headers["content-type"].startswith("text/css")
+        assert b".gateway-card" in response.content
         for path in gateway.THEME_ASSETS:
             if path.endswith(".woff2"):
                 response = client.get(path, headers=headers)
                 assert response.status_code == 200 and response.headers["content-type"] == "font/woff2"
                 assert response.content[:4] == b"wOF2"
-        for path in ("/assets/vendor/fonts/ibm-plex/OFL.txt", "/assets/vendor/fonts/ibm-plex/Other.woff2", "/assets/css/app.css", "/assets/vendor/fonts/ibm-plex/../../../css/app.css"):
+        # Retired legacy assets, unlisted fonts, other stylesheets and traversal are refused.
+        for path in ("/assets/gateway.css", "/assets/css/fonts.css", "/assets/css/kaya-refresh.css",
+                     "/assets/vendor/fonts/ibm-plex/OFL.txt", "/assets/vendor/fonts/ibm-plex/Other.woff2",
+                     "/assets/vendor/fonts/ibm-plex/IBMPlexSans-Regular.woff2", "/assets/vendor/fonts/inter/OFL.txt",
+                     "/assets/css/app.css", "/assets/vendor/fonts/ibm-plex/../../../css/app.css", "/assets/js/theme.js"):
             assert client.get(path, headers=headers).status_code == 403
-        assert client.get("/assets/css/fonts.css?v=1", headers=headers).status_code == 403
-        policy = client.get("/assets/css/fonts.css", headers=headers).headers["content-security-policy"]
+        assert client.get("/assets/css/kaya-ui.css?v=1", headers=headers).status_code == 403
+        policy = client.get("/assets/css/kaya-ui.css", headers=headers).headers["content-security-policy"]
         # Only font-src 'self' is added; the rest of the policy is unchanged.
         assert policy == "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 

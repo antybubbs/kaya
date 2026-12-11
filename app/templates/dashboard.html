@@ -1,11 +1,10 @@
 {% extends "base.html" %}
-{% block extra_head %}<link rel="stylesheet" href="/static/css/dashboard.css?v={{ asset_version }}">{% endblock %}
 {% block content %}
 {% macro edit_bar(definition, item) %}
 <div class="cc-edit-bar" data-edit-bar>
-  <button type="button" class="cc-control cc-drag-handle" data-drag-handle aria-label="Move {{ definition.name }}" title="Drag to move">&#x2630;</button>
+  <button type="button" class="cc-control cc-drag-handle" data-drag-handle aria-label="Move {{ definition.name }}" title="Drag to move">{{ icon("grip-vertical") }}</button>
   <span class="cc-edit-name">{{ definition.name }}</span>
-  <span class="cc-edit-move"><button type="button" class="cc-control" data-widget-move="up" aria-label="Move {{ definition.name }} up">&#8593;</button><button type="button" class="cc-control" data-widget-move="down" aria-label="Move {{ definition.name }} down">&#8595;</button></span>
+  <span class="cc-edit-move"><button type="button" class="cc-control" data-widget-move="up" aria-label="Move {{ definition.name }} up">{{ icon("arrow-up") }}</button><button type="button" class="cc-control" data-widget-move="down" aria-label="Move {{ definition.name }} down">{{ icon("arrow-down") }}</button></span>
   <label class="cc-size">Size <select data-widget-size aria-label="Size for {{ definition.name }}">{% for size in ['small','medium','large','full'] %}<option value="{{ size }}" {% if size == item.width %}selected{% endif %}>{{ size|title }}</option>{% endfor %}</select></label>
 </div>
 {% endmacro %}
@@ -28,8 +27,8 @@
   <div class="cc-panel-head">
     <div><h2 id="cc-heading-{{ key }}" class="cc-h2"><a href="{{ definition.target_url }}">Uptime</a></h2><p class="cc-sub" data-source-age>Uptime module · checks every <span data-uptime-interval>…</span> · last 30 days</p></div>
     <div class="cc-head-actions">
-      <button type="button" class="cc-control cc-btn cc-btn-icon" data-uptime-picker-toggle aria-expanded="false" aria-controls="cc-host-picker"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"></path><path d="M7 12h10"></path><path d="M10 18h4"></path></svg>Choose hosts · <span data-uptime-shown>–</span> of <span data-uptime-total>–</span></button>
-      <a class="cc-btn cc-btn-link" href="{{ definition.target_url }}">Open Uptime module<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="M13 6l6 6-6 6"></path></svg></a>
+      <button type="button" class="cc-control cc-btn cc-btn-icon" data-uptime-picker-toggle aria-expanded="false" aria-controls="cc-host-picker">{{ icon("list-filter") }}Choose hosts · <span data-uptime-shown>–</span> of <span data-uptime-total>–</span></button>
+      <a class="cc-btn cc-btn-link" href="{{ definition.target_url }}">Open Uptime module{{ icon("arrow-right") }}</a>
     </div>
   </div>
   <div id="cc-host-picker" class="cc-picker" data-uptime-picker hidden>
@@ -55,10 +54,7 @@
 {% set definitions = {} %}{% for definition in dashboard_config.widgets %}{% set _ = definitions.update({definition.key: definition}) %}{% endfor %}
 <div class="cc-dashboard" data-dashboard data-config='{{ dashboard_config|tojson }}' data-csrf-token="{{ csrf_token }}">
   <header class="cc-topbar">
-    <div class="cc-identity">
-      <span class="cc-mark" aria-hidden="true">{{ brand.name[:1]|upper }}</span>
-      <div><h1 class="cc-title">Operational dashboard</h1><p class="cc-tagline">{{ brand.name }} · environment health and items needing attention</p></div>
-    </div>
+    <div class="cc-identity"><h1 class="cc-title">Operational dashboard</h1><p class="cc-tagline">{{ brand.name }} · environment health and items needing attention</p></div>
     <div class="cc-actions">
       <span class="cc-live" data-live-state="live"><i aria-hidden="true"></i><span data-live-label>Live</span><span class="sr-only" data-live-announce role="status" aria-live="polite"></span></span>
       {% if dashboard_config.customisation_enabled %}<button class="cc-control cc-btn" type="button" data-edit-dashboard aria-pressed="false">Edit dashboard</button><button class="cc-control cc-btn" type="button" data-manage-widgets>Manage widgets</button>{% endif %}
@@ -78,7 +74,7 @@
     {% for item in dashboard_config.layout.widgets if item.enabled and item.zone == 'rail' and item.key in definitions %}{{ panel(definitions[item.key], item) }}{% endfor %}
     </aside>
   </div>
-  <dialog class="widget-manager" data-widget-manager aria-labelledby="widget-manager-title"><form method="dialog"><header><div><span class="eyebrow">Dashboard layout</span><h2 id="widget-manager-title">Manage widgets</h2><p>Choose what appears on your dashboard. Changes save automatically.</p></div><button type="submit" class="icon-button widget-manager-close" aria-label="Close widget manager" title="Close">&times;</button></header><div class="widget-manager-toolbar"><span data-widget-enabled-count></span><span class="widget-manager-saved" data-widget-manager-saved role="status" aria-live="polite"></span></div><div class="widget-options" data-widget-options></div><footer><button type="button" class="button secondary danger" data-reset-dashboard>Reset to defaults</button><button class="button" type="submit">Done</button></footer></form></dialog>
+  <dialog class="widget-manager" data-widget-manager aria-labelledby="widget-manager-title"><form method="dialog"><header><div><span class="eyebrow">Dashboard layout</span><h2 id="widget-manager-title">Manage widgets</h2><p>Choose what appears on your dashboard. Changes save automatically.</p></div><button type="submit" class="icon-btn widget-manager-close" aria-label="Close widget manager" title="Close">{{ icon("x") }}</button></header><div class="widget-manager-toolbar"><span data-widget-enabled-count></span><span class="widget-manager-saved" data-widget-manager-saved role="status" aria-live="polite"></span></div><div class="widget-options" data-widget-options></div><footer><button type="button" class="btn-danger-soft" data-reset-dashboard>Reset to defaults</button><button class="btn-primary" type="submit">Done</button></footer></form></dialog>
 </div>
 <script src="/static/js/dashboard.js?v={{ asset_version }}" defer></script>
 {% endblock %}

@@ -1,3 +1,4 @@
+from tests.css_source import compact_css
 import json
 import subprocess
 from datetime import datetime
@@ -263,7 +264,7 @@ def test_root_helper_independently_allows_generated_config_and_rejects_injected_
 
 def test_deployment_ui_and_agent_protocol_keep_dhcp_outside_keepalived_setup():
     template = Path("app/templates/high_availability_cluster_deployment.html").read_text(encoding="utf-8")
-    stylesheet = Path("app/static/css/kaya.css").read_text(encoding="utf-8")
+    stylesheet = compact_css("frontend/modules/ha.css")
     shared_live_script = Path("app/static/js/ha_live.js").read_text(encoding="utf-8")
     router = Path("app/routers/high_availability.py").read_text(encoding="utf-8")
     agent_router = Path("app/routers/ha_agent_api.py").read_text(encoding="utf-8")
@@ -279,7 +280,9 @@ def test_deployment_ui_and_agent_protocol_keep_dhcp_outside_keepalived_setup():
     assert "data-ha-deployment-role" in template
     assert "Preferred and Backup show the configured priority" in template
     assert "Node configuration fingerprint" in template
-    assert ".ha-agent-diagnostic[hidden]{display:none!important}" in stylesheet
+    assert ".ha-agent-diagnostic" in stylesheet
+    # hidden diagnostics stay hidden through the global [hidden] rule in the base layer
+    assert "[hidden] { display: none !important; }" in Path("frontend/kaya.css").read_text(encoding="utf-8")
     assert "updateDeploymentLiveStatus(data.nodes)" in shared_live_script
     assert '"[data-ha-deployment-role]"' in shared_live_script
     assert "data-ha-deployment-live" in template

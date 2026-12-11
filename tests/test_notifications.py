@@ -1,3 +1,4 @@
+from tests.css_source import compact_css
 from datetime import datetime, timedelta
 import base64
 import inspect
@@ -1162,7 +1163,7 @@ def test_web_push_modal_is_inside_admin_js_scope_and_has_mobile_safe_feedback():
         encoding="utf-8"
     )
     client = (root / "app/static/js/notifications.js").read_text(encoding="utf-8")
-    css = (root / "app/static/css/notifications.css").read_text(encoding="utf-8")
+    css = compact_css("frontend/modules/admin.css")
     base = (root / "app/templates/base.html").read_text(encoding="utf-8")
     worker = (root / "app/static/service-worker.js").read_text(encoding="utf-8")
 
@@ -1194,7 +1195,7 @@ def test_admin_event_policies_use_accessible_responsive_cards():
     template = (root / "app/templates/notification_admin.html").read_text(
         encoding="utf-8"
     )
-    css = (root / "app/static/css/notifications.css").read_text(encoding="utf-8")
+    css = compact_css("frontend/modules/admin.css")
     client = (root / "app/static/js/notifications.js").read_text(encoding="utf-8")
 
     assert 'class="notification-policy-list" data-category-list' in template
@@ -1222,13 +1223,13 @@ def test_global_notification_menu_closes_outside_and_escape():
 def test_global_notification_popover_has_isolated_overlay_layout_and_single_loading_state():
     root = Path(__file__).resolve().parents[1]
     base = (root / "app/templates/base.html").read_text(encoding="utf-8")
-    css = (root / "app/static/css/notifications.css").read_text(encoding="utf-8")
+    css = compact_css("frontend/kaya.css")
 
-    assert "display:flex;flex-direction:column" in css
-    assert "position:fixed" in css
-    assert "overflow-y:auto" in css
-    assert "z-index:100" in css
-    assert ".notification-popover>footer a{flex:1 1 0" in css
+    # The popover is an overlay layer above the page with its own scrolling list.
+    assert ".notification-popover{@apply absolute right-0 top-11" in css
+    assert ".popover{@apply z-50" in css
+    assert ".notification-recent{@apply max-h-96 overflow-y-auto" in css
+    assert ".notification-popover > footer{@apply flex justify-between" in css
     assert base.count("Loading notifications") == 1
     assert "data-notification-mark-all" in base
     assert base.index("data-notification-mark-all") < base.index("data-notification-list")
@@ -1238,7 +1239,7 @@ def test_global_notification_popover_has_isolated_overlay_layout_and_single_load
 def test_notification_centre_uses_scoped_compact_layout_contract():
     root = Path(__file__).resolve().parents[1]
     template = (root / "app/templates/notifications.html").read_text(encoding="utf-8")
-    css = (root / "app/static/css/notifications.css").read_text(encoding="utf-8")
+    css = compact_css("frontend/modules/admin.css")
 
     assert "notification-filters" in template
     assert "notification-centre-item" in template

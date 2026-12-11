@@ -1,0 +1,65 @@
+/* =====================================================================
+   Networking: VLAN/IP Manager list, record and form
+   (ip_addresses.html, ip_address_detail.html, ip_address_form.html,
+   _network_monitor_threshold_fields.html; behaviour in ip_addresses.js).
+   ===================================================================== */
+@layer components {
+  /* row actions and quick ping (states set by ip_addresses.js) */
+  .ip-row-actions { @apply flex items-center gap-1.5; }
+  .quick-ping-button { @apply min-w-20; }
+  .quick-ping-icon { @apply relative inline-block size-2 shrink-0 rounded-full bg-faint; }
+  .quick-ping-button.is-loading .quick-ping-icon { @apply bg-transparent; }
+  .quick-ping-button.is-loading .quick-ping-icon::after { content: ""; @apply absolute -inset-0.5 rounded-full border-2 border-control border-t-accent; animation: quick-ping-spin .8s linear infinite; }
+  @keyframes quick-ping-spin { to { transform: rotate(360deg); } }
+  /* Result colours must outrank .button.secondary in content.css. */
+  .ip-row-actions .button.quick-ping-button.quick-ping-success, .service-card.ping-up[data-ping-card] button[data-ping-url] { @apply border-good-line bg-good-soft text-good-text; }
+  .ip-row-actions .button.quick-ping-button.quick-ping-no-response, .service-card.ping-down[data-ping-card] button[data-ping-url] { @apply border-bad-line bg-bad-soft text-bad-text; }
+  .ip-row-actions .button.quick-ping-button.quick-ping-error { @apply border-warn-line bg-warn-soft text-warn-text; }
+  .quick-ping-success .quick-ping-icon { @apply bg-good; }
+  .quick-ping-no-response .quick-ping-icon { @apply bg-bad; }
+  .quick-ping-error .quick-ping-icon { @apply bg-warn; }
+  @media (prefers-reduced-motion: reduce) { .quick-ping-button.is-loading .quick-ping-icon::after { animation-duration: 2.4s; } }
+
+  /* uptime evidence on records */
+  .monitor-summary-cards .card { @apply rounded-lg shadow-none; }
+  .monitor-summary-cards .card > strong { @apply text-lg; }
+  .uptime-strip { @apply flex min-h-8 items-center gap-[2px]; }
+  .uptime-block { @apply block h-8 min-w-[3px] flex-1 rounded-[2px] bg-raised; }
+  .uptime-block.up { @apply bg-good; }
+  .uptime-block.down { @apply bg-bad; }
+  .uptime-block:is(.degraded, .warning) { @apply bg-warn; }
+
+  /* linked VM / Docker workloads */
+  .compute-link-list { @apply grid gap-2.5; }
+  .compute-link-card { @apply grid items-center gap-4 rounded-lg border border-line p-4 xl:grid-cols-[minmax(14rem,1fr)_minmax(20rem,1.3fr)_auto]; }
+  .compute-link-identity { @apply flex min-w-0 items-center gap-3; }
+  .compute-link-identity strong { @apply block truncate text-sm font-medium text-strong; }
+  .compute-link-identity span:not(.platform-mark) { @apply mt-0.5 block text-xs text-muted; }
+  .compute-link-facts { @apply m-0 grid gap-4 sm:grid-cols-3; }
+  .compute-link-facts dt { @apply text-xs text-muted; }
+  .compute-link-facts dd { @apply m-0 mt-1 text-sm text-strong; }
+  .compute-link-actions { @apply flex flex-wrap gap-2 xl:justify-end; }
+  .compute-link-empty { @apply flex flex-wrap items-center justify-between gap-4 rounded-lg border border-line px-4 py-3; }
+  .compute-link-empty strong { @apply block text-sm font-medium text-strong; }
+  .compute-link-empty span { @apply mt-0.5 block text-sm text-muted; }
+
+  /* monitor settings and thresholds (also used by Uptime and Site Administration) */
+  .monitor-threshold-heading { @apply flex flex-wrap items-center justify-between gap-x-4 gap-y-2; }
+  .monitor-threshold-settings { @apply grid min-w-0 gap-3 rounded-lg border border-line p-4; }
+  .monitor-threshold-settings legend { @apply px-1 text-sm font-semibold text-strong; }
+  .monitor-threshold-help { @apply m-0 text-sm text-muted; }
+  .monitor-threshold-settings.is-inherited [data-threshold-field] { @apply opacity-70; }
+  .monitor-recovery-option { @apply self-end pb-2; }
+  .monitor-threshold-admin { @apply grid gap-6; }
+  .monitor-threshold-group { @apply grid gap-3; }
+  .monitor-threshold-group + .monitor-threshold-group { @apply border-t border-line pt-5; }
+  .monitor-threshold-group h4 { @apply m-0 text-sm font-semibold text-strong; }
+  .monitor-threshold-pair, .monitor-transition-grid { @apply grid max-w-3xl gap-4 sm:grid-cols-2; }
+  .monitor-transition-grid { @apply lg:grid-cols-3; }
+
+  /* remote connection display overrides */
+  .remote-overrides { @apply rounded-lg border border-line; }
+  .remote-overrides > summary { @apply px-4 py-3 text-sm font-medium text-strong; }
+  .remote-overrides[open] > summary { @apply border-b border-line; }
+  .remote-overrides-grid { @apply grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3; }
+}

@@ -22,14 +22,14 @@
     }
     const points = Array.isArray(payload.points) ? payload.points : [];
     const detailColors = chartTheme();
-    const textColor = getComputedStyle(document.documentElement).getPropertyValue("--text").trim() || detailColors.tooltipText;
+    const textColor = detailColors.tooltipText;
     const mutedColor = detailColors.axis;
     const gridColor = detailColors.grid;
     const timeValue = (point, key) => [Date.parse(point.at), point[key] == null ? null : Number(point[key]), statusLevel(point.status)];
     const incidentLines = (payload.incidents || []).map((incident) => ({
       name: `Incident #${incident.id}`,
       xAxis: Date.parse(incident.start),
-      lineStyle: { color: "#ef4444", width: 1 },
+      lineStyle: { color: detailColors.critical, width: 1 },
       label: { show: false },
     }));
     const incidentAreas = (payload.incidents || []).filter((incident) => incident.end).map((incident) => ([
@@ -58,18 +58,18 @@
           lineStyle: { width: 2 }, areaStyle: { opacity: .08 },
           data: points.map((point) => timeValue(point, "latency")),
           markLine: { silent: false, symbol: "none", data: [
-            { name: "Warning", yAxis: Number(payload.thresholds?.warning || 0), lineStyle: { color: "#f59e0b", type: "dashed" }, label: { color: "#fbbf24" } },
-            { name: "Critical", yAxis: Number(payload.thresholds?.critical || 0), lineStyle: { color: "#ef4444", type: "dashed" }, label: { color: "#fca5a5" } },
+            { name: "Warning", yAxis: Number(payload.thresholds?.warning || 0), lineStyle: { color: detailColors.warning, type: "dashed" }, label: { color: detailColors.warning } },
+            { name: "Critical", yAxis: Number(payload.thresholds?.critical || 0), lineStyle: { color: detailColors.critical, type: "dashed" }, label: { color: detailColors.critical } },
             ...incidentLines,
           ] },
-          markArea: { silent: true, itemStyle: { color: "rgba(239,68,68,.08)" }, data: incidentAreas },
+          markArea: { silent: true, itemStyle: { color: detailColors.fill("--ui-bad", .08) }, data: incidentAreas },
         }],
       });
       chart.getZr().on("dblclick", () => chart.dispatchAction({ type: "dataZoom", start: 0, end: 100 }));
       detail.querySelector('[data-chart-export="latency"]')?.addEventListener("click", () => {
         const link = document.createElement("a");
         link.download = "kaya-monitor-latency.png";
-        link.href = chart.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: document.documentElement.dataset.kayaTheme === "light-ops" ? "#ffffff" : "#0f1218" });
+        link.href = chart.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: chartTheme().background });
         link.click();
       });
       charts.push(chart);
@@ -92,11 +92,10 @@
       miniCharts.push({ chart, key });
     });
     window.addEventListener("resize", () => charts.forEach((chart) => chart.resize()));
-    const detailThemeObserver = new MutationObserver((mutations) => {
-      if (!mutations.some((mutation) => mutation.attributeName === "data-kaya-theme")) return;
+    const refreshDetailTheme = () => {
       const colors = chartTheme();
       charts.forEach((chart) => chart.setOption({
-        textStyle: { color: getComputedStyle(document.documentElement).getPropertyValue("--text").trim() || colors.tooltipText },
+        textStyle: { color: colors.tooltipText },
         tooltip: { backgroundColor: colors.tooltipBackground, borderColor: colors.tooltipBorder, textStyle: { color: colors.tooltipText } },
         xAxis: { axisLine: { lineStyle: { color: colors.line } }, axisLabel: { color: colors.axis }, splitLine: { lineStyle: { color: colors.grid } } },
         yAxis: { axisLine: { lineStyle: { color: colors.line } }, axisLabel: { color: colors.axis }, splitLine: { lineStyle: { color: colors.grid } } },
@@ -105,10 +104,10 @@
       miniCharts.forEach(({ chart, key }) => chart.setOption({
         series: [{ lineStyle: { color: key === "loss" ? colors.warning : colors.healthy } }],
       }, { notMerge: false, lazyUpdate: true, silent: true }));
-    });
-    detailThemeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-kaya-theme"] });
+    };
+    document.addEventListener("kaya:themechange", refreshDetailTheme);
     window.addEventListener("pagehide", () => {
-      detailThemeObserver.disconnect();
+      document.removeEventListener("kaya:themechange", refreshDetailTheme);
       charts.forEach((chart) => chart.dispose());
     }, { once: true });
   }
@@ -208,12 +207,12 @@
       ])) : [];
       const maintenanceAreas = overlays.has("maintenance") ? [
         ...performanceAreas(points, ["maintenance", "paused"]),
-        ...performanceEventAreas(payload.events || [], "maintenance_started", "maintenance_ended", payload.range.end, "maintenance", "rgba(56,189,248,.075)"),
-        ...performanceEventAreas(payload.events || [], "paused", "resumed", payload.range.end, "paused", "rgba(100,116,139,.10)"),
+        ...performanceEventAreas(payload.events || [], "maintenance_started", "maintenance_ended", payload.range.end, "maintenance", colors.fill("--ui-info", .075)),
+        ...performanceEventAreas(payload.events || [], "paused", "resumed", payload.range.end, "paused", colors.fill("--ui-faint", .10)),
       ] : [];
       const stateAreas = overlays.has("incidents") ? performanceAreas(points, ["warning", "critical", "offline"]).map((area) => {
         const state = area[0].name;
-        area[0].itemStyle = { color: state === "warning" ? "rgba(245,158,11,.075)" : "rgba(239,68,68,.075)" };
+        area[0].itemStyle = { color: state === "warning" ? colors.fill("--ui-warn", .075) : colors.fill("--ui-bad", .075) };
         return area;
       }) : [];
       const incidentLines = overlays.has("incidents") ? (payload.incidents || []).map((incident) => ({
@@ -245,7 +244,7 @@
             name: "Latency average", type: "line", yAxisIndex: 0, showSymbol: false, smooth: .16,
             lineStyle: { color: colors.healthy, width: 2 }, data: points.map((point) => value(point, "latency_avg")), connectNulls: false,
             markLine: { silent: false, symbol: "none", data: [...latencyThresholds, ...incidentLines] },
-            markArea: { silent: false, itemStyle: { color: "rgba(239,68,68,.07)" }, data: [...incidentAreas, ...stateAreas, ...maintenanceAreas] },
+            markArea: { silent: false, itemStyle: { color: colors.fill("--ui-bad", .07) }, data: [...incidentAreas, ...stateAreas, ...maintenanceAreas] },
             markPoint: { symbolSize: 42, label: { fontSize: 9 }, data: [...maximumPoint, ...eventPoints] },
           },
         );
@@ -461,13 +460,10 @@
     window.addEventListener("hashchange", () => { if (window.location.hash === "#performance") renderPerformanceChart(); });
     const performanceResize = new ResizeObserver(() => performanceState.chart?.resize());
     performanceResize.observe(chartElement);
-    const performanceTheme = new MutationObserver((mutations) => {
-      if (mutations.some((mutation) => mutation.attributeName === "data-kaya-theme")) renderPerformanceChart();
-    });
-    performanceTheme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-kaya-theme"] });
+    document.addEventListener("kaya:themechange", renderPerformanceChart);
     window.addEventListener("pagehide", () => {
       performanceState.request?.abort();
-      performanceResize.disconnect(); performanceTheme.disconnect();
+      performanceResize.disconnect(); document.removeEventListener("kaya:themechange", renderPerformanceChart);
       performanceState.chart?.dispose();
     }, { once: true });
     void loadPerformance();
@@ -532,18 +528,27 @@
     return `${Number(value).toFixed(3).replace(/\.?0+$/, "")} ms`;
   }
 
+  function cssToken(name, fallback) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+  }
+
+  function withAlpha(colour, alpha) {
+    const hex = /^#([0-9a-f]{6})$/i.exec(colour);
+    if (!hex) return colour;
+    const value = parseInt(hex[1], 16);
+    return `rgba(${value >> 16 & 255},${value >> 8 & 255},${value & 255},${alpha})`;
+  }
+
+  // Chart colours come from the --ui-* theme tokens so charts follow light and dark.
   function chartTheme() {
-    const light = document.documentElement.dataset.kayaTheme === "light-ops";
-    return light ? {
-      axis: "rgba(15,23,42,.68)", line: "rgba(15,23,42,.16)", grid: "rgba(15,23,42,.08)",
-      tooltipBackground: "#ffffff", tooltipBorder: "rgba(15,23,42,.18)", tooltipText: "#0f172a",
-      healthy: "#16a34a", warning: "#d97706", critical: "#dc2626", offline: "#b91c1c",
-      maintenance: "#2563eb", recovering: "#65a30d", paused: "#64748b", unknown: "#64748b",
-    } : {
-      axis: "#94a3b8", line: "rgba(148,163,184,.22)", grid: "rgba(148,163,184,.10)",
-      tooltipBackground: "#111827", tooltipBorder: "#374151", tooltipText: "#f8fafc",
-      healthy: "#22c55e", warning: "#f59e0b", critical: "#ef4444", offline: "#ef4444",
-      maintenance: "#38bdf8", recovering: "#a3e635", paused: "#94a3b8", unknown: "#64748b",
+    const bad = cssToken("--ui-bad", "currentColor");
+    return {
+      axis: cssToken("--ui-muted", "currentColor"), line: cssToken("--ui-line", "currentColor"), grid: cssToken("--ui-divider", "currentColor"),
+      tooltipBackground: cssToken("--ui-panel", "Canvas"), tooltipBorder: cssToken("--ui-line", "currentColor"), tooltipText: cssToken("--ui-strong", "CanvasText"),
+      background: cssToken("--ui-panel", "Canvas"),
+      healthy: cssToken("--ui-good", "currentColor"), warning: cssToken("--ui-warn", "currentColor"), critical: bad, offline: cssToken("--ui-bad-strong", bad),
+      maintenance: cssToken("--ui-info", "currentColor"), recovering: cssToken("--ui-chart-5", "currentColor"), paused: cssToken("--ui-faint", "currentColor"), unknown: cssToken("--ui-faint", "currentColor"),
+      fill: (key, alpha) => withAlpha(cssToken(key, ""), alpha),
     };
   }
 
@@ -582,9 +587,9 @@
     const bounds = axisBounds(card.points);
     const theme = chartTheme();
     const downMarkers = card.points.filter((point) => point.status === "down" || point.status === "offline").map((point) => ({
-      xAxis: point.time, lineStyle: { color: "#ef4444", width: 1 }, label: { show: false },
+      xAxis: point.time, lineStyle: { color: theme.offline, width: 1 }, label: { show: false },
     }));
-    if (card.incidentStart) downMarkers.push({ xAxis: card.incidentStart, lineStyle: { color: "#ef4444", width: 2 }, label: { show: false } });
+    if (card.incidentStart) downMarkers.push({ xAxis: card.incidentStart, lineStyle: { color: theme.offline, width: 2 }, label: { show: false } });
     return {
       animation: false,
       backgroundColor: "transparent",
@@ -622,8 +627,8 @@
         markLine: {
           silent: true, symbol: "none",
           data: [
-            { yAxis: card.warning, lineStyle: { color: "rgba(245,158,11,.48)", type: "dashed" }, label: { show: false } },
-            { yAxis: card.critical, lineStyle: { color: "rgba(239,68,68,.48)", type: "dashed" }, label: { show: false } },
+            { yAxis: card.warning, lineStyle: { color: chartTheme().fill("--ui-warn", .48), type: "dashed" }, label: { show: false } },
+            { yAxis: card.critical, lineStyle: { color: chartTheme().fill("--ui-bad", .48), type: "dashed" }, label: { show: false } },
             ...downMarkers,
           ],
         },
@@ -685,8 +690,8 @@
         id: `latency-${card.id}`,
         data: presentationSeries(card, now),
         markLine: { silent: true, symbol: "none", data: [
-          { yAxis: card.warning, lineStyle: { color: "rgba(245,158,11,.48)", type: "dashed" }, label: { show: false } },
-          { yAxis: card.critical, lineStyle: { color: "rgba(239,68,68,.48)", type: "dashed" }, label: { show: false } },
+          { yAxis: card.warning, lineStyle: { color: chartTheme().fill("--ui-warn", .48), type: "dashed" }, label: { show: false } },
+          { yAxis: card.critical, lineStyle: { color: chartTheme().fill("--ui-bad", .48), type: "dashed" }, label: { show: false } },
           ...downMarkers,
         ] },
       }],
@@ -978,18 +983,14 @@
       startFeed(true);
     }
   });
-  const themeObserver = new MutationObserver((mutations) => {
-    if (mutations.some((mutation) => mutation.attributeName === "data-kaya-theme")) {
-      cards.forEach(updateChartTheme);
-    }
-  });
-  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-kaya-theme"] });
+  const refreshCardTheme = () => cards.forEach(updateChartTheme);
+  document.addEventListener("kaya:themechange", refreshCardTheme);
   window.addEventListener("resize", () => cards.forEach(scheduleChartResize));
   window.addEventListener("pagehide", () => {
     stopped = true;
     clearTimers();
     releaseOverride();
-    themeObserver.disconnect();
+    document.removeEventListener("kaya:themechange", refreshCardTheme);
     resizeObservers.forEach((observer) => observer.disconnect());
     cards.forEach((card) => card.chart.dispose());
   });

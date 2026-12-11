@@ -1,0 +1,186 @@
+/* =====================================================================
+   DNS Manager (dns_manager.html, dns_client_detail.html; behaviour in
+   dns_manager.js, dns_client_detail.js).
+   ===================================================================== */
+@layer components {
+  /* header state */
+  .dns-provider-state { @apply flex flex-wrap items-center justify-end gap-2; }
+  .dns-connection-indicator { @apply inline-flex items-center gap-2 rounded-md border border-line bg-panel px-2 py-1 text-xs font-medium text-fg; }
+  .dns-connection-indicator i { @apply size-2 rounded-full bg-bad; }
+  .dns-connection-indicator.is-connected i { @apply bg-good; box-shadow: 0 0 0 3px var(--ui-good-soft); }
+  .dns-connection-indicator.is-disconnected i { box-shadow: 0 0 0 3px var(--ui-bad-soft); }
+  .dns-refresh-control { @apply ml-auto flex items-center gap-2 text-xs font-medium text-muted; }
+  .dns-refresh-control select { @apply w-auto min-w-32; }
+
+  /* summary tiles */
+  .dns-summary-grid { @apply mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4; }
+  .dns-summary-card { --dns-tone: var(--ui-faint); @apply grid min-h-28 gap-1 rounded-xl border border-line bg-panel p-4 shadow-card; }
+  .dns-summary-card span { @apply flex items-center gap-2 text-sm text-muted; }
+  .dns-summary-card span::before { content: ""; @apply size-2 shrink-0 rounded-full; background: var(--dns-tone); }
+  .dns-summary-card strong { @apply text-3xl font-semibold tracking-tight text-strong tabular-nums; }
+  .dns-summary-card small { @apply self-end text-xs text-muted; }
+  .dns-card-blue { --dns-tone: var(--ui-chart-2); }
+  .dns-card-red { --dns-tone: var(--ui-bad); }
+  .dns-card-amber { --dns-tone: var(--ui-warn); }
+  .dns-card-green { --dns-tone: var(--ui-good); }
+  .dns-card-purple { --dns-tone: var(--ui-chart-4); }
+  .dns-card-teal { --dns-tone: var(--ui-chart-5); }
+  .dns-card-rose { --dns-tone: var(--ui-chart-6); }
+  .dns-card-slate { --dns-tone: var(--ui-faint); }
+
+  /* chart panels */
+  .dns-insight-grid { @apply mb-4 grid items-start gap-4 lg:grid-cols-2; }
+  .dns-insight-grid > .dns-chart-panel { @apply mb-0; }
+  .dns-chart-panel { @apply mb-4 grid min-w-0 gap-4 overflow-hidden rounded-xl border border-line bg-panel p-5 shadow-card; }
+  .dns-chart-panel > header { @apply flex flex-wrap items-baseline justify-between gap-2; }
+  .dns-chart-panel h2 { @apply m-0 text-base font-semibold text-strong; }
+  .dns-chart-legend { @apply -mt-1 flex items-center justify-end gap-3; }
+  .dns-chart-legend span { @apply inline-flex items-center gap-1.5 text-xs text-muted; }
+  .dns-chart-legend i { @apply inline-block h-2 w-4 rounded-sm; }
+  .dns-legend-allowed, .dns-bar-allowed { background: var(--ui-chart-1); }
+  .dns-legend-blocked, .dns-bar-blocked { @apply bg-bad; }
+  .dns-bar-chart { @apply flex h-56 items-end gap-[2px] border-b border-l border-line pb-0 pl-1 pt-2; margin-bottom: 1.75rem;
+    background: repeating-linear-gradient(to top, var(--ui-divider) 0 1px, transparent 1px 36px); }
+  .dns-bar { @apply relative flex h-full min-w-1 flex-1 items-end gap-px; }
+  .dns-bar span { @apply block min-h-px w-1/2 rounded-t-[2px]; }
+  .dns-bar em { @apply absolute -bottom-6 left-0 whitespace-nowrap text-[10px] not-italic text-muted; transform: rotate(-25deg); transform-origin: left center; }
+  .dns-client-chart { @apply grid gap-2.5; }
+  .dns-client-row { @apply grid items-center gap-2.5 text-sm; grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) 80px; }
+  .dns-client-row strong { @apply min-w-0 truncate font-medium text-strong; }
+  .dns-client-row div { @apply h-2 overflow-hidden rounded-full bg-raised; }
+  .dns-client-row span { @apply block h-full min-w-0.5 rounded-full; background: var(--ui-chart-1); }
+  .dns-client-row em { @apply text-right font-mono text-xs not-italic text-muted tabular-nums; }
+
+  /* watch lists */
+  .dns-watch-list, .dns-mini-table { @apply grid gap-2; }
+  .dns-risk-list { @apply grid overflow-hidden rounded-lg border border-line; }
+  .dns-watch-item, .dns-mini-table > div { @apply grid min-w-0 items-center gap-2.5 rounded-lg border border-line px-3 py-2.5; grid-template-columns: minmax(0, 1fr) auto; }
+  .dns-risk-item { @apply grid min-h-12 items-center gap-2.5 border-b border-line px-3 py-2.5 last:border-b-0; grid-template-columns: minmax(0, 1fr) minmax(180px, auto); }
+  .dns-watch-item.urgent { @apply border-bad-line; box-shadow: inset 3px 0 0 var(--ui-bad); }
+  :is(.dns-watch-item, .dns-risk-item, .dns-mini-table) strong { @apply block min-w-0 truncate text-sm font-medium text-strong; }
+  :is(.dns-watch-item, .dns-risk-item, .dns-mini-table) :is(span, em) { @apply text-xs not-italic text-muted; }
+  :is(.dns-watch-item, .dns-risk-item) > div:last-child { @apply grid justify-items-end gap-1.5 text-right; }
+  :is(.dns-watch-item, .dns-risk-item) small { @apply text-xs text-muted; }
+  .dns-mini-table > div { grid-template-columns: minmax(120px, 1fr) minmax(90px, auto) minmax(120px, auto); }
+  .dns-known-form { @apply ml-1 inline-block; }
+  .dns-blocklist-actions { @apply mb-3 flex flex-wrap items-center justify-end gap-2; }
+
+  /* insights */
+  .dns-insights-toolbar { @apply mb-4 flex flex-wrap items-start justify-between gap-4; }
+  .dns-insights-summary { @apply mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4; }
+  .dns-insights-summary article { @apply grid min-w-0 gap-1 rounded-xl border border-line bg-panel p-4 shadow-card; }
+  .dns-insights-summary article > span { @apply text-sm text-muted; }
+  .dns-insights-summary article > strong { @apply text-xl font-semibold text-strong; overflow-wrap: anywhere; }
+  .dns-insights-summary article > small { @apply text-xs text-muted; }
+  .dns-health-card { @apply xl:col-span-2 xl:row-span-2; }
+  .dns-health-card > strong { @apply text-4xl!; }
+  .dns-health-breakdown { @apply mt-2; }
+  :is(.dns-health-breakdown, .dns-insight-card details) > summary { @apply text-sm font-medium text-accent-text; }
+  .dns-health-breakdown > div { @apply mt-2 grid border-t border-line pt-1.5; }
+  .dns-health-breakdown p { @apply m-0 grid gap-2 py-2 text-sm; grid-template-columns: minmax(130px, 1fr) minmax(100px, 1fr) auto; }
+  .dns-health-breakdown p + p { @apply border-t border-divider; }
+  .dns-insight-filters { @apply mb-4 grid items-end gap-3 rounded-xl border border-line bg-panel p-4 shadow-card sm:grid-cols-2 xl:grid-cols-5; }
+  .dns-insight-section { @apply my-5; }
+  .dns-insight-section > h2 { @apply mb-3; }
+  .dns-insight-list { @apply grid gap-3 lg:grid-cols-2; }
+  .dns-insight-card { --dns-tone: var(--ui-faint); @apply flex min-w-0 flex-col rounded-xl border border-line bg-panel p-4 shadow-card; box-shadow: inset 3px 0 0 var(--dns-tone), var(--ui-shadow); }
+  .dns-insight-card.severity-critical { --dns-tone: var(--ui-bad); }
+  .dns-insight-card.severity-warning { --dns-tone: var(--ui-warn); }
+  .dns-insight-card.severity-information { --dns-tone: var(--ui-info); }
+  .dns-insight-card.severity-healthy { --dns-tone: var(--ui-good); }
+  .dns-insight-card > header { @apply flex items-start justify-between gap-3; }
+  .dns-insight-card > header > div { @apply flex flex-wrap items-center gap-1.5; }
+  .dns-insight-card time { @apply whitespace-nowrap text-xs text-muted; }
+  .dns-insight-card h3 { @apply mb-1 mt-3 text-base; overflow-wrap: anywhere; }
+  .dns-insight-card > p { @apply mb-2.5 mt-0; overflow-wrap: anywhere; }
+  .dns-insight-card > details { @apply mt-auto; }
+  .dns-insight-card > footer { @apply mt-2.5 flex flex-wrap items-center gap-2; }
+  .dns-insight-severity { @apply inline-flex items-center gap-1.5 text-xs font-semibold text-strong; }
+  .dns-insight-severity i { @apply inline-block size-2 rounded-full; background: var(--dns-tone, var(--ui-faint)); }
+  .dns-insight-detail { @apply mt-2 border-t border-line pt-2; }
+  .dns-insight-detail dl { @apply mt-2 grid gap-1.5; }
+  .dns-insight-detail dl > div { @apply grid gap-2 text-sm; grid-template-columns: 110px minmax(0, 1fr); }
+  .dns-insight-detail dt { @apply text-muted; }
+  .dns-insight-detail dd { @apply m-0 min-w-0; overflow-wrap: anywhere; }
+  .dns-analysis-coverage { @apply mb-4 rounded-xl border border-line bg-panel p-4 shadow-card; }
+  .dns-analysis-coverage > header { @apply flex items-start justify-between gap-3.5; }
+  .dns-analysis-metrics { @apply mt-3 grid gap-2.5 sm:grid-cols-3; }
+  .dns-analysis-metrics article { @apply grid min-w-0 gap-0.5 rounded-lg border border-line p-3; }
+  .dns-analysis-metrics span { @apply text-xs text-muted; }
+  .dns-analysis-metrics strong { @apply text-lg font-semibold text-strong; overflow-wrap: anywhere; }
+  .dns-analysis-metrics small { @apply text-xs text-muted; overflow-wrap: anywhere; }
+  .dns-analysis-note { @apply mt-2.5 mb-0!; }
+  .dns-analysis-evidence { @apply mt-3.5 grid gap-3 lg:grid-cols-2; }
+  .dns-analysis-evidence > section { @apply min-w-0 rounded-lg border border-line p-3; }
+  .dns-analysis-evidence > section > header { @apply flex items-start justify-between gap-2.5; }
+  .dns-analysis-evidence h3 { @apply m-0 text-sm; }
+  .dns-evidence-list { @apply mt-2.5 grid gap-2; }
+  .dns-evidence-list > article { @apply grid min-w-0 items-center gap-2 border-t border-divider pt-2; grid-template-columns: minmax(150px, 1fr) minmax(160px, 1.2fr) auto; }
+  .dns-evidence-list.compact > article { grid-template-columns: minmax(160px, 1fr) auto auto; }
+  .dns-evidence-list > article > div:first-child { @apply grid min-w-0; }
+  .dns-evidence-list :is(strong, small) { @apply truncate; }
+  .dns-evidence-list small { @apply text-muted; }
+  .dns-evidence-clients { @apply flex min-w-0 flex-wrap gap-1; }
+  .dns-evidence-count { @apply text-base font-semibold text-strong tabular-nums; }
+  .dns-query-filter-summary { @apply flex flex-wrap items-center gap-2; }
+
+  /* query log */
+  .dns-query-log-panel { @apply grid gap-x-3 gap-y-2; grid-template-columns: minmax(0, 1fr) auto; }
+  .panel.dns-query-log-panel { @apply overflow-visible; }
+  .dns-query-log-controls { @apply col-span-full flex min-w-0 items-center justify-start gap-2 px-5 pt-4; }
+  .dns-query-log-controls>.table-toolbar{ @apply mb-0 shrink-0; margin-left:auto; }
+  .dns-query-log-panel>table, .dns-query-log-panel>.table-scroll{ @apply col-span-full w-full min-w-0; }
+  .dns-live-toggle { @apply inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-line bg-sunken px-2 py-1.5 text-xs; }
+  .dns-live-toggle span { @apply grid; }
+  .dns-live-toggle small { @apply text-xs text-muted; }
+  .dns-query-row-new { animation: dns-query-row-in 520ms ease-out; }
+  @keyframes dns-query-row-in { from { background: var(--ui-accent-soft); } to { background: transparent; } }
+  @media (prefers-reduced-motion: reduce) { .dns-query-row-new { animation: none; } }
+
+  /* domain menu (query log and client history) */
+  .dns-domain-menu { @apply relative inline-grid max-w-[min(520px,42vw)]; }
+  .dns-domain-menu > summary { @apply inline cursor-pointer list-none truncate text-left font-medium text-strong hover:text-accent-text hover:underline; }
+  .dns-domain-menu > summary::-webkit-details-marker { display: none; }
+  .dns-domain-menu[open] { @apply z-[60]; }
+  .dns-domain-menu-panel { @apply hidden; }
+  .dns-domain-menu[open] .dns-domain-menu-panel { @apply fixed z-[61] grid max-h-[calc(100vh-2rem)] w-[min(520px,calc(100vw-2rem))] gap-2.5 overflow-auto whitespace-normal rounded-xl border border-line bg-panel p-3 text-sm shadow-pop;
+    left: var(--dns-popup-left, 20px); top: var(--dns-popup-top, 20px); }
+  .dns-domain-menu-panel dl { @apply m-0 grid gap-1.5; }
+  .dns-domain-menu-panel dl div { @apply grid gap-2; grid-template-columns: 110px minmax(0, 1fr); }
+  .dns-domain-menu-panel dt { @apply text-xs text-muted; }
+  .dns-domain-menu-panel dd { @apply m-0; overflow-wrap: anywhere; }
+  .dns-domain-web-links { @apply flex flex-wrap items-center gap-2 border-t border-line pt-2.5; }
+  .dns-domain-web-links a { @apply rounded-md border border-accent-line bg-accent-soft px-2 py-1 text-xs font-medium text-accent-text no-underline hover:bg-accent hover:text-accent-fg; }
+  .dns-flag-form { @apply m-0; }
+
+  /* filters */
+  .table-toolbar .dns-client-filters { @apply grid w-full flex-1 items-center gap-2 md:grid-cols-[minmax(260px,1fr)_minmax(180px,240px)_auto]; }
+  .dns-client-filters :is(input[type=search], select) { @apply w-full min-w-0; }
+  .dns-dhcp-filter-row { @apply flex items-center gap-2; }
+  .dns-dhcp-filter-row select { @apply w-56; }
+
+  /* DNS client record */
+  .dns-traffic-heading { @apply mb-3.5 flex flex-wrap items-center justify-between gap-3; }
+  #dns-traffic-history { scroll-margin-top: 5.5rem; }
+  .dns-traffic-leaders { @apply mb-3.5 grid gap-3.5 md:grid-cols-2; }
+  .dns-traffic-leaders > section { @apply rounded-lg border border-line p-3; }
+  .dns-traffic-leaders h3 { @apply mb-2; }
+  .dns-traffic-leaders ol { @apply m-0 grid list-none gap-0.5 p-0; }
+  .dns-traffic-leaders li a { @apply flex min-w-0 items-center justify-between gap-2.5 rounded-md px-2 py-1.5 text-fg no-underline hover:bg-raised; }
+  .dns-traffic-leaders li span { @apply truncate; }
+  .dns-traffic-leaders li strong { @apply shrink-0 rounded-full bg-raised px-2 py-0.5 text-[11px] text-muted; }
+  .dns-traffic-leaders li.muted { @apply p-2; }
+  .dns-traffic-filters { @apply mb-3 grid items-center gap-2 md:grid-cols-[minmax(240px,1fr)_minmax(150px,190px)_minmax(150px,190px)_auto_auto]; }
+  .dns-traffic-filters :is(input, select) { @apply w-full min-w-0; }
+  .dns-suggested-link { @apply flex flex-wrap items-center justify-between gap-3; }
+
+  /* dashboard DNS widget status */
+  .dashboard-dns-status { @apply inline-flex items-center gap-1.5; }
+  .dashboard-dns-status i { @apply size-2 rounded-full bg-faint; }
+  .dns-status-connected .dashboard-dns-status { @apply text-good-text; }
+  .dns-status-connected .dashboard-dns-status i { @apply bg-good; }
+  :is(.dns-status-degraded, .dns-status-stale) .dashboard-dns-status { @apply text-warn-text; }
+  :is(.dns-status-degraded, .dns-status-stale) .dashboard-dns-status i { @apply bg-warn; }
+  :is(.dns-status-disconnected, .dns-status-unavailable) .dashboard-dns-status { @apply text-bad-text; }
+  :is(.dns-status-disconnected, .dns-status-unavailable) .dashboard-dns-status i { @apply bg-bad; }
+}

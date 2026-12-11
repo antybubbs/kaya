@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block extra_head %}<link rel="stylesheet" href="/static/css/secure-send.css?v={{ asset_version }}">{% endblock %}
+
 {% block content %}
 <section class="module-header secure-send-header"><div><span class="eyebrow">Secure Send</span><h1>Create secure package</h1><p class="muted">Four short steps. Recipients need the link, PIN and generated passphrase.</p></div><a class="button secondary" href="/security/secure-send">Cancel</a></section>
 {% if error %}<div class="alert" role="alert">{{ error }}</div>{% endif %}
