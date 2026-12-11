@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+{% from "components/guided_empty_state.html" import guided_empty_state %}
 <section class="module-header network-monitor-header">
   <div class="module-title-row">
     <div class="module-heading">
@@ -29,6 +30,18 @@
 {{ module_navigation('Uptime navigation', [
   {'label': 'Overview', 'url': '/networking/ip-wan-monitor', 'active': true}
 ]) }}
+{% if not rows %}
+{{ guided_empty_state(
+  'activity', 'Getting started', 'Set up your first Uptime check',
+  'Uptime checks whether managed addresses are reachable and records response time, packet loss and availability over time.',
+  'Use it to spot outages and degraded links before they become user reports.',
+  ['A managed IP address in VLAN/IP Manager', 'Permission to edit the IP record and enable monitoring'],
+  ['Create or select a managed IP address.', 'Open its Uptime settings and enable monitoring.', 'Return here after the first checks; measurements normally appear after the configured interval.'],
+  '/networking/vlan-ip-manager/new' if user.role in ['admin', 'editor'] else none, 'Add a managed IP address' if user.role in ['admin', 'editor'] else none,
+  'https://github.com/antybubbs/kaya/tree/main/docs/guides',
+  security='Only authorised users can change monitoring settings. No credentials are required for an ICMP/TCP check.',
+  troubleshooting='Confirm the address is managed, monitoring is enabled, and the target is reachable from the Kaya host.') }}
+{% endif %}
 <div data-monitor-content data-dashboard-layout data-preferences-endpoint="/monitoring/ip-wan-monitor/wallboard/preferences" data-reset-endpoint="/monitoring/ip-wan-monitor/wallboard/preferences/reset" data-csrf="{{ csrf_token }}" data-shared="false" data-can-reorder="true" data-preferences='{{ wallboard_preferences|tojson|forceescape }}'>
   {% include "_network_monitor_cards.html" %}
 </div>

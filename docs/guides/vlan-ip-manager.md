@@ -1,0 +1,16 @@
+# VLAN/IP Manager
+
+VLAN/IP Manager stores managed networks, VLANs, IP allocations, DHCP ranges
+and device assignments. Other modules use these records as the authoritative
+place to link monitoring and observed identity.
+
+## Getting started
+
+1. Create a VLAN or network scope where appropriate.
+2. Add the first managed IP address and choose its assignment type.
+3. Review observed DNS clients and DHCP leases separately; observations do
+   not silently become managed records.
+4. Open an IP record to enable Uptime, traffic attribution or remote access.
+
+Editors and administrators can change managed records. Verify the address,
+network and ownership before enabling dependent monitoring.

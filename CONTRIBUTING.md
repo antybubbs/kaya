@@ -746,6 +746,10 @@ A contribution should normally not be considered complete until:
 - repository lint, formatting and diff checks pass;
 - debug code has been removed;
 - documentation is updated where setup or behaviour changed.
+- documentation impact is assessed for every task;
+- relevant repository guides and contextual onboarding are updated where applicable;
+- in-application guide links are checked against the canonical repository paths;
+- remaining user-facing limitations are documented.
 
 ---
 
@@ -848,6 +852,9 @@ Before opening a PR:
 - [ ] I did not hard-code environment-specific values.
 - [ ] I did not log or expose secrets.
 - [ ] I updated documentation if setup or behaviour changed.
+- [ ] I assessed documentation and onboarding impact.
+- [ ] I updated the relevant repository guide and in-application links where applicable.
+- [ ] If no documentation or onboarding change was required, I recorded why.
 - [ ] I can explain what the PR changes and why.
 
 ---

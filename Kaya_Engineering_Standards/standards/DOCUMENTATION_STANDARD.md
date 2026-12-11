@@ -4,6 +4,17 @@
 
 A feature is incomplete when users or future developers cannot understand how to configure, operate, maintain or extend it.
 
+Every development task includes a documentation impact assessment. This
+applies to human contributors, maintainers, AI coding agents and automated
+workflows. Relevant repository guides, onboarding, configuration, deployment
+and troubleshooting instructions are updated in the same task; when none are
+needed, the reason is recorded.
+
+The canonical user-guide area is `docs/guides/` together with established
+module references under `docs/`. Application links use stable repository paths
+and must not point users at local files, development-only branches or temporary
+reviews.
+
 ## Engineering documentation
 
 Update engineering documents when a change affects standards or architecture.
@@ -30,6 +41,12 @@ A substantial module should document:
 User-facing documentation should explain outcomes and procedures, not internal code structure.
 
 Include prerequisites, safe examples, expected result and recovery steps.
+
+Applicable module guides use the structure: overview, prerequisites,
+permissions, supported configuration, getting started, verification, security,
+troubleshooting, limitations and related guides. New or changed modules also
+provide contextual onboarding and truthful empty, loading, stale, error and
+permission states.
 
 ## Code documentation
 

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components/guided_empty_state.html" import guided_empty_state %}
 {% block content %}
 <section class="module-header backup-hero">
   <div class="module-title-row">
@@ -12,6 +13,9 @@
 {{ module_navigation('Backup Manager navigation', [
   {'label': 'Overview', 'url': '/infrastructure/backup-manager', 'active': true}
 ], '/system/site-administration?tab=module-backup-manager') }}
+{% if not proxmox_jobs and not docker_workloads and not manual_backups %}
+{{ guided_empty_state('archive', 'Getting started', 'Set up backup visibility', 'Backup Manager shows supported Proxmox and Docker backup activity and records manual backup coverage.', 'Use it to verify that backup work exists and that recovery has been tested; it does not replace the provider backup system.', ['A supported Proxmox connection or Docker Agent, or a manual backup record', 'Protected backup storage and a recovery procedure'], ['Connect the supported host or agent.', 'Configure and run a backup.', 'Confirm a successful result and test restoration in an appropriate disposable target.'], '/infrastructure/vm-docker-manager', 'Open VM/Docker Manager', 'https://github.com/antybubbs/kaya/blob/main/docs/guides/backup-and-restore.md', security='Keep the Kaya encryption key with protected database and volume backups. A healthy agent is not proof that restore has been verified.') }}
+{% endif %}
 
 <section class="panel section-gap">
   <h2>Proxmox backup jobs</h2>

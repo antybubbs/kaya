@@ -40,4 +40,10 @@
 ## Documentation
 
 - [ ] User and engineering documentation updated.
+- [ ] Documentation impact has been assessed.
+- [ ] Relevant repository guides were created or updated.
+- [ ] Existing onboarding and empty states were reviewed.
+- [ ] New or updated onboarding was added where applicable.
+- [ ] In-application guide links resolve to stable canonical paths.
+- [ ] If no documentation or onboarding change was required, the PR explains why.
 - [ ] ADR added when required.

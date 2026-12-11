@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components/guided_empty_state.html" import guided_empty_state %}
 {% block content %}
 <section class="module-header network-traffic-header">
   <div class="module-title-row">
@@ -20,6 +21,14 @@
 {{ module_navigation('Network Traffic navigation', traffic_navigation) }}
 <main class="traffic-page" data-traffic-app data-page="{{ traffic_page }}" data-csrf="{{ csrf_token }}" data-can-manage="{{ 'true' if can_manage_traffic else 'false' }}">
   <div class="traffic-notice" data-traffic-message role="status" aria-live="polite" hidden></div>
+  {% if traffic_page == 'overview' %}
+  <div data-onboarding-path="wan">
+  {{ guided_empty_state('gauge', 'Getting started', 'Configure WAN bandwidth monitoring', 'Track interface throughput and historical utilisation from SNMPv3 counters.', 'Use this path for gateway or uplink bandwidth. It is independent from flow-based device attribution.', ['An SNMPv3-capable network device', 'The device address, credentials and intended WAN interface'], ['Open Sources and add an SNMPv3 source.', 'Test the source and discover interfaces.', 'Select the WAN interface, then return here after the first poll.'], '/networking/ip-wan-monitor/traffic/sources/manage' if can_manage_traffic else none, 'Configure SNMPv3' if can_manage_traffic else none, 'https://github.com/antybubbs/kaya/blob/main/docs/guides/network-traffic.md', security='SNMPv3 credentials are stored through the existing protected configuration path and are never shown in this panel.', troubleshooting='Check device reachability, SNMPv3 security settings, the selected interface and the last successful poll.') }}
+  </div>
+  <div data-onboarding-path="flow">
+  {{ guided_empty_state('activity', 'Getting started', 'Configure device usage attribution', 'Attribute observed device traffic from supported NetFlow v9 or Cisco NSEL exporters.', 'This path explains observed device usage; it is not an authoritative WAN throughput measurement.', ['A supported exporter with a fixed source IP', 'An exact exporter allowlist and a local network eligible for accounting'], ['Add a NetFlow v9 or Cisco NSEL source.', 'Send exports to the configured collector UDP port.', 'Review Flow Collector diagnostics and wait for the first decoded records.'], '/networking/ip-wan-monitor/traffic/sources/manage' if can_manage_traffic else none, 'Configure a flow source' if can_manage_traffic else none, 'https://github.com/antybubbs/kaya/blob/main/docs/guides/network-traffic.md', security='Only allow the exporter addresses that should send traffic. Do not publish credentials or packet contents.', troubleshooting='Check the exporter destination, UDP port, allowlist, collector state and local-network configuration.') }}
+  </div>
+  {% endif %}
 
   <section class="traffic-overview" data-traffic-panel="overview"{% if traffic_page != 'overview' %} hidden{% endif %}>
     <div class="traffic-toolbar card">

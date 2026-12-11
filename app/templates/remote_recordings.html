@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components/guided_empty_state.html" import guided_empty_state %}
 {% block content %}
 <div class="topbar">
   <div>
@@ -58,10 +59,7 @@
     </tbody>
   </table>
   {% else %}
-  <div class="remote-empty-state">
-    <h2>No recordings yet</h2>
-    <p class="muted">Session recordings will appear here after a recorded SSH or RDP session is stopped.</p>
-  </div>
+  {{ guided_empty_state('video', 'Getting started', 'Record your first remote session', 'Session Recording retains approved SSH or RDP session recordings for later review.', 'Enable recording through the existing Remote Manager settings and start a recorded session.', ['Remote Manager host and recording policy', 'Permission to view recordings'], ['Configure recording policy.', 'Open a supported SSH or RDP session.', 'Stop the session and verify the recording appears here.'], '/remote-manager/settings' if user.role == 'admin' else none, 'Open recording settings' if user.role == 'admin' else none, 'https://github.com/antybubbs/kaya/blob/main/docs/modules/remote-manager.md', security='Recordings are protected operational data; keep access and retention limited to authorised users.') }}
   {% endif %}
 </section>
 {% endblock %}

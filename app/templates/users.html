@@ -1,6 +1,8 @@
 {% extends "base.html" %}
+{% from "components/guided_empty_state.html" import guided_empty_state %}
 {% block content %}
 <div class="topbar"><div><h1>User Management</h1><p class="muted">Control local accounts, roles and module access.</p></div><div><a class="button" href="/team/users/new">Add user</a></div></div>
+{% if not rows %}{{ guided_empty_state('users', 'Getting started', 'Invite your first team member', 'Team Management controls accounts, roles, module access and account security settings.', 'Use least privilege so each person can access only the modules they need.', ['Administrator permission', 'A user email and an agreed role'], ['Create or invite the user.', 'Assign the least-privileged role and module access.', 'Confirm authentication and second-factor requirements after saving.'], '/team/users/new' if user.role == 'admin' else none, 'Add user' if user.role == 'admin' else none, 'https://github.com/antybubbs/kaya/blob/main/docs/guides/team-management.md', security='Roles and module access are enforced server-side; hiding a navigation item is not the authorization control.') }}{% endif %}
 <section class="panel">
 <div class="table-scroll"><table data-table-key="users" data-export-url="/team/users/export"><thead><tr><th data-col="name">Name</th><th data-col="email">Email</th><th data-col="login-method">Login method</th><th data-col="oidc-provider">OIDC provider</th><th data-col="last-oidc-login">Last OIDC login</th><th data-col="role">Role</th><th data-col="modules">Modules</th><th data-col="role-source">Role source</th><th data-col="status">Status</th><th data-col="break-glass">Break glass</th><th data-col="two-factor">2FA</th><th data-col="created">Created</th><th data-col="actions"></th></tr></thead><tbody>
 {% for row in rows %}

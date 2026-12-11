@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components/guided_empty_state.html" import guided_empty_state %}
 {% block content %}
 <section class="module-header">
   <div class="module-title-row">
@@ -25,6 +26,9 @@
   {'label': 'Categories', 'url': '/data/categories?module=hardware_assets', 'visible': user.role == 'admin'},
   {'label': 'Custom Fields', 'url': '/data/custom-fields?module=hardware_assets', 'visible': user.role == 'admin'}
 ]) }}
+{% if not rows %}
+{{ guided_empty_state('boxes', 'Getting started', 'Create your first asset', 'Asset Manager keeps equipment, ownership, location, warranty and lifecycle information together.', 'Use it as the inventory foundation for networking, remote access and operational reviews.', ['An asset name and enough ownership or location context to identify it'], ['Add an asset manually or review a discovered device.', 'Complete the useful identity and lifecycle fields.', 'Open the saved record to review links and history.'], '/infrastructure/asset-manager/new' if user.role in ['admin', 'editor'] else none, 'Add an asset' if user.role in ['admin', 'editor'] else none, 'https://github.com/antybubbs/kaya/blob/main/docs/guides/asset-manager.md', troubleshooting='If you expected an observed device, open Discovered Devices and review retained source observations.') }}
+{% endif %}
 <section class="panel">
 <nav class="category-tabs table-panel-filters" aria-label="Asset categories">
   <a class="{% if not active_category %}active{% endif %}" href="/infrastructure/asset-manager{% if q %}?q={{ q|urlencode }}{% endif %}">All</a>

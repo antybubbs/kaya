@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components/guided_empty_state.html" import guided_empty_state %}
 {% block content %}
 {% macro edit_bar(definition, item) %}
 <div class="cc-edit-bar" data-edit-bar>
@@ -65,6 +66,14 @@
     {'label': 'Overview', 'url': '/dashboard', 'active': true}
   ], '/system/site-administration?tab=module-dashboard') }}
   <div class="dashboard-save-state" data-save-state role="status" aria-live="polite"></div>
+  {% if dashboard_config.get('getting_started') %}
+  <details class="panel section-gap dashboard-getting-started" open>
+    <summary><span class="eyebrow">{{ icon('activity', 'size-4') }} Getting started</span><strong>Build your first operational view</strong><span class="muted">Optional checklist</span></summary>
+    <div class="dashboard-getting-started-body">
+      {{ guided_empty_state('activity', 'Optional checklist', 'Start with the parts you need', 'Kaya modules are independent. Configure only the workflows that matter to your environment.', 'Your dashboard updates as modules become configured; no sample or fabricated operational data is added.', [], [], '/infrastructure/asset-manager', 'Open Asset Manager', 'https://github.com/antybubbs/kaya/blob/main/docs/modules/dashboard.md', checklist=['Add or discover an asset', 'Create a managed IP address', 'Enable Uptime if needed', 'Review security and backup settings', 'Configure Secure Send or Network Traffic only when required'], extra_class='guided-empty-compact') }}
+    </div>
+  </details>
+  {% endif %}
   {# Compatibility markers for the preserved dashboard sections: compute-resource-grid, dashboard-dns-summary, VM / Docker Manager. #}
   <div class="cc-container" data-dashboard-grid>
     <div class="cc-main" data-zone="main">

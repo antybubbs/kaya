@@ -1,0 +1,35 @@
+{% macro guided_empty_state(icon_name, eyebrow, heading, description, purpose, prerequisites=[], steps=[], primary_url=None, primary_label=None, guide_url=None, guide_label='Read the guide', security=None, troubleshooting=None, status=None, checklist=[], extra_class='') %}
+<section class="panel section-gap guided-empty-state {{ extra_class }}" data-guided-empty-state aria-labelledby="guided-heading-{{ heading|replace(' ', '-')|lower }}">
+  <div class="panel-heading">
+    <div><span class="eyebrow">{{ icon(icon_name, 'size-4') }} {{ eyebrow }}</span>
+    <h2 id="guided-heading-{{ heading|replace(' ', '-')|lower }}">{{ heading }}</h2>
+    </div>
+  </div>
+  <div class="guided-empty-content">
+    <p class="guided-empty-description">{{ description }}</p>
+    <p class="guided-empty-purpose">{{ purpose }}</p>
+    {% if status %}<p class="guided-empty-status"><strong>Status:</strong> {{ status }}</p>{% endif %}
+    {% if prerequisites %}
+    <div class="guided-empty-section"><h3>Before you begin</h3><ul>{% for item in prerequisites %}<li>{{ item }}</li>{% endfor %}</ul></div>
+    {% endif %}
+    {% if steps %}
+    <div class="guided-empty-section"><h3>Getting started</h3><ol>{% for item in steps %}<li>{{ item }}</li>{% endfor %}</ol></div>
+    {% endif %}
+    {% if checklist %}
+    <div class="guided-empty-section"><h3>Setup checklist</h3><ul class="guided-checklist">{% for item in checklist %}<li>{{ icon('circle-check', 'size-4') }}<span>{{ item }}</span></li>{% endfor %}</ul></div>
+    {% endif %}
+    <div class="guided-empty-actions">
+      {% if primary_url and primary_label %}<a class="button" href="{{ primary_url }}">{{ primary_label }} {{ icon('arrow-right', 'size-4') }}</a>{% endif %}
+      {% if guide_url %}<a class="button secondary" href="{{ guide_url }}" target="_blank" rel="noopener noreferrer">{{ guide_label }} {{ icon('external-link', 'size-4') }}</a>{% endif %}
+    </div>
+    {% if security or troubleshooting %}
+    <details class="guided-empty-details">
+      <summary>Security and troubleshooting</summary>
+      {% if security %}<p><strong>Security:</strong> {{ security }}</p>{% endif %}
+      {% if troubleshooting %}<p><strong>If this is not working:</strong> {{ troubleshooting }}</p>{% endif %}
+    </details>
+    {% endif %}
+    <p class="guided-empty-reopen muted">You can return to this guidance from the module whenever setup changes.</p>
+  </div>
+</section>
+{% endmacro %}
