@@ -672,6 +672,22 @@ runner requests `channel: "chrome"`; it does not download or add another
 browser. If Chrome is not installed at the supported system location, stop and
 report that limitation rather than changing production dependencies.
 
+### Authenticated visual acceptance
+
+For every user-facing UI change, perform authenticated browser validation of
+the affected interface and visually inspect screenshots of the rendered page.
+When a shared component, token or stylesheet changes, inspect every applicable
+consumer. Check supported themes and relevant desktop/mobile viewports,
+including 1920x1080, 1280x800 and 390x844 where applicable, plus configured,
+partially configured, unconfigured, restricted-user and operational-error
+states when they affect the interface. Verify spacing, alignment, typography,
+button placement, responsive stacking, clipping, overlap, overflow and
+separation from neighbouring content. Compile central CSS and verify the
+generated asset is reproducible. Record the modules, themes, viewports and
+states inspected, representative screenshots, and every validation gap with
+its cause. Template compilation, clean JavaScript errors and no horizontal
+overflow are not sufficient evidence of visual quality.
+
 ### Integration changes
 
 Test both:
@@ -849,6 +865,11 @@ Before opening a PR:
 - [ ] I tested relevant failure states.
 - [ ] I tested dark and light mode if the UI changed.
 - [ ] I considered mobile/responsive behaviour.
+- [ ] I completed authenticated browser visual inspection and reviewed rendered screenshots for the affected UI.
+- [ ] I inspected every applicable consumer when a shared UI component, token or stylesheet changed.
+- [ ] I checked relevant configured, partially configured, unconfigured, restricted-user and operational-error states.
+- [ ] I recorded themes, viewports, screenshots and any visual-validation limitations.
+- [ ] I compiled central CSS and checked generated-output reproducibility.
 - [ ] I did not hard-code environment-specific values.
 - [ ] I did not log or expose secrets.
 - [ ] I updated documentation if setup or behaviour changed.

@@ -29,3 +29,18 @@ The remaining modules use established module-specific empty states rather than
 the new component because their pages already provide creation, setup or
 permission guidance. They remain candidates for incremental migration when a
 future task changes their configuration flow.
+
+## Visual acceptance contract
+
+The shared component owns the onboarding card, heading/status separation,
+responsive prerequisite and getting-started grid, checklist alignment,
+actions, troubleshooting disclosure and return guidance. Its source styles
+live in `frontend/content.css` and the generated asset is rebuilt with
+`npm run css`; module templates must not add inline onboarding styles.
+
+Visual review covers fresh, partially configured and fully configured states
+at 1920x1080, 1280x800 and 390x844, in the available light and dark/Command
+themes. The dashboard checklist is reviewed both expanded and collapsed and
+must remain visually separate from dashboard widgets. Configured operational
+content, outage states and diagnostics must remain visible; only genuinely
+unconfigured redundant empty content may be suppressed.

@@ -34,6 +34,15 @@
   .cc-dashboard .dashboard-save-state { @apply text-xs text-muted; }
   .cc-dashboard .dashboard-save-state:empty { display: none; }
 
+  /* optional onboarding remains a distinct, expandable section above widgets */
+  .dashboard-getting-started { @apply mt-4 overflow-hidden p-0; }
+  .dashboard-getting-started > summary { @apply flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-5 py-4; }
+  .dashboard-getting-started > summary::-webkit-details-marker { display: none; }
+  .dashboard-getting-started > summary .eyebrow { @apply mb-0; }
+  .dashboard-getting-started > summary strong { @apply text-base font-semibold text-strong; }
+  .dashboard-getting-started > summary .muted { @apply ml-auto text-xs; }
+  .dashboard-getting-started-body { @apply px-5 pb-5; }
+
   /* buttons */
   .cc-dashboard .cc-btn { @apply inline-flex h-9 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line bg-panel px-3 text-sm font-medium text-fg no-underline shadow-card transition-colors hover:bg-raised hover:text-strong; }
   .cc-dashboard .cc-btn svg { @apply size-4 shrink-0; }

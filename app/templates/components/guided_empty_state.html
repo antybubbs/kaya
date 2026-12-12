@@ -1,22 +1,27 @@
 {% macro guided_empty_state(icon_name, eyebrow, heading, description, purpose, prerequisites=[], steps=[], primary_url=None, primary_label=None, guide_url=None, guide_label='Read the guide', security=None, troubleshooting=None, status=None, checklist=[], extra_class='') %}
-<section class="panel section-gap guided-empty-state {{ extra_class }}" data-guided-empty-state aria-labelledby="guided-heading-{{ heading|replace(' ', '-')|lower }}">
-  <div class="panel-heading">
-    <div><span class="eyebrow">{{ icon(icon_name, 'size-4') }} {{ eyebrow }}</span>
-    <h2 id="guided-heading-{{ heading|replace(' ', '-')|lower }}">{{ heading }}</h2>
+<section class="guided-empty-state {{ extra_class }}" data-guided-empty-state aria-labelledby="guided-heading-{{ heading|replace(' ', '-')|lower }}">
+  <div class="guided-empty-header">
+    <div class="guided-empty-heading">
+      <span class="eyebrow">{{ icon(icon_name, 'size-4') }} {{ eyebrow }}</span>
+      <h2 id="guided-heading-{{ heading|replace(' ', '-')|lower }}">{{ heading }}</h2>
     </div>
+    {% if status %}<p class="guided-empty-status"><strong>Status:</strong> {{ status }}</p>{% endif %}
   </div>
   <div class="guided-empty-content">
     <p class="guided-empty-description">{{ description }}</p>
     <p class="guided-empty-purpose">{{ purpose }}</p>
-    {% if status %}<p class="guided-empty-status"><strong>Status:</strong> {{ status }}</p>{% endif %}
-    {% if prerequisites %}
-    <div class="guided-empty-section"><h3>Before you begin</h3><ul>{% for item in prerequisites %}<li>{{ item }}</li>{% endfor %}</ul></div>
-    {% endif %}
-    {% if steps %}
-    <div class="guided-empty-section"><h3>Getting started</h3><ol>{% for item in steps %}<li>{{ item }}</li>{% endfor %}</ol></div>
+    {% if prerequisites or steps %}
+    <div class="guided-empty-grid">
+      {% if prerequisites %}
+      <div class="guided-empty-section"><h3>Before you begin</h3><ul class="guided-empty-list guided-empty-prerequisites">{% for item in prerequisites %}<li>{{ item }}</li>{% endfor %}</ul></div>
+      {% endif %}
+      {% if steps %}
+      <div class="guided-empty-section"><h3>Getting started</h3><ol class="guided-empty-list guided-empty-steps">{% for item in steps %}<li>{{ item }}</li>{% endfor %}</ol></div>
+      {% endif %}
+    </div>
     {% endif %}
     {% if checklist %}
-    <div class="guided-empty-section"><h3>Setup checklist</h3><ul class="guided-checklist">{% for item in checklist %}<li>{{ icon('circle-check', 'size-4') }}<span>{{ item }}</span></li>{% endfor %}</ul></div>
+    <div class="guided-empty-section"><h3>Setup checklist</h3><ul class="guided-empty-list guided-checklist">{% for item in checklist %}<li>{{ icon('circle-dot', 'size-4') }}<span>{{ item }}</span></li>{% endfor %}</ul></div>
     {% endif %}
     <div class="guided-empty-actions">
       {% if primary_url and primary_label %}<a class="button" href="{{ primary_url }}">{{ primary_label }} {{ icon('arrow-right', 'size-4') }}</a>{% endif %}

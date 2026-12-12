@@ -10,6 +10,22 @@ def test_shared_guided_empty_state_component_has_progressive_guidance():
         assert marker in component
 
 
+def test_guided_onboarding_uses_shared_layout_contract():
+    component = (ROOT / "app/templates/components/guided_empty_state.html").read_text(encoding="utf-8")
+    stylesheet = (ROOT / "frontend/content.css").read_text(encoding="utf-8")
+    dashboard_styles = (ROOT / "frontend/modules/dashboard.css").read_text(encoding="utf-8")
+    assert '<section class="guided-empty-state' in component
+    assert 'class="guided-empty-grid"' in component
+    assert 'class="guided-empty-list guided-empty-prerequisites"' in component
+    assert 'class="guided-empty-list guided-empty-steps"' in component
+    assert "icon('circle-dot'" in component
+    assert "icon('circle-check'" not in component
+    for selector in (".guided-empty-state", ".guided-empty-grid", ".guided-empty-prerequisites", ".guided-empty-steps", ".guided-checklist", ".guided-empty-compact"):
+        assert selector in stylesheet
+    for selector in (".dashboard-getting-started", ".dashboard-getting-started-body"):
+        assert selector in dashboard_styles
+
+
 def test_priority_modules_use_shared_onboarding_and_canonical_guides():
     for template in (
         "dashboard.html", "network_monitor.html", "network_traffic.html", "secure_send.html",

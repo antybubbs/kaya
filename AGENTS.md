@@ -42,3 +42,10 @@ behaviour or setup changes. Reuse the shared guided empty-state component and
 Kaya UI tokens; do not create module-specific onboarding systems. Validate
 guide links and explain in the completion report when no documentation change
 was necessary.
+
+For user-facing UI changes, also follow the authoritative authenticated-browser
+visual acceptance requirements in
+`Kaya_Engineering_Standards/standards/UI_DESIGN_STANDARD.md`: inspect rendered
+screenshots across applicable themes, viewports, shared-component consumers and
+configuration states; compile central CSS and verify reproducibility; and
+explicitly report any validation that could not be completed.

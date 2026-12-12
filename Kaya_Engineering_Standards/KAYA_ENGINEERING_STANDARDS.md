@@ -230,6 +230,11 @@ While editing:
 - update tests alongside implementation;
 - update documentation where required.
 
+For user-facing UI changes, follow the authenticated-browser visual acceptance
+requirements in [UI Design Standard](standards/UI_DESIGN_STANDARD.md). A
+successful template build, clean JavaScript console and lack of horizontal
+overflow are useful checks but are not visual-quality evidence by themselves.
+
 After editing:
 
 - run the relevant test suite;
@@ -321,6 +326,12 @@ A change is complete only when all applicable items are true:
 - Existing relevant tests still pass.
 - Logging and auditing are appropriate and redact sensitive data.
 - UI behaviour works in light mode, dark mode and supported responsive layouts.
+- Affected interfaces have been validated in an authenticated browser with
+  rendered screenshots visually inspected; all shared-component consumers and
+  applicable configured/unconfigured states have been covered, or the gaps
+  and reason are explicitly reported.
+- Central CSS has been compiled and generated output has been checked for
+  reproducibility.
 - Accessibility has been considered and tested proportionately.
 - Performance and external-call timeouts have been considered.
 - Documentation impact has been assessed and relevant guides are updated.

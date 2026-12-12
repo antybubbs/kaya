@@ -74,6 +74,39 @@
   .wide { @apply lg:col-span-2; }
   .full { @apply col-span-full; }
 
+  /* ------------------------------------------------ guided onboarding */
+  .guided-empty-state { @apply mt-4 min-w-0 rounded-xl border border-line bg-panel p-5 shadow-card; }
+  .guided-empty-header { @apply flex flex-wrap items-start justify-between gap-3 border-b border-line pb-4; }
+  .guided-empty-heading { @apply min-w-0 flex-1; }
+  .guided-empty-heading .eyebrow { @apply mb-0; }
+  .guided-empty-heading h2 { @apply mt-1 text-lg font-semibold tracking-tight text-strong; }
+  .guided-empty-status { @apply m-0 max-w-full rounded-md border border-info-line bg-info-soft px-2.5 py-1.5 text-xs text-info-text; }
+  .guided-empty-content { @apply grid min-w-0 max-w-4xl gap-4 pt-4; }
+  .guided-empty-description { @apply m-0 text-base leading-relaxed text-strong; }
+  .guided-empty-purpose { @apply m-0 text-sm leading-relaxed text-muted; }
+  .guided-empty-grid { @apply grid min-w-0 gap-4 md:grid-cols-2; }
+  .guided-empty-section { @apply min-w-0 rounded-lg border border-line bg-sunken p-4; }
+  .guided-empty-section h3 { @apply mb-2 text-sm font-semibold text-strong; }
+  .guided-empty-list { @apply m-0 grid gap-2 text-sm leading-relaxed; }
+  .guided-empty-prerequisites { @apply list-disc pl-5; }
+  .guided-empty-steps { @apply list-decimal pl-5; }
+  .guided-empty-list li { @apply min-w-0; }
+  .guided-checklist { @apply list-none pl-0; }
+  .guided-checklist li { @apply flex items-start gap-2; }
+  .guided-checklist li svg { @apply mt-0.5 size-4 shrink-0 text-good-text; }
+  .guided-checklist li span { @apply min-w-0; }
+  .guided-empty-actions { @apply flex flex-wrap items-center gap-2 border-t border-line pt-1; }
+  .guided-empty-actions .button svg { @apply size-4 shrink-0; }
+  .guided-empty-details { @apply border-t border-line pt-3; }
+  .guided-empty-details summary { @apply flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-strong; }
+  .guided-empty-details summary::-webkit-details-marker { display: none; }
+  .guided-empty-details p { @apply mt-2 max-w-3xl text-sm leading-relaxed text-muted; }
+  .guided-empty-details p strong { @apply text-strong; }
+  .guided-empty-reopen { @apply m-0 border-t border-line pt-3 text-xs leading-relaxed; }
+  .guided-empty-compact { @apply mt-0 rounded-none border-0 bg-transparent p-0 shadow-none; }
+  .guided-empty-compact .guided-empty-header { display: none; }
+  .guided-empty-compact .guided-empty-content { @apply max-w-none pt-4; }
+
   /* table cards: table runs edge to edge, heading keeps the inset */
   .panel:has(> table), .panel:has(> .table-wrap), .panel:has(> .table-scroll), .panel:has(> .ad-table-scroll) { @apply overflow-hidden p-0; }
   .panel:is(:has(> table), :has(> .table-wrap), :has(> .table-scroll)) > :not(table, .table-wrap, .table-scroll, .ad-table-scroll, script, form[hidden]) { @apply px-5; }
