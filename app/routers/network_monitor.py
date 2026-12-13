@@ -638,43 +638,53 @@ def network_monitor_cards(request: Request, db: Session = Depends(get_db), user=
     })
 
 
-def _traffic_page(request: Request, page: str, user):
-    return templates.TemplateResponse(request, "network_traffic.html", {
+def _traffic_page(request: Request, page: str, user, db: Session):
+    context = {
         "user": user, "title": "Network Traffic",
         "traffic_page": page,
         "can_manage_traffic": user.role == "admin",
         **csrf_context(request),
-    })
+    }
+    if page == "overview":
+        # Establish onboarding state in the authenticated server-rendered context.
+        # The client must not guess that an empty API response means unconfigured.
+        traffic_sources = db.query(TrafficSource.provider_key).filter(TrafficSource.is_deleted.is_(False)).all()
+        configured_providers = {provider_key for (provider_key,) in traffic_sources}
+        context["traffic_onboarding"] = {
+            "wan": "configured" if "snmpv3" in configured_providers else "unconfigured",
+            "flow": "configured" if configured_providers.intersection({"netflow_v9", "cisco_nsel"}) else "unconfigured",
+        }
+    return templates.TemplateResponse(request, "network_traffic.html", context)
 
 
 @router.get("/traffic", name="network_traffic_overview")
-def network_traffic_overview_page(request: Request, user=Depends(require_user)):
-    return _traffic_page(request, "overview", user)
+def network_traffic_overview_page(request: Request, db: Session = Depends(get_db), user=Depends(require_user)):
+    return _traffic_page(request, "overview", user, db)
 
 
 @router.get("/traffic/sources/manage", name="network_traffic_sources")
-def network_traffic_sources_page(request: Request, user=Depends(require_user)):
-    return _traffic_page(request, "sources", user)
+def network_traffic_sources_page(request: Request, db: Session = Depends(get_db), user=Depends(require_user)):
+    return _traffic_page(request, "sources", user, db)
 
 
 @router.get("/traffic/settings", name="network_traffic_settings")
-def network_traffic_settings_page(request: Request, user=Depends(require_user)):
-    return _traffic_page(request, "settings", user)
+def network_traffic_settings_page(request: Request, db: Session = Depends(get_db), user=Depends(require_user)):
+    return _traffic_page(request, "settings", user, db)
 
 
 @router.get("/traffic/discovery", name="network_traffic_discovery")
-def network_traffic_discovery_page(request: Request, user=Depends(require_user)):
-    return _traffic_page(request, "discovery", user)
+def network_traffic_discovery_page(request: Request, db: Session = Depends(get_db), user=Depends(require_user)):
+    return _traffic_page(request, "discovery", user, db)
 
 
 @router.get("/traffic/devices", name="network_traffic_devices")
-def network_traffic_devices_page(request: Request, user=Depends(require_user)):
-    return _traffic_page(request, "devices", user)
+def network_traffic_devices_page(request: Request, db: Session = Depends(get_db), user=Depends(require_user)):
+    return _traffic_page(request, "devices", user, db)
 
 
 @router.get("/traffic/diagnostics/view", name="network_traffic_diagnostics")
-def network_traffic_diagnostics_page(request: Request, user=Depends(require_admin)):
-    return _traffic_page(request, "diagnostics", user)
+def network_traffic_diagnostics_page(request: Request, db: Session = Depends(get_db), user=Depends(require_admin)):
+    return _traffic_page(request, "diagnostics", user, db)
 
 
 @router.get("/live")

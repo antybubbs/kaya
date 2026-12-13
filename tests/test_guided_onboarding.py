@@ -52,3 +52,14 @@ def test_network_traffic_onboarding_separates_independent_collection_paths():
     assert 'configuredProviders.has("snmpv3")' in script
     assert 'configuredProviders.has("netflow_v9")' in script
     assert 'configuredProviders.has("cisco_nsel")' in script
+
+
+def test_network_traffic_onboarding_is_server_initialised_and_refresh_stable():
+    template = (ROOT / "app/templates/network_traffic.html").read_text(encoding="utf-8")
+    script = (ROOT / "app/static/js/network_traffic.js").read_text(encoding="utf-8")
+    router = (ROOT / "app/routers/network_monitor.py").read_text(encoding="utf-8")
+    assert 'data-onboarding-state="{{ traffic_onboarding.wan }}"' in template
+    assert 'data-onboarding-state="{{ traffic_onboarding.flow }}"' in template
+    assert 'traffic_sources = db.query(TrafficSource.provider_key)' in router
+    assert 'panel.dataset.onboardingState !== "unconfigured"' in script
+    assert 'panel.hidden = true' in script

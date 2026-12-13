@@ -97,8 +97,17 @@
     app.querySelectorAll("[data-period-label]").forEach((label) => { label.textContent = `· ${rangeSelect?.selectedOptions?.[0]?.textContent || "selected period"}`; });
     const legacy = await request("/networking/ip-wan-monitor/traffic/overview");
     const configuredProviders = new Set((legacy.sources || []).map((source) => source.provider_key));
-    app.querySelector('[data-onboarding-path="wan"]')?.toggleAttribute("hidden", configuredProviders.has("snmpv3"));
-    app.querySelector('[data-onboarding-path="flow"]')?.toggleAttribute("hidden", configuredProviders.has("netflow_v9") || configuredProviders.has("cisco_nsel"));
+    // A successful response can confirm a transition from unconfigured to configured.
+    // It must not make an established configured state look unconfigured because a
+    // background response is temporarily empty. Failed requests leave the DOM as-is.
+    [
+      ["wan", configuredProviders.has("snmpv3")],
+      ["flow", configuredProviders.has("netflow_v9") || configuredProviders.has("cisco_nsel")],
+    ].forEach(([path, isConfigured]) => {
+      const panel = app.querySelector(`[data-onboarding-path="${path}"]`);
+      if (!panel || panel.dataset.onboardingState !== "unconfigured") return;
+      if (isConfigured) { panel.dataset.onboardingState = "configured"; panel.hidden = true; }
+    });
     const sourceSelect = app.querySelector("[data-traffic-source]"); const selectedSource = sourceSelect?.value || "";
     if (sourceSelect) { const prior = selectedSource; sourceSelect.innerHTML = `<option value="">All enabled WAN interfaces</option>${(legacy.sources || []).filter((source) => source.provider_key === "snmpv3" && source.is_enabled).map((source) => `<option value="${escape(source.id)}">${escape(source.name)}</option>`).join("")}`; sourceSelect.value = prior; }
     const sourceQuery = selectedSource ? `&source_id=${encodeURIComponent(selectedSource)}` : ""; const selectedDevice = new URLSearchParams(window.location.search).get("device_id"); const deviceQuery = selectedDevice ? `&device_id=${encodeURIComponent(selectedDevice)}` : "";

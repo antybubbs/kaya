@@ -16,7 +16,7 @@ reuse the existing Kaya layout, buttons, permissions and theme tokens.
 | Secret Vault | Existing setup, unlock and protected empty states retained | Existing vault setup/actions | [Secret Vault guide](secret-vault.md) |
 | Secure Send | Shared onboarding when no packages; gateway state remains separate | Secure Send settings / package creation | [Secure Send guide](secure-send.md) |
 | Uptime | Shared onboarding when no checks | Add managed IP / enable check | [Uptime guide](uptime.md) |
-| Network Traffic | Two independent shared paths; JS hides each path after its source is configured | SNMPv3 or flow source settings | [Network Traffic guide](network-traffic.md) |
+| Network Traffic | Two independent shared paths; server-rendered configuration state prevents initial flashes, and refreshes preserve established configured states | SNMPv3 or flow source settings | [Network Traffic guide](network-traffic.md) |
 | Runbooks | Shared onboarding for genuinely empty or filtered views | Create runbook / template | [Runbooks guide](runbooks-and-documentation.md) |
 | Documentation | Shared Runbook Manager guidance covers operational documentation | Create and organise runbooks | [Runbooks guide](runbooks-and-documentation.md) |
 | Team Management | Shared onboarding when no additional users | Add/invite user | [Team guide](team-management.md) |

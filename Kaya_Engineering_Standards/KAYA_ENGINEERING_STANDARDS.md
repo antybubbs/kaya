@@ -301,6 +301,15 @@ server-authorised; onboarding never enables monitoring, discovery, listeners,
 integrations or external exposure automatically. Guidance must not add
 expensive queries, polling or fabricated operational data.
 
+Unknown or loading configuration states must never be treated as empty or
+unconfigured states. Shared onboarding components must receive an established
+initial state from the server-rendered page context where available and must
+not flash during initial rendering. Background refreshes preserve an
+established configured, disabled, unhealthy or failed state; only a confirmed
+configuration change may alter onboarding visibility. UI acceptance testing
+must inspect intermediate loading states as well as the final interface, and
+user-facing components must avoid unnecessary layout shifts.
+
 ## 11. Documentation impact assessment
 
 Every change must assess its effect on user guides, onboarding, engineering
