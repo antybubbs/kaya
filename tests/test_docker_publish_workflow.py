@@ -1,5 +1,6 @@
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 
 WORKFLOW = Path(".github/workflows/docker.yml").read_text(encoding="utf-8")
@@ -171,7 +172,12 @@ def test_install_and_upgrade_helpers_are_release_aware_and_preserve_state():
     upgrader = Path("upgrade-kaya.sh").read_text(encoding="utf-8")
 
     assert "releases/latest" in installer
-    assert "raw.githubusercontent.com" in installer
+    installer_urls = [urlsplit(url) for url in re.findall(r'"(https://[^"]+)', installer)]
+    upgrader_urls = [urlsplit(url) for url in re.findall(r'"(https://[^"]+)', upgrader)]
+    assert any(url.scheme == "https" and url.hostname == "raw.githubusercontent.com" for url in installer_urls)
+    assert any(url.scheme == "https" and url.hostname == "raw.githubusercontent.com" for url in upgrader_urls)
+    assert any(url.scheme == "https" and url.hostname == "api.github.com" for url in installer_urls)
+    assert any(url.scheme == "https" and url.hostname == "api.github.com" for url in upgrader_urls)
     assert "docker compose config --quiet" in installer
     assert "docker compose pull" in installer
     assert "KAYA_VERSION:-v" not in installer

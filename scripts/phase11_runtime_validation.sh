@@ -20,6 +20,7 @@ compose() {
         PHASE11_BACKUP_PURPOSE="${PHASE11_BACKUP_PURPOSE:-manual}" PHASE7D_PROJECT="$PROJECT" \
         PHASE7D_ROOT="$ROOT" PHASE7D_IMAGE="$APP_IMAGE" PHASE7D_HTTP_PORT="$PORT" \
         PHASE7D_GATEWAY_PORT="$((PORT + 100))" KAYA_IMAGE="$APP_IMAGE" \
+        PHASE7D_FLOW_COLLECTOR_HOST_PORT="$((PORT + 1000))" \
         docker compose -p "$PROJECT" -f "$ROOT_DIR/docker-compose.yml" \
         -f "$ROOT_DIR/ci/compose/docker-compose.phase7d-ci.yml" -f "$ROOT_DIR/ci/compose/docker-compose.phase11-ci.yml" "$@"
 }

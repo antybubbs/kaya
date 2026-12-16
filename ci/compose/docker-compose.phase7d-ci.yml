@@ -36,6 +36,15 @@ services:
       - ${PHASE7D_ROOT}/data:/app/data
       - postgres_secret:/run/kaya-secrets:ro
 
+  flow-collector:
+    container_name: ${PHASE7D_PROJECT}_flow_collector
+    environment:
+      # Keep the collector's application port stable; only the disposable
+      # host-side UDP port is unique per retained CI project.
+      KAYA_FLOW_COLLECTOR_PORT: "2055"
+    ports: !override
+      - "${PHASE7D_FLOW_COLLECTOR_HOST_PORT:?PHASE7D_FLOW_COLLECTOR_HOST_PORT is required}:2055/udp"
+
   guacd:
     container_name: ${PHASE7D_PROJECT}_guacd
 

@@ -35,10 +35,11 @@ compose_up() {
 }
 
 configure_project() {
-    local project="$1" root="$2" http_port="$3" gateway_port="$4" image="$5"
+    local project="$1" root="$2" http_port="$3" gateway_port="$4" flow_host_port="$5" image="$6"
     python "$ROOT_DIR/scripts/kaya_validation_resources.py" validate-project --project "$project"
     export PHASE7D_PROJECT="$project" PHASE7D_ROOT="$root"
     export PHASE7D_HTTP_PORT="$http_port" PHASE7D_GATEWAY_PORT="$gateway_port"
+    export PHASE7D_FLOW_COLLECTOR_HOST_PORT="$flow_host_port"
     export PHASE7D_IMAGE="$image" KAYA_IMAGE="$image"
     export KAYA_DATA_DIR="$root/data" KAYA_UPLOAD_DIR="$root/uploads"
     export KAYA_POSTGRES_PASSWORD_DIR="$root/secrets" KAYA_POSTGRES_BACKUP_DIR="$root/backups"
@@ -170,6 +171,7 @@ KAYA_RUNTIME_GID="$(docker run --rm --entrypoint sh "$IMAGE_A" -c 'id -g kaya')"
 
 export PHASE7D_PROJECT="${PROJECT_PREFIX}_config" PHASE7D_ROOT="$RUN_ROOT/config"
 export PHASE7D_IMAGE="$IMAGE_A" PHASE7D_HTTP_PORT=18090 PHASE7D_GATEWAY_PORT=18990
+export PHASE7D_FLOW_COLLECTOR_HOST_PORT=20590
 docker compose -p "$PHASE7D_PROJECT" -f "$PRIMARY_FILE" -f "$OVERRIDE_FILE" config --quiet
 grep -q 'postgres:16.16' <(docker compose -p "$PHASE7D_PROJECT" -f "$PRIMARY_FILE" -f "$OVERRIDE_FILE" config)
 ! grep -q '5432:' <(docker compose -p "$PHASE7D_PROJECT" -f "$PRIMARY_FILE" -f "$OVERRIDE_FILE" config)
@@ -178,7 +180,7 @@ grep -q 'sqlite-postgres-upgrade:' <(docker compose -p "$PHASE7D_PROJECT" -f "$P
 echo 'primary compose validation passed'
 
 # Fresh PostgreSQL-first install.
-configure_project "${PROJECT_PREFIX}_fresh" "$RUN_ROOT/fresh" 18091 18991 "$IMAGE_A"
+configure_project "${PROJECT_PREFIX}_fresh" "$RUN_ROOT/fresh" 18091 18991 20591 "$IMAGE_A"
 compose_up
 wait_for_kaya
 assert_revision
@@ -196,7 +198,7 @@ run_http_smoke
 echo 'fresh install, HTTP smoke, writes, and down/up persistence passed'
 
 # Legacy SQLite through the documented explicit upgrade runner.
-configure_project "${PROJECT_PREFIX}_legacy" "$RUN_ROOT/legacy" 18092 18992 "$IMAGE_A"
+configure_project "${PROJECT_PREFIX}_legacy" "$RUN_ROOT/legacy" 18092 18992 20592 "$IMAGE_A"
 docker run --rm --entrypoint chown \
     -v "$PHASE7D_ROOT/data:/app/data" "$IMAGE_A" \
     -R "$KAYA_RUNTIME_UID:$KAYA_RUNTIME_GID" /app/data
@@ -252,7 +254,7 @@ run_http_smoke "" "$legacy_dns_client_id"
 echo 'legacy migration, retained SQLite, HTTP smoke, and down/up persistence passed'
 
 # Existing PostgreSQL startup without a SQLite source.
-configure_project "${PROJECT_PREFIX}_existing_pg" "$RUN_ROOT/existing-pg" 18093 18993 "$IMAGE_A"
+configure_project "${PROJECT_PREFIX}_existing_pg" "$RUN_ROOT/existing-pg" 18093 18993 20593 "$IMAGE_A"
 compose_up
 wait_for_kaya
 assert_revision

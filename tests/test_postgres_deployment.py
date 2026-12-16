@@ -146,6 +146,19 @@ def test_phase7d_runtime_uses_the_documented_explicit_sqlite_upgrade_runner():
     assert "r['skipped_rows']" not in script
 
 
+def test_phase7d_ci_isolates_flow_collector_host_udp_ports():
+    compose = Path("docker-compose.yml").read_text(encoding="utf-8")
+    overlay = Path("ci/compose/docker-compose.phase7d-ci.yml").read_text(encoding="utf-8")
+    script = Path("scripts/phase7d_runtime_validation.sh").read_text(encoding="utf-8")
+
+    assert '${KAYA_FLOW_COLLECTOR_HOST_BIND:-127.0.0.1}:${KAYA_FLOW_COLLECTOR_PORT:-2055}:${KAYA_FLOW_COLLECTOR_PORT:-2055}/udp' in compose
+    assert 'PHASE7D_FLOW_COLLECTOR_HOST_PORT:?PHASE7D_FLOW_COLLECTOR_HOST_PORT is required' in overlay
+    assert 'KAYA_FLOW_COLLECTOR_PORT: "2055"' in overlay
+    assert 'configure_project "${PROJECT_PREFIX}_fresh" "$RUN_ROOT/fresh" 18091 18991 20591' in script
+    assert 'configure_project "${PROJECT_PREFIX}_legacy" "$RUN_ROOT/legacy" 18092 18992 20592' in script
+    assert 'configure_project "${PROJECT_PREFIX}_existing_pg" "$RUN_ROOT/existing-pg" 18093 18993 20593' in script
+
+
 def test_migration_report_contract_uses_rejected_rows_not_obsolete_skipped_rows():
     producer = Path("app/db/sqlite_to_postgres.py").read_text(encoding="utf-8")
     phase9 = Path("scripts/phase9_runtime_validation.sh").read_text(encoding="utf-8")
