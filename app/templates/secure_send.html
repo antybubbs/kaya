@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components/guided_empty_state.html" import guided_empty_state %}
 
 {% block content %}
 <section class="module-header secure-send-header">
@@ -17,6 +18,9 @@
   {'label': 'Manage all', 'url': '/security/secure-send?view=manage', 'active': view == 'manage', 'visible': user.role == 'admin'}
 ], '/system/site-administration?tab=module-secure-send') }}
 {% if view == 'dashboard' %}
+{% if not sent and not received %}
+{{ guided_empty_state('send', 'Getting started', 'Set up Secure Send', 'Secure Send creates temporary encrypted deliveries for files and secure notes.', 'The private Kaya application manages packages while the separate recipient gateway serves external unlock and download pages.', ['An administrator-configured recipient base URL', 'A dedicated reverse proxy and HTTPS endpoint for the gateway'], ['Configure the recipient URL in Site Administration.', 'Publish the gateway through a dedicated hostname; do not expose the main Kaya interface.', 'Create a test package and verify recipient access from the intended network.'], '/security/secure-send/new' if can_create else none, 'Create your first package' if can_create else none, 'https://github.com/antybubbs/kaya/blob/main/docs/guides/secure-send.md', security='A healthy gateway container does not prove DNS, proxy routing, HTTPS or external reachability. Protect the application encryption key with database and volume backups.', troubleshooting='Check gateway status, the configured recipient URL, DNS, reverse proxy routing and HTTPS certificate separately.') }}
+{% endif %}
 <div class="secure-send-metrics">
   {% for label, value in [('Active',metrics.active),('Opened today',metrics.opened_today),('Expiring today',metrics.expiring_today),('Expired',metrics.expired)] %}<article><span>{{ label }}</span><strong>{{ value }}</strong></article>{% endfor %}
 </div>

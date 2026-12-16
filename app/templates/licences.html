@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components/guided_empty_state.html" import guided_empty_state %}
 {% block content %}
 <section class="module-header">
   <div class="module-title-row">
@@ -38,6 +39,9 @@
   {'label': 'Categories', 'url': '/data/categories?module=licences', 'visible': user.role == 'admin'},
   {'label': 'Custom Fields', 'url': '/data/custom-fields?module=licences', 'visible': user.role == 'admin'}
 ]) }}
+{% if not rows %}
+{{ guided_empty_state('key-round', 'Getting started', 'Add your first license key', 'License Keys tracks products, vendors, assignments, seats and renewal details.', 'Keep license information available to authorised operators without exposing full key values in lists.', ['A product or service name and its supported license metadata'], ['Add a license record.', 'Complete vendor, seat and renewal information.', 'Verify the saved record shows only the masked key in the list.'], '/security/license-keys/new' if user.role in ['admin', 'editor'] else none, 'Add license key' if user.role in ['admin', 'editor'] else none, 'https://github.com/antybubbs/kaya/blob/main/docs/guides/license-keys.md', security='License values are masked and must not be copied into documentation, logs or URLs.') }}
+{% endif %}
 <section class="panel">
 <nav class="category-tabs table-panel-filters" aria-label="License key types">
   <a class="{% if not active_licence_type %}active{% endif %}" href="/security/license-keys{% if q %}?q={{ q|urlencode }}{% endif %}">All</a>

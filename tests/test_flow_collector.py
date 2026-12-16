@@ -1,4 +1,5 @@
 import struct
+import threading
 import time
 from datetime import datetime
 
@@ -257,3 +258,23 @@ def test_collector_metrics_are_batched_and_durable(monkeypatch):
         state = db.query(TrafficFlowCollectorState).filter_by(source_id=1).one()
         assert state.queue_drops == 3
         assert state.last_error_category == "queue_full"
+
+
+def test_disabled_collector_stays_alive_without_socket_or_workers():
+    collector = FlowCollector({"queue_size": 2, "workers": 1, "max_packets_per_second": 1000, "port": 2055, "bind_address": "127.0.0.1", "enabled": False})
+    thread = threading.Thread(target=collector.run)
+    thread.start()
+    time.sleep(0.05)
+    assert thread.is_alive()
+    assert collector.socket is None
+    assert collector.workers == []
+    collector.stop_event.set()
+    thread.join(timeout=1)
+    assert not thread.is_alive()
+
+
+def test_disabled_collector_health_is_healthy_idle(monkeypatch):
+    from scripts import flow_collector_health
+
+    monkeypatch.setenv("KAYA_FLOW_COLLECTOR_ENABLED", "false")
+    assert flow_collector_health.main() == 0

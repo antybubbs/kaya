@@ -1,9 +1,10 @@
 # Network Traffic Stage 3A flow collector
 
-Stage 3A adds an optional standalone UDP collector for NetFlow v9 and the
-validated Cisco ASA NSEL field subset. It is disabled unless the
-`flow-collector` Docker Compose profile is explicitly enabled and a source is
-enabled with a matching collector port and literal exporter allowlist.
+Stage 3A adds a standard standalone UDP collector for NetFlow v9 and the
+validated Cisco ASA NSEL field subset. The service is always provisioned by
+the default Compose deployment, but it remains disabled and idle until
+deployment configuration enables collection and a source is enabled with a
+matching collector port and literal exporter allowlist.
 
 ## Process architecture
 
@@ -13,10 +14,10 @@ queue, bounded worker count, per-second packet limit, exporter allowlisting,
 exporter-scoped template caches and explicit start/stop lifecycle. It never
 stores packet payloads or executes exporter data.
 
-The default listener is loopback-only at `127.0.0.1:2055`. Docker deployment is
-opt-in through `docker compose --profile flow-collector up`; the host bind is
+The default listener is loopback-only at `127.0.0.1:2055`. The host bind is
 also loopback by default. Operators must explicitly choose a trusted LAN bind
-and firewall policy when exporters are external to the host.
+and firewall policy when exporters are external to the host. When disabled,
+the process does not bind a UDP socket or start collector workers.
 
 ## Protocol support
 

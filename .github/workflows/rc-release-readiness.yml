@@ -66,6 +66,7 @@ jobs:
       PHASE7D_HISTORICAL_REVISION: 20260813_01
       PHASE7D_PROJECT_PREFIX: kaya_phase7d_${{ github.run_id }}_${{ github.run_attempt }}
       PHASE7D_DEBUG_LOGS: "1"
+      KAYA_VERSION: v0.40.0
     steps:
       - name: Check out exact candidate
         uses: actions/checkout@v4
@@ -96,6 +97,7 @@ jobs:
     env:
       CANDIDATE_SHA: ${{ needs.resolve-candidate.outputs.candidate_sha }}
       TEST_IMAGE: kaya-rc-harness:${{ github.run_id }}-${{ github.run_attempt }}
+      KAYA_VERSION: v0.40.0
     outputs:
       phase6_result: ${{ steps.phase6.outputs.result }}
     steps:

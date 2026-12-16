@@ -31,3 +31,21 @@ Every feature or bug-fix completion summary must contain the **Security Impact**
 - Do not reset databases, destructively migrate data, rotate/delete credentials, alter accounts, or test destructively against live services without explicit owner approval.
 - Never put discovered secret values in terminal output, reports, fixtures or commits.
 - Follow existing repository conventions where they remain safe.
+
+## User guidance and documentation
+
+Before changing a user-facing module, inspect its current empty, loading,
+stale, error and permission states and the relevant `docs/guides/` or module
+guide. Assess documentation impact for every task. Update the canonical guide,
+contextual onboarding and in-application links in the same change when
+behaviour or setup changes. Reuse the shared guided empty-state component and
+Kaya UI tokens; do not create module-specific onboarding systems. Validate
+guide links and explain in the completion report when no documentation change
+was necessary.
+
+For user-facing UI changes, also follow the authoritative authenticated-browser
+visual acceptance requirements in
+`Kaya_Engineering_Standards/standards/UI_DESIGN_STANDARD.md`: inspect rendered
+screenshots across applicable themes, viewports, shared-component consumers and
+configuration states; compile central CSS and verify reproducibility; and
+explicitly report any validation that could not be completed.

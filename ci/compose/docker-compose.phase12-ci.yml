@@ -90,6 +90,13 @@ services:
         target: /run/kaya-secrets
         read_only: true
 
+  flow-collector:
+    container_name: ${PHASE12_PROJECT}_flow_collector
+    environment:
+      KAYA_FLOW_COLLECTOR_PORT: "2055"
+    ports: !override
+      - "${PHASE12_FLOW_COLLECTOR_HOST_PORT:?PHASE12_FLOW_COLLECTOR_HOST_PORT is required}:2055/udp"
+
   postgres-role-init:
     image: ${PHASE12_APP_IMAGE:?PHASE12_APP_IMAGE is required}
     labels:

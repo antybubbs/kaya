@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components/guided_empty_state.html" import guided_empty_state %}
 {% block main_class %}remote-main{% endblock %}
 {% block content %}
 <div class="remote-workspace" data-remote-tabs data-remote-session-version="kaya-split-ui-1" data-remote-split-enabled="{{ '1' if split_screen_enabled else '0' }}">
@@ -7,10 +8,14 @@
     <div class="remote-tabbar" data-remote-tabbar aria-label="Remote sessions"></div>
     <div class="remote-tab-panels" data-remote-tab-panels>
       <section class="remote-console-empty" data-remote-empty>
+        {% if not rows %}
+        {{ guided_empty_state('terminal', 'Getting started', 'Add your first remote host', 'Remote Manager provides browser-based SSH, RDP and VNC sessions for enabled hosts.', 'Use an existing managed IP address, configure the protocol and open the first session from the host rail.', ['A managed IP address for the target', 'Network reachability from the Kaya host', 'The existing permission to add or edit remote hosts'], ['Create or select a managed IP address.', 'Add a remote host and choose SSH, RDP or VNC.', 'Save the host, then open it from the host rail.'], '/networking/vlan-ip-manager/new' if user.role in ['admin', 'editor'] else none, 'Add a managed IP address' if user.role in ['admin', 'editor'] else none, 'https://github.com/antybubbs/kaya/blob/main/docs/guides/remote-manager.md', troubleshooting='Check the target address, protocol settings, credentials and the Kaya host network path.') }}
+        {% else %}
         <div>
           <h1>{{ brand.name }} Remote Manager</h1>
           <p class="muted">Open an SSH or RDP session from the host rail.</p>
         </div>
+        {% endif %}
       </section>
     </div>
   </section>

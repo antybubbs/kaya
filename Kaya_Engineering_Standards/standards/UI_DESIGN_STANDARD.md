@@ -85,6 +85,30 @@ Use design tokens or existing CSS variables.
 
 Dropdowns, overlays, menus, charts and browser-native controls require specific dark-mode checks.
 
+## Visual acceptance
+
+User-facing UI work is not complete on the basis of template compilation,
+absence of JavaScript errors or absence of horizontal overflow alone. Before
+approval, contributors must validate the affected interface in an
+authenticated browser and visually inspect screenshots of the rendered page.
+
+Visual acceptance must include:
+
+- every supported Kaya theme that can affect the change;
+- relevant desktop and mobile viewport sizes, including 1920x1080,
+  1280x800 and 390x844 where applicable;
+- all consumers when a shared component, token or stylesheet is changed;
+- configured, partially configured and unconfigured states where applicable;
+- restricted-user, operational-error and other materially different states
+  when they affect the interface;
+- responsive stacking, spacing, alignment, clipping, overlap, overflow,
+  button placement and separation from neighbouring content;
+- central CSS compilation and a reproducibility check for generated assets.
+
+The acceptance record must identify the modules, themes, viewports and states
+actually inspected, link or attach representative screenshots, and explicitly
+report any validation that could not be completed and why.
+
 ## Feedback
 
 Every mutation should provide a clear result.

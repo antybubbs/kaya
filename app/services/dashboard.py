@@ -900,6 +900,7 @@ def snapshot(db: Session, user: User, traffic_range: str = DEFAULT_TRAFFIC_RANGE
 
 def config(db: Session, user: User) -> dict:
     _prime_settings(db)
+    has_saved_layout = db.query(DashboardPreference.id).filter_by(user_id=user.id).first() is not None
     try:
         poll_interval = int(
             get_site_setting(db, "dashboard_poll_interval_seconds") or 10
@@ -918,4 +919,5 @@ def config(db: Session, user: User) -> dict:
         "default_traffic_range": DEFAULT_TRAFFIC_RANGE,
         "layout": preferences(db, user),
         "widgets": registry(db, user),
+        "getting_started": not has_saved_layout,
     }

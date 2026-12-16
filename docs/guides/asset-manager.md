@@ -1,0 +1,22 @@
+# Asset Manager
+
+Asset Manager is Kaya's inventory for equipment, ownership, locations,
+warranties and lifecycle records. It can also review discovered devices before
+they become managed assets.
+
+## Getting started
+
+1. Create an asset manually, or open **Discovered Devices** to review an
+   observed candidate.
+2. Set a useful name, category and ownership/location metadata.
+3. Save the record and use its detail page for history, attachments and linked
+   network information.
+
+Only adopt discovered devices after checking their identity. Asset Manager
+does not turn observations into authoritative inventory automatically.
+
+## Permissions and verification
+
+Viewing follows module access. Administrators and editors can create or edit
+assets; read-only users can review them. A saved asset appears in the overview
+and can be opened from the asset list.

@@ -230,6 +230,11 @@ While editing:
 - update tests alongside implementation;
 - update documentation where required.
 
+For user-facing UI changes, follow the authenticated-browser visual acceptance
+requirements in [UI Design Standard](standards/UI_DESIGN_STANDARD.md). A
+successful template build, clean JavaScript console and lack of horizontal
+overflow are useful checks but are not visual-quality evidence by themselves.
+
 After editing:
 
 - run the relevant test suite;
@@ -280,7 +285,45 @@ An AI assistant must not:
 
 When a requested change conflicts with these standards, the assistant must identify the conflict and choose the safest standards-compliant implementation unless explicitly directed otherwise.
 
-## 10. Definition of done
+## 10. Contextual onboarding and guided empty states
+
+Kaya is intended for operators who may be new to the platform. User-facing
+modules must provide contextual onboarding when configuration is incomplete or
+no records exist. Guidance must explain purpose, prerequisites, configuration,
+verification and troubleshooting, and must use the shared guided empty-state
+component and canonical repository guides where applicable.
+
+Onboarding must be driven by actual configuration and operational state. It
+must not mistake an outage, stale collector or filtered result for a new
+installation. Existing operational views, permissions, layouts, sessions,
+wallboards and HA behaviour must remain intact. Configuration actions remain
+server-authorised; onboarding never enables monitoring, discovery, listeners,
+integrations or external exposure automatically. Guidance must not add
+expensive queries, polling or fabricated operational data.
+
+Unknown or loading configuration states must never be treated as empty or
+unconfigured states. Shared onboarding components must receive an established
+initial state from the server-rendered page context where available and must
+not flash during initial rendering. Background refreshes preserve an
+established configured, disabled, unhealthy or failed state; only a confirmed
+configuration change may alter onboarding visibility. UI acceptance testing
+must inspect intermediate loading states as well as the final interface, and
+user-facing components must avoid unnecessary layout shifts.
+
+## 11. Documentation impact assessment
+
+Every change must assess its effect on user guides, onboarding, engineering
+standards, configuration instructions, deployment instructions and
+troubleshooting. Required documentation and guide-link changes are part of the
+same task and must be validated before completion. If no documentation change
+is required, record why in the implementation report or pull request.
+
+New or materially changed user-facing functionality must include applicable
+purpose, prerequisites, permissions, setup, verification, security,
+troubleshooting and limitations guidance. Repository guide paths used by the
+application are part of the user-facing interface and should remain stable.
+
+## 12. Definition of done
 
 A change is complete only when all applicable items are true:
 
@@ -292,14 +335,23 @@ A change is complete only when all applicable items are true:
 - Existing relevant tests still pass.
 - Logging and auditing are appropriate and redact sensitive data.
 - UI behaviour works in light mode, dark mode and supported responsive layouts.
+- Affected interfaces have been validated in an authenticated browser with
+  rendered screenshots visually inspected; all shared-component consumers and
+  applicable configured/unconfigured states have been covered, or the gaps
+  and reason are explicitly reported.
+- Central CSS has been compiled and generated output has been checked for
+  reproducibility.
 - Accessibility has been considered and tested proportionately.
 - Performance and external-call timeouts have been considered.
-- Documentation is updated.
+- Documentation impact has been assessed and relevant guides are updated.
+- Contextual onboarding and guided empty states are added or reviewed where applicable.
+- In-application guide links resolve to the canonical repository documentation.
+- User-facing instructions have been checked against actual behaviour.
 - An ADR is included when required.
 - No credentials, tokens, personal data or local runtime artefacts are committed.
 - The implementation notes describe significant risks, limitations and verification performed.
 
-## 11. Governance
+## 13. Governance
 
 Maintainers approve changes to normative standards.
 

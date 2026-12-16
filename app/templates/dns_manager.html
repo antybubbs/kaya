@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components/guided_empty_state.html" import guided_empty_state %}
 {% block content %}
 <section class="module-header">
   <div class="module-title-row">
@@ -40,17 +41,9 @@
 ], '/system/site-administration?tab=module-dns-manager', 'dns-manager-tabs') }}
 
 {% if not enabled %}
-<section class="empty-state">
-  <h2>DNS Manager is not enabled</h2>
-  <p class="muted">Enable DNS Manager and configure a Pi-hole provider in Site Administration.</p>
-  {% if user.role == 'admin' %}<a class="button" href="/system/site-administration?tab=module-dns-manager">Open settings</a>{% endif %}
-</section>
+{{ guided_empty_state('network', 'Not enabled', 'Enable DNS Manager', 'DNS Manager connects Kaya to a supported DNS provider and presents provider status, clients, query history and DHCP information.', 'Enable it only when you have a supported provider and want Kaya to collect those records.', ['Administrator access to Site Administration', 'A supported provider and its connection details'], ['Enable DNS Manager in Site Administration.', 'Add and validate the provider.', 'Wait for the first collection pass and verify provider status.'], '/system/site-administration?tab=module-dns-manager' if user.role == 'admin' else none, 'Open settings' if user.role == 'admin' else none, 'https://github.com/antybubbs/kaya/blob/main/docs/guides/dns-manager.md', troubleshooting='Ask an administrator to enable the module; this page does not prove provider health while disabled.') }}
 {% elif not provider %}
-<section class="empty-state">
-  <h2>No DNS provider configured</h2>
-  <p class="muted">Add an enabled Pi-hole provider in Site Administration before opening DNS Manager.</p>
-  {% if user.role == 'admin' %}<a class="button" href="/system/site-administration?tab=module-dns-manager">Add provider</a>{% endif %}
-</section>
+{{ guided_empty_state('network', 'Not configured', 'Add a DNS provider', 'DNS Manager is enabled but has no supported provider connection to collect from.', 'A configured provider that is unreachable is an operational problem, not a new setup state.', ['Administrator access to Site Administration', 'A supported provider and its connection details'], ['Open DNS Manager settings.', 'Add and validate the provider.', 'Wait for the first collection pass, then verify the last successful collection.'], '/system/site-administration?tab=module-dns-manager' if user.role == 'admin' else none, 'Add provider' if user.role == 'admin' else none, 'https://github.com/antybubbs/kaya/blob/main/docs/guides/dns-manager.md', troubleshooting='Check provider reachability and the latest provider status after configuration.') }}
 {% else %}
 {% if error %}<div class="alert">{{ error }}</div>{% endif %}
 {% if notice %}<div class="alert {% if notice_kind == 'success' %}success{% endif %}">{{ notice }}</div>{% endif %}

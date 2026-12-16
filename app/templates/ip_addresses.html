@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components/guided_empty_state.html" import guided_empty_state %}
 {% block content %}
 <section class="module-header">
   <div class="module-title-row">
@@ -29,6 +30,10 @@
   {'label': 'Categories', 'url': '/data/categories?module=ip_addresses', 'visible': user.role == 'admin'},
   {'label': 'Custom Fields', 'url': '/data/custom-fields?module=ip_addresses', 'visible': user.role == 'admin'}
 ], '/system/site-administration?tab=module-vlan-ip-manager', 'section-gap vlan-ip-view-tabs') }}
+
+{% if active_view == 'managed' and not rows %}
+{{ guided_empty_state('network', 'Getting started', 'Create your first managed IP record', 'VLAN/IP Manager is the authoritative place for networks, VLANs, IP allocations and device assignments.', 'Managed records can be used by Uptime, Network Traffic and Remote Manager without copying identity data between modules.', ['A network or VLAN scope where the address belongs', 'Permission to create managed records'], ['Create a VLAN or network scope if needed.', 'Add the first managed IP address.', 'Open the record to enable dependent monitoring only when required.'], '/networking/vlan-ip-manager/new' if user.role in ['admin', 'editor'] else none, 'Add a managed IP' if user.role in ['admin', 'editor'] else none, 'https://github.com/antybubbs/kaya/blob/main/docs/guides/vlan-ip-manager.md', troubleshooting='Observed DNS clients and DHCP leases are separate views; they become managed records only after review.') }}
+{% endif %}
 
 {% if active_view == 'observed' %}
 <section class="panel">
