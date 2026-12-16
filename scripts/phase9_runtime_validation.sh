@@ -218,7 +218,7 @@ scenario 39 "PostgreSQL integration suite" test_suite pytest -q tests/test_datab
 scenario 40 "Non-Docker regression suite" test_suite pytest -q tests/test_phase6_cutover.py tests/test_postgres_deployment.py tests/test_postgres_operations.py
 scenario 41 "Security and path tests" test_suite pytest -q tests/test_phase6_cutover.py
 scenario 42 "Secret/log leakage review" bash -c '! grep -R -n -E "phase9-synthetic-secret|postgresql[^[:space:]]*:[^@[:space:]]+@|SETUP_TOKEN=" phase9_acceptance.json phase9-runtime.log 2>/dev/null'
-scenario 43 "Compose validation" docker compose -f "$PRIMARY" -f "$ISOLATION" config --quiet
+scenario 43 "Compose validation" compose config --quiet
 scenario 44 "Migration-chain validation" bash -c '[[ "$(revision)" == "$CURRENT_ALEMBIC_HEAD" ]]'
 
 resource_count="$(docker ps -aq --filter "name=^${PROJECT}_" | wc -l)"
