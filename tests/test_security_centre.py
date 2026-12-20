@@ -105,11 +105,16 @@ def test_restore_requires_revalidation_before_polling(db):
     config = get_or_create_configuration(db)
     config.lifecycle_state = "active"
     db.commit()
-    assert acquire_lease(db, source.id, "worker-before-restore")
+    lease = acquire_lease(db, source.id, "worker-before-restore")
     db.commit()
     restored = mark_restored_requires_revalidation(db)
     db.commit()
     assert restored.lifecycle_state == "revalidation_required"
+    assert source.validation_state == "pending"
+    assert source.validation_method is None
+    assert source.last_validated_at is None
+    assert source.validation_error == "Restore requires provider revalidation."
+    assert not complete_lease(db, lease, checkpoint_cursor="stale-after-restore")
     assert acquire_lease(db, source.id, "worker-after-restore") is None
 
 

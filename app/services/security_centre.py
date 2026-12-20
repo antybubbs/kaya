@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from sqlalchemy import exists, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -106,6 +107,7 @@ def save_source(
         source.encrypted_credentials = encrypt_secret(credentials)
     elif source.encrypted_credentials is None:
         source.encrypted_credentials = None
+    source.last_validated_at = None
     db.flush()
     return source
 
@@ -190,14 +192,33 @@ def lease_is_current(db: Session, lease: Lease) -> bool:
 
 
 def complete_lease(db: Session, lease: Lease, *, checkpoint_cursor: str | None = None) -> bool:
-    if not lease_is_current(db, lease):
-        return False
-    state = db.query(SecurityCentreSyncState).filter_by(source_id=lease.source_id).first()
-    state.checkpoint_cursor = checkpoint_cursor[:500] if checkpoint_cursor else state.checkpoint_cursor
-    state.last_completed_at = datetime.utcnow()
-    state.worker_id = None
-    state.lease_expires_at = None
-    return True
+    now = datetime.utcnow()
+    values = {
+        "last_completed_at": now,
+        "worker_id": None,
+        "lease_expires_at": None,
+    }
+    if checkpoint_cursor:
+        values["checkpoint_cursor"] = checkpoint_cursor[:500]
+    result = db.execute(
+        update(SecurityCentreSyncState)
+        .where(
+            SecurityCentreSyncState.source_id == lease.source_id,
+            SecurityCentreSyncState.worker_id == lease.worker_id,
+            SecurityCentreSyncState.lease_generation == lease.lease_generation,
+            SecurityCentreSyncState.configuration_generation == lease.configuration_generation,
+            SecurityCentreSyncState.lease_expires_at > now,
+            exists(
+                select(1).where(
+                    SecurityCentreConfiguration.id == 1,
+                    SecurityCentreConfiguration.lifecycle_state == "active",
+                    SecurityCentreConfiguration.configuration_generation == lease.configuration_generation,
+                )
+            ),
+        )
+        .values(**values)
+    )
+    return result.rowcount == 1
 
 
 def mark_restored_requires_revalidation(db: Session) -> SecurityCentreConfiguration:
@@ -206,7 +227,20 @@ def mark_restored_requires_revalidation(db: Session) -> SecurityCentreConfigurat
     configuration.lifecycle_state = "revalidation_required"
     configuration.configuration_generation += 1
     db.query(SecurityCentreSyncState).update(
-        {SecurityCentreSyncState.worker_id: None, SecurityCentreSyncState.lease_expires_at: None},
+        {
+            SecurityCentreSyncState.worker_id: None,
+            SecurityCentreSyncState.lease_expires_at: None,
+            SecurityCentreSyncState.lease_generation: SecurityCentreSyncState.lease_generation + 1,
+        },
+        synchronize_session=False,
+    )
+    db.query(SecurityCentreSource).update(
+        {
+            SecurityCentreSource.validation_state: "pending",
+            SecurityCentreSource.validation_method: None,
+            SecurityCentreSource.last_validated_at: None,
+            SecurityCentreSource.validation_error: "Restore requires provider revalidation.",
+        },
         synchronize_session=False,
     )
     return configuration
