@@ -8,8 +8,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sqlalchemy.orm import Session
-
 from app.db.session import SessionLocal
 from app.models.models import (
     SecurityCentreConfiguration,
