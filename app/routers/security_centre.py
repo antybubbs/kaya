@@ -273,6 +273,7 @@ def map_host_asset(
     csrf_token: str = Form(...),
     db: Session = Depends(get_db),
     user=Depends(require_admin),
+    module_user=Depends(require_module_access(MODULE_KEY)),
 ):
     validate_csrf_token(request, csrf_token)
     host = db.query(SecurityCentrePatchMonHost).join(SecurityCentreSource).filter(
