@@ -995,6 +995,58 @@ class RemoteManagerSetting(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
+class SecurityCentreConfiguration(Base):
+    __tablename__ = "security_centre_configurations"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    lifecycle_state: Mapped[str] = mapped_column(String(30), default="disabled", index=True)
+    configuration_generation: Mapped[int] = mapped_column(Integer, default=1)
+    sync_interval_seconds: Mapped[int] = mapped_column(Integer, default=3600)
+    retention_days: Mapped[int] = mapped_column(Integer, default=90)
+    updated_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_by = relationship("User", foreign_keys=[updated_by_user_id])
+
+
+class SecurityCentreSource(Base):
+    __tablename__ = "security_centre_sources"
+    __table_args__ = (
+        UniqueConstraint("source_key", name="uq_security_centre_sources_source_key"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_key: Mapped[str] = mapped_column(String(80), index=True)
+    provider_key: Mapped[str] = mapped_column(String(40), index=True)
+    display_name: Mapped[str] = mapped_column(String(120))
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    validation_state: Mapped[str] = mapped_column(String(30), default="not_configured", index=True)
+    validation_method: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    capabilities_json: Mapped[str] = mapped_column(Text, default="[]")
+    encrypted_credentials: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_validated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    validation_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class SecurityCentreSyncState(Base):
+    __tablename__ = "security_centre_sync_states"
+    __table_args__ = (
+        UniqueConstraint("source_id", name="uq_security_centre_sync_states_source"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("security_centre_sources.id", ondelete="CASCADE"), index=True)
+    checkpoint_cursor: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    worker_id: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    lease_generation: Mapped[int] = mapped_column(Integer, default=0)
+    configuration_generation: Mapped[int] = mapped_column(Integer, default=1)
+    last_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    source = relationship("SecurityCentreSource")
+
+
 class RemoteSessionRecording(Base):
     __tablename__ = "remote_session_recordings"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

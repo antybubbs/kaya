@@ -35,19 +35,24 @@ MODULES = (
     Module("runbooks", "Runbook Manager", ("/documentation/runbook-manager",)),
     Module("secret_vault", "Secret Vault", ("/security/secret-vault",)),
     Module("secure_send", "Secure Send", ("/security/secure-send",), "secure_send_enabled"),
+    Module("security_centre", "Security Centre", ("/security-centre",), enabled_default=False),
     Module("vlan_ip_manager", "VLAN/IP Manager", ("/networking/vlan-ip-manager",)),
 )
 MODULE_BY_KEY = {module.key: module for module in MODULES}
 MODULE_KEYS = frozenset(MODULE_BY_KEY)
+AUTO_GRANT_EXCLUDED_MODULE_KEYS = frozenset({"security_centre"})
 LANDING_ORDER = (
     "dashboard", "secret_vault", "runbooks", "remote_manager", "vlan_ip_manager",
     "dns_manager", "asset_manager", "compute_manager", "rack_manager",
     "network_monitor", "domain_manager", "backup_manager", "licence_manager",
-    "secure_send", "high_availability",
+    "secure_send", "security_centre", "high_availability",
 )
 
 
 def module_is_enabled(db: Session, module: Module) -> bool:
+    if module.key == "security_centre":
+        from app.services.security_centre import is_active
+        return is_active(db)
     if not module.enabled_setting:
         return module.enabled_default
     value = get_site_setting(db, module.enabled_setting)
@@ -149,7 +154,7 @@ def replace_module_access(
 
 def grant_all_enabled_modules(db: Session, target: User, actor: User | None = None) -> None:
     actor = actor or target
-    replace_module_access(db, target, set(enabled_module_keys(db)), actor)
+    replace_module_access(db, target, set(enabled_module_keys(db)) - AUTO_GRANT_EXCLUDED_MODULE_KEYS, actor)
 
 
 def grant_all_registered_modules(db: Session, target: User, actor: User | None = None) -> None:
@@ -159,6 +164,8 @@ def grant_all_registered_modules(db: Session, target: User, actor: User | None =
         for row in db.query(UserModulePermission).filter_by(user_id=target.id).all()
     }
     for key in MODULE_KEYS:
+        if key in AUTO_GRANT_EXCLUDED_MODULE_KEYS:
+            continue
         row = existing.get(key)
         if row:
             row.allowed = True

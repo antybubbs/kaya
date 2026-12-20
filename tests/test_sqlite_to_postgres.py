@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections import namedtuple
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -84,6 +85,59 @@ def test_network_monitor_checks_copy_and_validation_canonicalize_historical_floa
     assert "source_value" not in diagnostic
     assert "target_value" not in diagnostic
     source.close()
+    target.dispose()
+
+
+def test_security_centre_migration_default_is_replaced_by_imported_configuration(tmp_path: Path):
+    source = create_engine(f"sqlite:///{(tmp_path / 'source.sqlite3').as_posix()}")
+    target = create_engine(f"sqlite:///{(tmp_path / 'target.sqlite3').as_posix()}")
+    Base.metadata.create_all(source)
+    Base.metadata.create_all(target)
+    table = Base.metadata.tables["security_centre_configurations"]
+    with source.begin() as connection:
+        connection.execute(table.insert().values(
+            id=1,
+            lifecycle_state="paused",
+            configuration_generation=4,
+            sync_interval_seconds=900,
+            retention_days=180,
+            created_at=datetime.utcnow(),
+            updated_at=datetime.utcnow(),
+        ))
+    with target.begin() as connection:
+        connection.execute(table.insert().values(
+            id=1,
+            lifecycle_state="disabled",
+            configuration_generation=1,
+            sync_interval_seconds=3600,
+            retention_days=90,
+            created_at=datetime.utcnow(),
+            updated_at=datetime.utcnow(),
+        ))
+    with sqlite3.connect((tmp_path / "source.sqlite3").as_posix()) as source_connection:
+        _copy_table(source_connection, target, "security_centre_configurations", batch_size=10)
+    with target.connect() as connection:
+        row = connection.execute(text("SELECT lifecycle_state, configuration_generation, sync_interval_seconds FROM security_centre_configurations")).one()
+    assert tuple(row) == ("paused", 4, 900)
+    source.dispose()
+    target.dispose()
+
+
+def test_security_centre_non_default_target_row_remains_a_conflict(tmp_path: Path):
+    source = create_engine(f"sqlite:///{(tmp_path / 'source.sqlite3').as_posix()}")
+    target = create_engine(f"sqlite:///{(tmp_path / 'target.sqlite3').as_posix()}")
+    Base.metadata.create_all(source)
+    Base.metadata.create_all(target)
+    table = Base.metadata.tables["security_centre_configurations"]
+    values = dict(id=1, lifecycle_state="active", configuration_generation=2, sync_interval_seconds=900, retention_days=90, created_at=datetime.utcnow(), updated_at=datetime.utcnow())
+    with source.begin() as connection:
+        connection.execute(table.insert().values(**values))
+    with target.begin() as connection:
+        connection.execute(table.insert().values(**{**values, "lifecycle_state": "paused"}))
+    with sqlite3.connect((tmp_path / "source.sqlite3").as_posix()) as source_connection:
+        with pytest.raises(SQLiteToPostgresError, match="conflicting pre-existing data"):
+            _copy_table(source_connection, target, "security_centre_configurations", batch_size=10)
+    source.dispose()
     target.dispose()
 
 

@@ -97,6 +97,7 @@ DEFAULT_SITE_SETTINGS = {
     "secret_vault_oidc_mfa_policy": "either",
     "secret_vault_oidc_accepted_acr": "",
     "secure_send_enabled": "1",
+    "security_centre_enabled": "",
     "secure_send_default_expiry": "24h",
     "secure_send_max_expiry_days": "7",
     "secure_send_max_upload_mb": "25",
