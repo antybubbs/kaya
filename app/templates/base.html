@@ -96,6 +96,9 @@
       </div>
     </details>
     {% endif %}
+    {% if 'security_centre' in module_access %}
+    <details class="nav-group" data-sidebar-menu="security-centre"><summary><span class="nav-icon">{{ icon("shield-alert", "size-[18px]") }}</span><span class="nav-label">Security Centre</span></summary><div class="nav-children"><a class="nav-link" href="/security-centre"><span class="nav-label">Overview</span></a><a class="nav-link" href="/security-centre/threats-events"><span class="nav-label">Threats &amp; Events</span></a><a class="nav-link" href="/security-centre/vulnerabilities"><span class="nav-label">Vulnerabilities</span></a><a class="nav-link" href="/security-centre/patch-compliance"><span class="nav-label">Patch Compliance</span></a><a class="nav-link" href="/security-centre/asset-security"><span class="nav-label">Asset Security</span></a></div></details>
+    {% endif %}
     {% if 'network_monitor' in module_access %}
     <details class="nav-group" data-sidebar-menu="monitoring">
       <summary><span class="nav-icon">{{ icon("activity", "size-[18px]") }}</span><span class="nav-label">Monitoring</span></summary>
@@ -113,7 +116,7 @@
       </div>
     </details>
     {% endif %}
-    {% set known_module_keys = ['dashboard', 'rack_manager', 'backup_manager', 'asset_manager', 'compute_manager', 'remote_manager', 'vlan_ip_manager', 'dns_manager', 'domain_manager', 'high_availability', 'secret_vault', 'secure_send', 'licence_manager', 'network_monitor', 'runbooks'] %}
+    {% set known_module_keys = ['dashboard', 'rack_manager', 'backup_manager', 'asset_manager', 'compute_manager', 'remote_manager', 'vlan_ip_manager', 'dns_manager', 'domain_manager', 'high_availability', 'secret_vault', 'secure_send', 'security_centre', 'licence_manager', 'network_monitor', 'runbooks'] %}
     {% for module in request.state.enabled_modules|default([], true) if module.key in module_access and module.key not in known_module_keys %}
     <a class="nav-link" href="{{ module.path_prefixes[0] }}"><span class="nav-icon">{{ icon("boxes", "size-[18px]") }}</span><span class="nav-label">{{ module.label }}</span></a>
     {% endfor %}

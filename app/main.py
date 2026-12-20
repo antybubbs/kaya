@@ -62,6 +62,7 @@ from app.routers import (
     runbooks,
     secret_vault,
     secure_send,
+    security_centre,
 )
 from app.services.audit import (
     cleanup_audit_logs,
@@ -523,6 +524,7 @@ app.include_router(backup_agent_v2.router)
 app.include_router(dns_manager.router)
 app.include_router(secret_vault.router)
 app.include_router(secure_send.router)
+app.include_router(security_centre.router)
 app.include_router(high_availability.router)
 app.include_router(ha_agent_api.router)
 app.include_router(notifications.router)

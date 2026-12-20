@@ -143,7 +143,9 @@ def test_existing_install_backfill_grants_every_registered_module(db):
         row.module_key
         for row in db.query(UserModulePermission).filter_by(user_id=user.id, allowed=True).all()
     }
-    assert stored == set(MODULE_KEYS)
+    # Security Centre is intentionally opt-in and must not be backfilled to
+    # existing users during module registration or bootstrap.
+    assert stored == set(MODULE_KEYS) - {"security_centre"}
 
 
 def test_module_dependency_denies_and_audits_direct_url_access(db):
