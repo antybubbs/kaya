@@ -78,6 +78,9 @@ def redacted_source(source: SecurityCentreSource) -> dict[str, object]:
         "last_validated_at": source.last_validated_at,
         "has_credentials": bool(source.encrypted_credentials),
         "validation_error": source.validation_error,
+        "endpoint_url": source.endpoint_url,
+        "network_scope": json.loads(source.network_scope_json or "[]"),
+        "last_success_at": source.last_success_at,
     }
 
 
@@ -89,6 +92,9 @@ def save_source(
     source_key: str,
     enabled: bool,
     credentials: str,
+    endpoint_url: str | None = None,
+    network_scope: str | None = None,
+    ca_bundle: str | None = None,
 ) -> SecurityCentreSource:
     provider_key, display_name, source_key = validate_source_input(provider_key, display_name, source_key)
     source = db.query(SecurityCentreSource).filter_by(source_key=source_key).first()
@@ -101,6 +107,18 @@ def save_source(
     source.validation_state = "pending" if credentials.strip() else "not_configured"
     source.validation_method = None
     source.validation_error = None
+    if endpoint_url and endpoint_url.strip():
+        source.endpoint_url = endpoint_url.strip().rstrip("/")
+    raw_scope = str(network_scope or "[]").strip()
+    try:
+        scope_values = json.loads(raw_scope)
+    except json.JSONDecodeError:
+        scope_values = [item.strip() for item in raw_scope.split(",") if item.strip()]
+    if not isinstance(scope_values, list) or len(scope_values) > 32:
+        raise ValueError("Network scope must contain at most 32 CIDR ranges.")
+    source.network_scope_json = json.dumps(scope_values)
+    if ca_bundle and ca_bundle.strip():
+        source.encrypted_ca_bundle = encrypt_secret(ca_bundle.strip())
     if credentials.strip():
         if len(credentials) > 4096:
             raise ValueError("Credentials are too long.")
@@ -122,7 +140,9 @@ def update_configuration(
     configuration = get_or_create_configuration(db)
     sources = db.query(SecurityCentreSource).filter(SecurityCentreSource.is_enabled.is_(True)).all()
     validated = any(
-        source.validation_state == "validated" and source.validation_method == "production_provider"
+        source.provider_key == "patchmon"
+        and source.validation_state == "validated"
+        and source.validation_method == "production_provider"
         for source in sources
     )
     if enabled:

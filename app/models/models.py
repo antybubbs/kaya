@@ -1024,6 +1024,10 @@ class SecurityCentreSource(Base):
     encrypted_credentials: Mapped[str | None] = mapped_column(Text, nullable=True)
     last_validated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     validation_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    endpoint_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    network_scope_json: Mapped[str] = mapped_column(Text, default="[]")
+    encrypted_ca_bundle: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -1045,6 +1049,75 @@ class SecurityCentreSyncState(Base):
     last_error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     source = relationship("SecurityCentreSource")
+
+
+class SecurityCentrePatchMonHost(Base):
+    __tablename__ = "security_centre_patchmon_hosts"
+    __table_args__ = (
+        UniqueConstraint("source_id", "provider_host_id", name="uq_sc_patchmon_hosts_source_provider"),
+        Index("ix_sc_patchmon_hosts_source_status", "source_id", "effective_status"),
+        Index("ix_sc_patchmon_hosts_source_last_update", "source_id", "last_update_at"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("security_centre_sources.id", ondelete="CASCADE"), index=True)
+    provider_host_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    hostname: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    friendly_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    ip_address: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    os_type: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    os_version: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    agent_version: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    config_version: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    status: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    effective_status: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    reporting_state: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    host_groups_json: Mapped[str] = mapped_column(Text, default="[]")
+    system_info_json: Mapped[str] = mapped_column(Text, default="{}")
+    stats_json: Mapped[str] = mapped_column(Text, default="{}")
+    last_update_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    asset_id: Mapped[int | None] = mapped_column(ForeignKey("hardware_assets.id", ondelete="SET NULL"), nullable=True, index=True)
+    mapping_state: Mapped[str] = mapped_column(String(30), default="unmatched", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    source = relationship("SecurityCentreSource")
+    asset = relationship("HardwareAsset")
+
+
+class SecurityCentrePatchMonSnapshot(Base):
+    __tablename__ = "security_centre_patchmon_snapshots"
+    __table_args__ = (Index("ix_sc_patchmon_snapshots_source_completed", "source_id", "completed_at"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("security_centre_sources.id", ondelete="CASCADE"), index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="running", index=True)
+    host_count: Mapped[int] = mapped_column(Integer, default=0)
+    up_to_date_count: Mapped[int] = mapped_column(Integer, default=0)
+    outdated_count: Mapped[int] = mapped_column(Integer, default=0)
+    security_update_count: Mapped[int] = mapped_column(Integer, default=0)
+    error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    source = relationship("SecurityCentreSource")
+
+
+class SecurityCentrePatchMonPackage(Base):
+    __tablename__ = "security_centre_patchmon_packages"
+    __table_args__ = (
+        Index("ix_sc_patchmon_packages_host_snapshot", "host_id", "snapshot_id"),
+        Index("ix_sc_patchmon_packages_security", "snapshot_id", "is_security_update"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    snapshot_id: Mapped[int] = mapped_column(ForeignKey("security_centre_patchmon_snapshots.id", ondelete="CASCADE"), index=True)
+    host_id: Mapped[int] = mapped_column(ForeignKey("security_centre_patchmon_hosts.id", ondelete="CASCADE"), index=True)
+    package_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    installed_version: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    available_version: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    package_type: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    is_security_update: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    evidence_json: Mapped[str] = mapped_column(Text, default="{}")
+    observed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
 
 
 class RemoteSessionRecording(Base):

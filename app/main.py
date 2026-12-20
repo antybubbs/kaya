@@ -103,6 +103,7 @@ from app.services.site_settings import (
     hsts_header_value,
 )
 from app.services.version import refresh_latest_release, version_check_loop
+from app.services.patchmon import patchmon_poll_loop
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -124,6 +125,7 @@ ha_watchdog_task = None
 data_integrity_task = None
 notification_runtime_task = None
 notification_retention_task = None
+patchmon_poll_task = None
 
 app.add_middleware(
     SessionMiddleware,
@@ -416,7 +418,7 @@ async def on_startup():
     global version_check_task
     version_check_task = asyncio.create_task(version_check_loop())
     start_kaya_remote_service()
-    global domain_poll_task, compute_monitor_task, dns_collector_task, secure_send_cleanup_task, ha_lease_reconciliation_task, ha_sync_monitor_task, ha_watchdog_task, notification_runtime_task, notification_retention_task, data_integrity_task
+    global domain_poll_task, compute_monitor_task, dns_collector_task, secure_send_cleanup_task, ha_lease_reconciliation_task, ha_sync_monitor_task, ha_watchdog_task, notification_runtime_task, notification_retention_task, data_integrity_task, patchmon_poll_task
     start_monitor_scheduler()
     start_traffic_polling()
     database_engine = engine.dialect.name
@@ -439,6 +441,8 @@ async def on_startup():
     ha_watchdog_task = asyncio.create_task(ha_watchdog_loop())
     worker_started("notification_runtime", database_engine)
     notification_runtime_task = start_notification_runtime()
+    worker_started("security_centre_patchmon", database_engine)
+    patchmon_poll_task = asyncio.create_task(patchmon_poll_loop())
     async def notification_retention_loop():
         while True:
             await asyncio.sleep(3600)
@@ -497,6 +501,8 @@ async def on_shutdown():
         ha_watchdog_task.cancel()
     if data_integrity_task:
         data_integrity_task.cancel()
+    if patchmon_poll_task:
+        patchmon_poll_task.cancel()
     await stop_notification_runtime()
     if notification_retention_task:
         notification_retention_task.cancel()
