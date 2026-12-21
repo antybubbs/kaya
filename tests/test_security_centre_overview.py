@@ -133,7 +133,7 @@ def test_running_sync_reports_no_invented_progress(site):
     ))
     site.db.commit()
     page = _page(site)
-    assert "Synchronising with PatchMon" in page and "disabled>" in page
+    assert "Reading the host list" in page and "disabled>" in page
     assert "aria-valuenow" not in page and "progressbar" not in page
 
 

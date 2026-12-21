@@ -1,0 +1,10 @@
+{# Top-bar synchronisation pill, shown on every Security Centre page while a sync is queued or running. #}
+{% set active = live_sync.integrations|selectattr("state", "in", ["queued", "running"])|list %}
+<a class="sc-sync-pill" href="/security-centre" data-sync-pill data-sync-live='{{ live_sync|tojson }}'{% if not active %} hidden{% endif %}>{{ icon("loader-circle") }}<span class="max-sm:sr-only" data-sync-pill-label>{{ "Synchronising" if active|selectattr("state", "equalto", "running")|list else "Sync queued" }}</span></a>
+<template data-sync-toast>
+  <div class="sc-toast">
+    <span class="mt-0.5 text-good" data-toast-icon="good">{{ icon("circle-check", "size-4") }}</span><span class="mt-0.5 text-bad" data-toast-icon="bad">{{ icon("circle-x", "size-4") }}</span><span class="mt-0.5 text-muted" data-toast-icon="neutral">{{ icon("info", "size-4") }}</span>
+    <div class="min-w-0 flex-1"><strong class="block font-medium text-strong wrap-anywhere" data-toast-title></strong><span class="text-muted" data-toast-text></span> <a href="" data-toast-refresh>Refresh</a></div>
+    <button class="icon-btn size-7" type="button" aria-label="Dismiss" data-toast-close>{{ icon("x", "size-4") }}</button>
+  </div>
+</template>

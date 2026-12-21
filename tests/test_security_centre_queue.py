@@ -50,6 +50,11 @@ def _state(client, **values):
     client.db.commit()
 
 
+def _shown(client, path="/security-centre"):
+    """The synchronisation states visible without JavaScript: the button's, then the panel's."""
+    return re.findall(r'data-sync-when="(\w+)">', client.get(path).text)
+
+
 def _generation(client):
     return get_or_create_configuration(client.db).configuration_generation
 
@@ -67,8 +72,9 @@ def test_request_queues_without_contacting_patchmon_and_is_audited(ready):
     ready.db.commit()
     assert _request(ready) == "already_queued"
     assert ready.db.query(AuditLog).filter_by(action="security_centre_sync_requested").count() == 1
-    page = ready.get("/security-centre?sync=queued").text
-    assert "Synchronisation queued." in page and re.search(r'type="submit" disabled>.*Queued', page)
+    assert _shown(ready) == ["queued", "queued"] and 'data-sync-button="1" disabled>' in ready.get("/security-centre").text
+    for path in ("/security-centre", "/security-centre/patch-compliance"):
+        assert re.search(r'class="sc-sync-pill" href="/security-centre" [^>]*[^n]>.*Sync queued', ready.get(path).text)
 
 
 def test_request_is_not_saved_when_it_cannot_be_audited(ready, monkeypatch):
@@ -99,23 +105,27 @@ def test_running_phases_only_count_hosts_while_reading_packages(ready):
     _state(ready, progress_done=3, progress_total=9)
     row = _status(ready)
     assert (row["state"], row["phase"], row["processed"], row["total"]) == ("running", "packages", 3, 9)
-    assert row["started_at"].endswith("Z") and "Started 4 min ago" in ready.get("/security-centre").text
+    assert row["started_at"].endswith("Z") and "Started <span data-sync-started>4 min ago<" in ready.get("/security-centre").text
+    assert "Reading packages · 3 of 9 hosts" in ready.get("/security-centre").text and 'aria-valuenow="3"' in ready.get("/security-centre").text
     _state(ready, progress_done=9)
     row = _status(ready)
     assert (row["phase"], row["processed"], row["total"]) == ("saving", None, None)
+    page = ready.get("/security-centre").text
+    assert "Saving the import" in page and " of 9 hosts" not in page and "progressbar" not in page
+    assert _shown(ready) == ["running", "running"]
     assert _request(ready) == "already_running"
 
 
 def test_unclaimed_request_says_the_worker_may_not_be_running(ready):
     _request(ready)
     _state(ready, requested_at=datetime.utcnow() - timedelta(seconds=50))
-    assert _status(ready)["error_code"] is None
+    assert _status(ready)["error_code"] is None and _shown(ready)[-1] == "queued"
     _state(ready, requested_at=datetime.utcnow() - timedelta(seconds=70))
     row = _status(ready)
     assert row["state"] == "queued" and row["error_code"] == "worker_not_responding"
     assert row["error_summary"] == "Waiting for the sync worker. It may not be running."
     page = ready.get("/security-centre").text
-    assert row["error_summary"] in page and "worker or service logs" in page
+    assert row["error_summary"] in page and "worker or service logs" in page and _shown(ready)[-1] == "waiting"
     ready.user.role = "user"
     ready.db.commit()
     page = ready.get("/security-centre").text
@@ -164,7 +174,7 @@ def test_changed_settings_cancel_the_request_and_say_so(ready, change):
     ready.db.commit()
     row = _status(ready)
     assert row["state"] == "cancelled" and row["error_summary"] == "Sync request cancelled: settings changed"
-    assert "Sync request cancelled: settings changed" in ready.get("/security-centre").text
+    assert _shown(ready)[-1] == "cancelled" and row["error_summary"] in ready.get("/security-centre").text
     # It is not revived when the source is enabled again, and the message does not stay for ever.
     if change == "paused":
         set_source_enabled(ready.db, 1, True)
@@ -172,7 +182,7 @@ def test_changed_settings_cancel_the_request_and_say_so(ready, change):
         assert _status(ready)["state"] == "cancelled"
     get_or_create_configuration(ready.db).updated_at = datetime.utcnow() - timedelta(minutes=11)
     ready.db.commit()
-    assert _status(ready)["state"] != "cancelled"
+    assert _status(ready)["state"] != "cancelled" and "cancelled" not in _shown(ready)
 
 
 def test_unready_integrations_cannot_be_queued(ready):

@@ -7,6 +7,7 @@
 {% macro import_result(entry) %}{% if entry.result == "imported" %}<span class="chip chip-good">{{ icon("circle-check", "size-3") }}Imported</span>{% elif entry.result == "failed" %}<span class="chip chip-bad">{{ icon("circle-x", "size-3") }}Failed</span>{% else %}<span class="chip chip-muted">{{ icon("circle-help", "size-3") }}No evidence</span>{% endif %}{% endmacro %}
 {% macro no_evidence() %}<div class="empty">{{ icon("package", "size-6") }}<span class="empty-title">No package evidence retained</span><p>Kaya holds no package list for this host. One appears after its next successful import.</p></div>{% endmacro %}
 
+{% block topbar_session %}{% include "security_centre/_sync_pill.html" %}{% endblock %}
 {% block content %}
 {% set quiet = "bg-raised text-muted" %}
 {% set muted = "" if host.is_current else " text-muted" %}
@@ -220,4 +221,4 @@
 </div>
 {% endblock %}
 
-{% block extra_scripts %}<script src="/static/js/security_centre.js?v={{ asset_version }}" defer></script>{% endblock %}
+{% block extra_scripts %}<script src="/static/js/security_centre_sync.js?v={{ asset_version }}" defer></script><script src="/static/js/security_centre.js?v={{ asset_version }}" defer></script>{% endblock %}

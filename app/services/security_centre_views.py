@@ -61,6 +61,9 @@ SYNC_ERRORS = {
     "request_cancelled": "Sync request cancelled: settings changed",
 }
 SYNC_FAILED = "Synchronisation failed"
+SYNC_PHASES = {
+    "hosts": "Reading the host list", "packages": "Reading packages", "saving": "Saving the import",
+}
 WORKER_WAIT = timedelta(seconds=60)
 CANCELLED_SHOWN_FOR = timedelta(minutes=10)
 UNKNOWN_OS_LABEL = "Unknown operating system"
@@ -447,6 +450,13 @@ def sync_status(
     return result
 
 
+def sync_display(status: dict) -> str:
+    """Which of the page's ready-made synchronisation messages applies."""
+    if status["state"] == "queued" and status["error_code"]:
+        return "waiting"
+    return str(status["state"])
+
+
 def can_synchronise(source) -> bool:
     return bool(source["is_enabled"]) and source["validation_state"] == "validated"
 
@@ -474,6 +484,7 @@ def integration_view(
         "is_running": running,
         "is_queued": status["state"] == "queued",
         "sync": status,
+        "sync_display": sync_display(status),
         "started": relative_time(status["started_at"], now),
         "last_success_at": last_success,
         "last_success": relative_time(last_success, now),

@@ -51,6 +51,7 @@ from app.services.security_centre_views import (
     PATCH_FILTERS,
     ROWS_PER_PAGE,
     SORT_COLUMNS,
+    SYNC_PHASES,
     attention_list,
     can_synchronise,
     coverage_summary,
@@ -240,6 +241,26 @@ def _sync_statuses(db: Session, sources, now: datetime) -> dict[int, dict[str, o
     }
 
 
+def _json_time(value):
+    return value.isoformat(timespec="seconds") + "Z" if isinstance(value, datetime) else value
+
+
+def _live_sync(db: Session, sources, statuses: dict[int, dict[str, object]]) -> dict[str, object]:
+    """What the top-bar pill needs on each page. Same wording rules as the status endpoint."""
+    finished = dict(db.query(SecurityCentreSyncState.source_id, SecurityCentreSyncState.last_completed_at))
+    return {
+        "phases": SYNC_PHASES,
+        "integrations": [
+            {
+                "id": source["id"], "name": source["display_name"],
+                "last_finished_at": _json_time(finished.get(source["id"])),
+                **{key: _json_time(value) for key, value in statuses[source["id"]].items()},
+            }
+            for source in sources if source["provider_key"] == "patchmon"
+        ],
+    }
+
+
 def _module_state(db: Session) -> dict[str, object]:
     """Hosts, integrations and the freshness notice shared by both module pages."""
     configuration = get_or_create_configuration(db)
@@ -273,6 +294,8 @@ def _module_state(db: Session) -> dict[str, object]:
             "interval": interval_label(configuration.sync_interval_seconds),
             "summary": summary,
             "notice": overview_notice(summary, integrations),
+            "live_sync": _live_sync(db, sources, statuses),
+            "sync_phases": SYNC_PHASES,
         },
     }
 
@@ -492,6 +515,9 @@ def host_detail(
     can_map_asset = user.role == "admin" and can_view_asset
     asset = host.asset if can_view_asset else None
 
+    sources = _source_views(db)
+    live_sync = _live_sync(db, sources, _sync_statuses(db, sources, datetime.utcnow()))
+
     def link(**changes) -> str:
         values = {"tab": tab, **context["filters"], **changes}
         return f"/security-centre/hosts/{host.id}?" + urlencode({key: value for key, value in values.items() if value})
@@ -513,6 +539,7 @@ def host_detail(
             **context,
             "page_numbers": page_numbers(context["page"], context["pages"]),
             "link": link,
+            "live_sync": live_sync,
             "asset": {"id": asset.id, "name": asset.name, "tag": asset.asset_tag} if asset else None,
             "asset_id": host.asset_id if can_map_asset else None,
             "can_map_asset": can_map_asset,
@@ -789,12 +816,9 @@ def synchronisation_status(
     ]
     statuses = _sync_statuses(db, sources, datetime.utcnow())
 
-    def encode(value):
-        return value.isoformat(timespec="seconds") + "Z" if isinstance(value, datetime) else value
-
     return JSONResponse(
         {"integrations": [
-            {"id": source_id, **{key: encode(value) for key, value in status.items()}}
+            {"id": source_id, **{key: _json_time(value) for key, value in status.items()}}
             for source_id, status in statuses.items()
         ]},
         headers={"Cache-Control": "no-store"},

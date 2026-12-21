@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "security_centre/_macros.html" import chip, count, status_bar, sync_form %}
+{% from "security_centre/_macros.html" import chip, count, status_bar, sync_form, sync_panel %}
 {% from "components/guided_empty_state.html" import guided_empty_state %}
 
 {% macro stat_card(label, icon_name, tone, bar, value, unit, percent, note) %}
@@ -16,6 +16,7 @@
 </div>
 {% endmacro %}
 
+{% block topbar_session %}{% include "security_centre/_sync_pill.html" %}{% endblock %}
 {% block content %}
 {% set total = summary.total_hosts %}
 <div class="page-stack">
@@ -32,7 +33,7 @@
     {% endif %}
   </div>
 
-  {% if sync_message %}<div class="alert-info" role="status">{{ icon("info", "size-4 shrink-0") }}<div>{{ sync_message }}</div></div>{% endif %}
+  {% if sync_message %}<div class="alert-info" role="status" data-sync-message>{{ icon("info", "size-4 shrink-0") }}<div>{{ sync_message }}</div></div>{% endif %}
 
   {% if not integrations %}
   {{ guided_empty_state('shield-alert', 'Security Centre', 'No security sources configured', 'An administrator must configure and validate an approved source before Security Centre can display visibility data.', 'Security visibility is intentionally unavailable until an approved source is validated.', primary_url='/system/site-administration/security-centre' if user.role == 'admin' else none, primary_label='Open configuration' if user.role == 'admin' else none, guide_url='https://github.com/antybubbs/kaya/blob/main/docs/guides/security-centre.md') }}
@@ -122,22 +123,7 @@
             <div class="min-w-0 flex-1"><strong class="block font-semibold text-strong">{{ source.name }}</strong><span class="text-xs text-muted">PatchMon · read-only</span></div>
             {{ chip(source.display) }}
           </div>
-          {% if source.is_running %}
-          <div class="well grid gap-2 px-3.5 py-3 text-sm" role="status">
-            <div class="flex items-center gap-2 font-medium text-strong">{{ icon("loader-circle", "size-4 animate-spin text-accent motion-reduce:animate-none") }}Synchronising with PatchMon</div>
-            <div class="sc-progress" aria-hidden="true"><span></span></div>
-            <span class="text-xs text-muted">Started {{ source.started or local_time(source.sync.started_at, "short") }}. You can keep using Kaya; refresh this page to check progress.</span>
-          </div>
-          {% endif %}
-          {% if source.is_queued %}
-          {% if source.sync.error_code %}
-          <div class="alert-warn" role="status">{{ icon("triangle-alert", "size-4 shrink-0") }}<div>{{ source.sync.error_summary }}{% if user.role == "admin" %} Check Kaya's worker or service logs.{% endif %}</div></div>
-          {% else %}
-          <div class="alert-info" role="status">{{ icon("clock", "size-4 shrink-0") }}<div>Synchronisation queued. Refresh this page to check progress.</div></div>
-          {% endif %}
-          {% elif source.sync.state == "cancelled" %}
-          <div class="alert-neutral" role="status">{{ icon("circle-x", "size-4 shrink-0") }}<div>{{ source.sync.error_summary }}</div></div>
-          {% endif %}
+          {{ sync_panel(source, sync_phases, user.role == "admin") }}
           {% if source.health == "degraded" and notice.kind != "failed" %}<div class="alert-bad">{{ icon("circle-x", "size-4 shrink-0") }}<div>{{ source.error }}.</div></div>{% endif %}
           <dl class="kv">
             <div><dt>Last successful sync</dt><dd>{{ local_time(source.last_success_at, "daytime", "Never") }}{% if source.last_success %} <span class="text-muted">· {{ source.last_success }}</span>{% endif %}</dd></div>
@@ -219,4 +205,4 @@
 </div>
 {% endblock %}
 
-{% block extra_scripts %}<script src="/static/js/security_centre.js?v={{ asset_version }}" defer></script>{% endblock %}
+{% block extra_scripts %}<script src="/static/js/security_centre_sync.js?v={{ asset_version }}" defer></script><script src="/static/js/security_centre.js?v={{ asset_version }}" defer></script>{% endblock %}

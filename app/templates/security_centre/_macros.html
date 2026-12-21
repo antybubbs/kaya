@@ -19,10 +19,30 @@
 {%- endmacro %}
 
 {% macro sync_form(csrf_token, source, label, class="btn-secondary") %}
+{% set active = "running" if source.is_running else ("queued" if source.is_queued else "idle") %}
 <form method="post" action="/security-centre/sources/{{ source.id }}/sync">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <button class="{{ class }}" type="submit"{% if source.is_running or source.is_queued %} disabled{% endif %}>
-    {%- if source.is_running %}{{ icon("loader-circle", "size-4 animate-spin motion-reduce:animate-none") }}Synchronising…{% elif source.is_queued %}{{ icon("clock", "size-4") }}Queued{% else %}{{ icon("refresh-cw", "size-4") }}{{ label }}{% endif -%}
+  <button class="{{ class }}" type="submit" data-sync-button="{{ source.id }}"{% if active != "idle" %} disabled{% endif %}>
+    <span class="inline-flex items-center gap-2" data-sync-when="idle"{% if active != "idle" %} hidden{% endif %}>{{ icon("refresh-cw", "size-4") }}{{ label }}</span>
+    <span class="inline-flex items-center gap-2" data-sync-when="queued"{% if active != "queued" %} hidden{% endif %}>{{ icon("clock", "size-4") }}Queued</span>
+    <span class="inline-flex items-center gap-2" data-sync-when="running"{% if active != "running" %} hidden{% endif %}>{{ icon("loader-circle", "size-4 animate-spin motion-reduce:animate-none") }}Synchronising…</span>
   </button>
 </form>
+{% endmacro %}
+
+{# Progress for one integration. Every state is rendered; security_centre_sync.js only switches between them. #}
+{% macro sync_panel(source, phases, is_admin) %}
+{% set status = source.sync %}
+{% set shown = source.sync_display %}
+{% set measured = status.phase == "packages" %}
+<div class="contents" data-sync-panel="{{ source.id }}">
+  <div class="well grid gap-2 px-3.5 py-3 text-sm" data-sync-when="running"{% if shown != "running" %} hidden{% endif %}>
+    <div class="flex items-center gap-2 font-medium text-strong">{{ icon("loader-circle", "size-4 shrink-0 animate-spin text-accent motion-reduce:animate-none") }}<span data-sync-phase>{{ phases.get(status.phase, "Synchronising") }}{% if measured %} · {{ status.processed }} of {{ status.total }} hosts{% endif %}</span></div>
+    <div class="sc-progress{% if measured %} is-measured{% endif %}" data-sync-bar{% if measured %} role="progressbar" aria-label="Hosts read" aria-valuemin="0" aria-valuenow="{{ status.processed }}" aria-valuemax="{{ status.total }}"{% endif %}><span{% if measured %} style="width: {{ (100 * status.processed / status.total)|round(1) }}%"{% endif %}></span></div>
+    <span class="text-xs text-muted">Started <span data-sync-started>{{ source.started or "just now" }}</span>. You can keep using Kaya.<noscript> Refresh this page to check progress.</noscript></span>
+  </div>
+  <div class="alert-info" data-sync-when="queued"{% if shown != "queued" %} hidden{% endif %}>{{ icon("clock", "size-4 shrink-0") }}<div>Synchronisation queued. It normally starts within a few seconds.<noscript> Refresh this page to check progress.</noscript></div></div>
+  <div class="alert-warn" data-sync-when="waiting"{% if shown != "waiting" %} hidden{% endif %}>{{ icon("triangle-alert", "size-4 shrink-0") }}<div>Waiting for the sync worker. It may not be running.{% if is_admin %} Check Kaya's worker or service logs.{% endif %}</div></div>
+  <div class="alert-neutral" data-sync-when="cancelled"{% if shown != "cancelled" %} hidden{% endif %}>{{ icon("circle-x", "size-4 shrink-0") }}<div>Sync request cancelled: settings changed</div></div>
+</div>
 {% endmacro %}

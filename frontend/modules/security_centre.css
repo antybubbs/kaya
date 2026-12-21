@@ -41,6 +41,12 @@
   .sc-progress { @apply relative h-1.5 overflow-hidden rounded-full bg-raised; }
   .sc-progress > span { @apply absolute inset-y-0 w-2/5 rounded-full bg-accent; animation: sc-progress 1.6s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) { .sc-progress > span { @apply w-full opacity-50; animation: none; } }
+  /* only while hosts are being counted: the width comes from the page */
+  .sc-progress.is-measured > span { @apply left-0 opacity-100; animation: none; }
+
+  /* synchronisation results, matching the app's update notice */
+  .sc-toasts { @apply fixed bottom-4 right-4 z-50 grid w-[min(22rem,100vw-2rem)] gap-2; }
+  .sc-toast { @apply flex items-start gap-3 rounded-xl border border-line bg-panel px-4 py-3 text-sm text-fg shadow-pop; }
 
   /* rows open their host through security_centre.js; the host name is the real link */
   .sc-host-table { @apply relative; }

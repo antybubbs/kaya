@@ -15,6 +15,7 @@
 </div>
 {% endmacro %}
 
+{% block topbar_session %}{% include "security_centre/_sync_pill.html" %}{% endblock %}
 {% block content %}
 {% set total = summary.total_hosts %}
 <div class="page-stack">
@@ -146,4 +147,4 @@
 </div>
 {% endblock %}
 
-{% block extra_scripts %}<script src="/static/js/security_centre.js?v={{ asset_version }}" defer></script>{% endblock %}
+{% block extra_scripts %}<script src="/static/js/security_centre_sync.js?v={{ asset_version }}" defer></script><script src="/static/js/security_centre.js?v={{ asset_version }}" defer></script>{% endblock %}
