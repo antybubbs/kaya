@@ -28,6 +28,20 @@
     });
   });
 
+  // Show that a connection test is under way: it can take up to half a minute.
+  document.querySelectorAll("button[data-busy-label]").forEach((button) => {
+    const label = button.querySelector("span");
+    const idle = label.textContent;
+    button.form.addEventListener("submit", () => {
+      button.disabled = true;
+      label.textContent = button.dataset.busyLabel;
+    });
+    window.addEventListener("pageshow", () => {
+      button.disabled = false;
+      label.textContent = idle;
+    });
+  });
+
   // Open a host from anywhere on its row, leaving links, controls and text selection alone.
   document.querySelectorAll("tr[data-row-link]").forEach((row) => {
     const link = row.querySelector("a.sc-host-link");

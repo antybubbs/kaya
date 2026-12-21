@@ -1,12 +1,177 @@
 {% extends "base.html" %}
+{% from "security_centre/_macros.html" import chip %}
+{% set action = "/system/site-administration/security-centre" %}
+
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endmacro %}
+{% macro test_button(label, class) %}<button class="{{ class }}" type="submit" data-busy-label="Testing…">{{ icon("plug", "size-4") }}<span>{{ label }}</span></button>{% endmacro %}
+
+{# Shared by the add form and the replace form. A stored secret is never sent back to the page. #}
+{% macro credential_fields(prefix) %}
+<div class="field content-start"><label class="field-label" for="{{ prefix }}-api-key">API key</label><input id="{{ prefix }}-api-key" class="mono" name="api_key" maxlength="200" autocomplete="off" spellcheck="false" placeholder="patchmon_ae_…" required></div>
+<div class="field"><label class="field-label" for="{{ prefix }}-api-secret">API secret</label><input id="{{ prefix }}-api-secret" type="password" name="api_secret" maxlength="4096" autocomplete="new-password" required><span class="field-help">Encrypted when saved. It's never shown again.</span></div>
+{% endmacro %}
+{% macro advanced_fields(prefix, network_scope, keeps_ca, open) %}
+<details class="well sc-disclosure sm:col-span-2"{% if open %} open{% endif %}>
+  <summary>{{ icon("sliders-horizontal", "size-4 text-muted") }}<span class="flex-1">Advanced connection options</span><span class="text-xs font-normal text-muted max-sm:hidden">Private networks, custom CA</span>{{ icon("chevron-down", "size-4 text-muted") }}</summary>
+  <div class="mt-4 grid gap-4">
+    <div class="field"><label class="field-label" for="{{ prefix }}-scope">Approved private network ranges</label><input id="{{ prefix }}-scope" class="mono" name="network_scope" maxlength="4096" value="{{ network_scope }}" placeholder="10.10.20.0/24" autocomplete="off"><span class="field-help">Only needed if PatchMon is on a private address. Kaya refuses private addresses that aren't listed here. Separate ranges with commas.</span></div>
+    <div class="field"><label class="field-label" for="{{ prefix }}-ca">Custom CA certificate (PEM)</label><textarea id="{{ prefix }}-ca" class="mono" name="ca_bundle" maxlength="20000" rows="4" placeholder="-----BEGIN CERTIFICATE-----"></textarea><span class="field-help">Optional, for an internal certificate authority. Certificates are always verified.{% if keeps_ca %} Leave empty to keep any certificate already stored.{% endif %}</span></div>
+  </div>
+</details>
+{% endmacro %}
+
 {% block content %}
-<div class="topbar"><div><h1>Security Centre configuration</h1><p class="muted">Configure approved security visibility sources. Security Centre remains inactive until a supported source is validated.</p></div></div>
-{% if message %}<div class="success" role="status">{{ message }}</div>{% endif %}
-{% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
-<section class="panel"><h2>Lifecycle</h2><p><strong>{{ configuration.lifecycle_state|replace('_', ' ')|title }}</strong></p><p class="muted">Configure and validate at least one enabled PatchMon source, then explicitly activate Security Centre. Disabling the module pauses polling without deleting retained evidence.</p>
-{% if configuration.lifecycle_state == 'active' %}<form method="post" action="/system/site-administration/security-centre" class="inline-actions"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="operation" value="disable"><input type="hidden" name="sync_interval_seconds" value="{{ configuration.sync_interval_seconds }}"><input type="hidden" name="retention_days" value="{{ configuration.retention_days }}"><button class="button secondary" type="submit">Disable Security Centre</button></form>
-{% elif sources|selectattr('is_enabled')|selectattr('validation_state', 'equalto', 'validated')|list %}<form method="post" action="/system/site-administration/security-centre" class="inline-actions"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="operation" value="activate"><input type="hidden" name="sync_interval_seconds" value="{{ configuration.sync_interval_seconds }}"><input type="hidden" name="retention_days" value="{{ configuration.retention_days }}"><button class="button" type="submit">Activate Security Centre</button></form>
-{% else %}<p class="muted">Activation is unavailable until an enabled source has passed connection validation.</p>{% endif %}</section>
-<section class="panel"><h2>PatchMon integration</h2><form method="post" action="/system/site-administration/security-centre"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="provider_key" value="patchmon"><div class="form-grid"><label>Integration key<input name="source_key" maxlength="80" pattern="(?:[A-Za-z0-9_]|-)+" value="{{ form_values.get('source_key', '') }}" autocomplete="off" required></label><label>Integration name<input name="display_name" maxlength="120" value="{{ form_values.get('display_name', '') }}" required></label><label>PatchMon server URL<input name="endpoint_url" maxlength="500" value="{{ form_values.get('endpoint_url', '') }}" placeholder="https://patchmon.example.invalid" required></label><label>API key<input name="api_key" maxlength="200" autocomplete="off" placeholder="patchmon_ae_…"></label><label>API secret<input name="api_secret" type="password" maxlength="4096" autocomplete="new-password"><span class="muted">Use a PatchMon Integration API credential with host:get only. Stored encrypted and never repopulated.</span></label><label>Approved private network CIDRs<input name="network_scope" maxlength="4096" value="{{ form_values.get('network_scope', '') }}" placeholder="192.168.1.0/24"></label><label class="wide">Approved private CA PEM<textarea name="ca_bundle" maxlength="20000" rows="4"></textarea><span class="muted">Optional. TLS verification remains enabled.</span></label><label>Sync interval (seconds)<input name="sync_interval_seconds" type="number" min="60" max="86400" value="{{ form_values.get('sync_interval_seconds', configuration.sync_interval_seconds) }}"></label><label>Retention (days)<input name="retention_days" type="number" min="1" max="3650" value="{{ form_values.get('retention_days', configuration.retention_days) }}"></label></div><p class="muted">Saving a source keeps it disabled until Test connection succeeds. Use the source action below to enable or disable polling independently.</p><div class="button-row"><button class="btn-primary" type="submit" name="operation" value="save">Save source</button><button class="button secondary" type="submit" name="operation" value="test" formaction="/system/site-administration/security-centre/test">Test connection</button></div></form></section>
-<section class="panel"><h2>Configured sources</h2>{% if sources %}<table><thead><tr><th>Name</th><th>Provider</th><th>State</th><th>Last success</th><th>Actions</th></tr></thead><tbody>{% for source in sources %}<tr><td>{{ source.display_name }}</td><td>{{ source.provider_key }}</td><td>{{ source.validation_state|replace('_', ' ')|title }}{% if source.validation_error %}<small class="muted">{{ source.validation_error }}</small>{% endif %}</td><td>{{ source.last_success_at or 'Never' }}</td><td><div class="inline-actions"><form method="post" action="/system/site-administration/security-centre/test"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="provider_key" value="{{ source.provider_key }}"><input type="hidden" name="source_key" value="{{ source.source_key }}"><input type="hidden" name="display_name" value="{{ source.display_name }}"><button class="button secondary" type="submit">Test current</button></form><form method="post" action="/system/site-administration/security-centre/sources/{{ source.id }}/enabled"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="enabled" value="{{ 'false' if source.is_enabled else 'true' }}"><button class="button secondary" type="submit">{{ 'Disable source' if source.is_enabled else 'Enable source' }}</button></form><form method="post" action="/system/site-administration/security-centre/sources/{{ source.id }}/remove"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button danger" type="submit">Remove</button></form></div></td></tr>{% endfor %}</tbody></table>{% else %}<p class="muted">No sources configured. Security Centre is disabled.</p>{% endif %}</section>
+<div class="page-stack">
+  <div class="grid gap-3">
+    <a class="inline-flex items-center gap-1.5 justify-self-start text-sm" href="/system/site-administration">{{ icon("arrow-left", "size-4") }}Site Administration</a>
+    <div class="page-header">
+      <div class="min-w-0 flex-1 basis-80"><h1 class="page-title">Security Centre</h1><p class="page-desc">Connect security sources, activate the module and choose who can see it. Kaya only reads from sources; it never changes them.</p></div>
+      {{ chip(lifecycle) }}
+    </div>
+  </div>
+
+  {% if focused is none and not add_open %}
+  {% if message %}<div class="alert-good" role="status">{{ icon("circle-check", "size-4 shrink-0") }}<div>{{ message }}</div></div>{% endif %}
+  {% if error %}<div class="alert-bad" role="alert">{{ icon("circle-x", "size-4 shrink-0") }}<div>{{ error }}</div></div>{% endif %}
+  {% endif %}
+
+  <div class="panel-split">
+    <div class="page-stack">
+      <section class="card" aria-labelledby="sc-integrations">
+        <div class="card-header"><div class="min-w-0 flex-1"><h2 class="card-title" id="sc-integrations">Integrations</h2><p class="card-desc">Sources Security Centre reads from. Credentials are encrypted and never shown again.</p></div></div>
+        {% if not sources %}
+        <div class="empty">{{ icon("plug", "size-6") }}<span class="empty-title">No integrations yet</span><p class="max-w-md">Add a PatchMon integration to start importing patch status. Nothing is contacted until you test the connection.</p></div>
+        {% endif %}
+
+        {% for source in sources %}
+        {% set is_patchmon = source.provider_key == "patchmon" %}
+        {% set is_focused = focused == source.id %}
+        <article class="card-body grid gap-4 border-b border-line" id="integration-{{ source.id }}" aria-label="{{ source.display_name }}">
+          <div class="flex flex-wrap items-start gap-3">
+            <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-raised text-muted">{{ icon("plug", "size-4") }}</span>
+            <div class="min-w-0 flex-1 basis-52">
+              <div class="flex flex-wrap items-center gap-2"><strong class="font-semibold text-strong wrap-anywhere">{{ source.display_name }}</strong>{{ chip(source.display) }}</div>
+              <span class="text-xs text-muted wrap-anywhere">{{ "PatchMon" if is_patchmon else source.provider_key }} · key <span class="mono">{{ source.source_key }}</span>{% if source.host %} · <span class="mono">{{ source.host }}</span>{% endif %}</span>
+            </div>
+            {% if is_patchmon %}
+            <form class="flex items-center gap-2" method="post" action="{{ action }}/sources/{{ source.id }}/enabled">
+              {{ csrf() }}<input type="hidden" name="enabled" value="{{ 'false' if source.is_enabled else 'true' }}">
+              <span class="text-xs text-muted" aria-hidden="true">Polling {{ "on" if source.is_enabled else "off" }}</span>
+              <button class="switch sc-switch" type="submit" role="switch" aria-checked="{{ 'true' if source.is_enabled else 'false' }}" aria-label="Polling for {{ source.display_name }}"{% if not source.is_validated %} disabled title="Test the connection first"{% endif %}></button>
+            </form>
+            {% endif %}
+          </div>
+
+          {% if is_focused and message %}<div class="alert-good" role="status">{{ icon("circle-check", "size-4 shrink-0") }}<div>{{ message }}</div></div>{% endif %}
+          {% if is_focused and error %}<div class="alert-bad" role="alert">{{ icon("circle-x", "size-4 shrink-0") }}<div>{{ error }}</div></div>
+          {% elif source.validation_error %}<div class="alert-bad">{{ icon("circle-x", "size-4 shrink-0") }}<div>{{ source.validation_error }}</div></div>{% endif %}
+          {% if is_patchmon and source.is_validated and not source.is_enabled and not source.last_success_at %}
+          <div class="alert-info">{{ icon("info", "size-4 shrink-0") }}<div class="flex min-w-0 flex-1 flex-wrap items-center gap-3"><span class="min-w-0 flex-1 basis-52">Connection verified. Save to turn on polling.</span>
+            <form method="post" action="{{ action }}/sources/{{ source.id }}/enabled">{{ csrf() }}<input type="hidden" name="enabled" value="true"><button class="btn-primary btn-sm" type="submit">{{ icon("check", "size-4") }}Save and enable</button></form></div></div>
+          {% endif %}
+
+          <div class="panel-pair sc-facts">
+            <dl class="kv well"><div><dt>Validation</dt><dd>{% if source.is_validated %}Passed {{ local_time(source.last_validated_at, "short", "") }}{% else %}Not passed{% endif %}</dd></div><div><dt>Last successful sync</dt><dd>{{ local_time(source.last_success_at, "daytime", "Never") }}</dd></div></dl>
+            <dl class="kv well"><div><dt>API credential</dt><dd>{% if source.has_credentials %}<span class="inline-flex items-center gap-1.5">{{ icon("lock", "size-3.5 text-muted") }}Stored, encrypted</span>{% else %}Not stored{% endif %}</dd></div>{% if is_patchmon %}<div><dt>Scope needed</dt><dd class="mono">host:get</dd></div>{% endif %}</dl>
+          </div>
+
+          <div class="sc-actions">
+            {% if is_patchmon %}
+            {% if source.has_credentials %}
+            <form method="post" action="{{ action }}/test">{{ csrf() }}<input type="hidden" name="provider_key" value="patchmon"><input type="hidden" name="source_key" value="{{ source.source_key }}"><input type="hidden" name="display_name" value="{{ source.display_name }}">{{ test_button("Test connection", "btn-secondary btn-sm") }}</form>
+            {% endif %}
+            <details{% if is_focused and form_values.get("replacing") %} open{% endif %}>
+              <summary class="btn-secondary btn-sm">{{ icon("key-round", "size-4") }}Replace credentials</summary>
+              <form class="well form-grid" method="post" action="{{ action }}/test">
+                {{ csrf() }}<input type="hidden" name="provider_key" value="patchmon"><input type="hidden" name="source_key" value="{{ source.source_key }}"><input type="hidden" name="display_name" value="{{ source.display_name }}">
+                <p class="text-sm text-muted sm:col-span-2">Enter a new key and secret; the stored ones can't be displayed. Kaya tests them, then polling stays off until you enable it again.</p>
+                {{ credential_fields("replace-" ~ source.id) }}
+                <div class="field sm:col-span-2"><label class="field-label" for="replace-{{ source.id }}-url">PatchMon server URL</label><input id="replace-{{ source.id }}-url" type="url" name="endpoint_url" maxlength="500" value="{{ source.endpoint_url or '' }}" placeholder="https://patchmon.example.invalid" required><span class="field-help">Change this only if PatchMon has moved.</span></div>
+                {{ advanced_fields("replace-" ~ source.id, source.network_scope|join(", "), true, false) }}
+                <div class="sm:col-span-2">{{ test_button("Save and test", "btn-primary btn-sm") }}</div>
+              </form>
+            </details>
+            {% endif %}
+            <details>
+              <summary class="btn-danger-soft btn-sm">{{ icon("trash-2", "size-4") }}Remove</summary>
+              <div class="alert-bad">{{ icon("triangle-alert", "size-4 shrink-0") }}
+                <div class="grid min-w-0 flex-1 gap-3">
+                  <p><strong>Remove {{ source.display_name }}?</strong> Kaya deletes its stored credential, imported hosts, package evidence, history and asset links. This can't be undone.{% if is_active and source.is_enabled and sources|selectattr("is_enabled")|list|length == 1 %} Security Centre is switched off too, because no other enabled integration remains.{% endif %} To stop polling but keep the evidence, turn polling off instead.</p>
+                  <form method="post" action="{{ action }}/sources/{{ source.id }}/remove">{{ csrf() }}<button class="btn-danger btn-sm" type="submit">Remove integration</button></form>
+                </div>
+              </div>
+            </details>
+          </div>
+        </article>
+        {% endfor %}
+
+        <details class="card-body sc-disclosure" id="add-integration"{% if add_open or not sources %} open{% endif %}>
+          <summary>{{ icon("plus", "size-4") }}<span class="flex-1">Add integration</span>{{ icon("chevron-down", "size-4 text-muted") }}</summary>
+          <form class="form-grid mt-4" method="post" action="{{ action }}/test">
+            {{ csrf() }}<input type="hidden" name="provider_key" value="patchmon"><input type="hidden" name="new_source" value="true">
+            <div class="well flex items-center gap-3 sm:col-span-2">{{ icon("plug", "size-4 text-accent") }}<div><strong class="block text-sm font-medium text-strong">PatchMon</strong><span class="text-xs text-muted">Patch status and package evidence, read-only</span></div></div>
+            <div class="field"><label class="field-label" for="add-name">Integration name</label><input id="add-name" name="display_name" maxlength="120" value="{{ form_values.get('display_name', '') if add_open else '' }}" required><span class="field-help">Shown across Security Centre.</span></div>
+            <div class="field"><label class="field-label" for="add-key">Integration key</label><input id="add-key" class="mono" name="source_key" maxlength="80" pattern="(?:[A-Za-z0-9_]|-)+" value="{{ form_values.get('source_key', '') if add_open else '' }}" autocomplete="off" required><span class="field-help">Letters, numbers, - and _. Can't be changed later.</span></div>
+            <div class="field sm:col-span-2"><label class="field-label" for="add-url">PatchMon server URL</label><input id="add-url" type="url" name="endpoint_url" maxlength="500" pattern="https://.*" title="Start with https://" placeholder="https://patchmon.example.invalid" required><span class="field-help">The HTTPS address only, without a path.</span></div>
+            {{ credential_fields("add") }}
+            <div class="alert-info sm:col-span-2">{{ icon("info", "size-4 shrink-0") }}<div>In PatchMon, create an <strong>Integration API</strong> credential with only the <span class="mono">host:get</span> scope. Kaya needs nothing else and never calls write or remediation endpoints.</div></div>
+            {{ advanced_fields("add", form_values.get("network_scope", "") if add_open else "", false, add_open and form_values.get("network_scope")) }}
+            {% if add_open %}<div class="alert-bad sm:col-span-2" role="alert">{{ icon("circle-x", "size-4 shrink-0") }}<div>{{ error }} Enter the server URL, API key and secret again.</div></div>{% endif %}
+            <div class="flex flex-wrap items-center gap-3 border-t border-line pt-4 sm:col-span-2"><span class="flex-1 basis-52 text-xs text-muted">Step 1 of 2. Testing saves the details with polling off. If the test passes, step 2 is <strong>Save and enable</strong>.</span>{{ test_button("Test connection", "btn-primary") }}</div>
+          </form>
+        </details>
+      </section>
+
+      <section class="card" aria-labelledby="sc-status">
+        <div class="card-header"><div class="min-w-0 flex-1"><h2 class="card-title" id="sc-status">Module status</h2><p class="card-desc">Security Centre appears in navigation only while active, and only for users with access.</p></div></div>
+        <div class="card-body flex flex-wrap items-center gap-4">
+          <span class="grid size-8 shrink-0 place-items-center rounded-lg {{ 'bg-good-soft text-good-text' if is_active else 'bg-raised text-muted' }}">{{ icon("power", "size-4") }}</span>
+          <div class="min-w-0 flex-1 basis-52"><strong class="block font-semibold text-strong">Security Centre is {{ "active" if is_active else "inactive" }}</strong><span class="text-sm text-muted">{% if is_active %}{{ member_count }} user{{ " has" if member_count == 1 else "s have" }} access. Disabling pauses polling and keeps the evidence.{% else %}Hidden from navigation, with no external requests. Retained evidence is kept.{% endif %}</span></div>
+          <form method="post" action="{{ action }}">{{ csrf() }}<input type="hidden" name="sync_interval_seconds" value="{{ configuration.sync_interval_seconds }}"><input type="hidden" name="retention_days" value="{{ configuration.retention_days }}">
+            {% if is_active %}<input type="hidden" name="operation" value="disable"><button class="btn-secondary" type="submit">Disable Security Centre</button>
+            {% else %}<input type="hidden" name="operation" value="activate"><button class="btn-primary" type="submit"{% if not can_activate %} disabled aria-describedby="sc-activate-why"{% endif %}>Activate Security Centre</button>{% endif %}
+          </form>
+        </div>
+        {% if not is_active and not can_activate %}<div class="card-footer" id="sc-activate-why">{{ icon("info", "size-3.5") }}Available once an enabled integration has passed its connection test.</div>{% endif %}
+      </section>
+
+      <section class="card" aria-labelledby="sc-members">
+        <div class="card-header"><div class="min-w-0 flex-1"><h2 class="card-title" id="sc-members">Who can use Security Centre</h2><p class="card-desc">A separate module permission. Administrator status alone doesn't grant access.</p></div><a class="btn-ghost btn-sm" href="/team/users">{{ icon("users", "size-4") }}Team › Users</a></div>
+        <div class="table-wrap">
+          <table class="table" data-table-enhance="off">
+            <thead><tr><th scope="col">User</th><th scope="col" class="max-sm:hidden">Kaya role</th><th scope="col">Access</th>{% if is_active %}<th scope="col" class="max-sm:hidden"><span class="sr-only">Change</span></th>{% endif %}</tr></thead>
+            <tbody>{% for member in members %}<tr><td class="whitespace-normal"><strong class="block font-medium text-strong wrap-anywhere">{{ member.name }}</strong>{% if member.email != member.name %}<span class="text-xs text-muted wrap-anywhere">{{ member.email }}</span>{% endif %}</td><td class="text-muted max-sm:hidden">{{ member.role|capitalize }}</td><td>{% if member.has_access %}<span class="chip chip-good">{{ icon("circle-check", "size-3") }}Has access</span>{% else %}<span class="chip chip-muted">{{ icon("circle-dashed", "size-3") }}No access</span>{% endif %}{% if is_active %}<a class="mt-1 block text-xs sm:hidden" href="/team/users/{{ member.id }}/edit" aria-label="Change access for {{ member.name }}">Change</a>{% endif %}</td>{% if is_active %}<td class="max-sm:hidden"><a href="/team/users/{{ member.id }}/edit" aria-label="Change access for {{ member.name }}">Change</a></td>{% endif %}</tr>{% endfor %}</tbody>
+          </table>
+        </div>
+        {% if not is_active %}<div class="card-footer">{{ icon("info", "size-3.5") }}Access can be changed once Security Centre is active.</div>{% endif %}
+      </section>
+
+      <section class="card" aria-labelledby="sc-schedule">
+        <div class="card-header"><div class="min-w-0 flex-1"><h2 class="card-title" id="sc-schedule">Synchronisation and retention</h2><p class="card-desc">Applies to every integration.</p></div></div>
+        <form class="card-body form-grid" method="post" action="{{ action }}">
+          {{ csrf() }}<input type="hidden" name="operation" value="save">
+          <div class="field content-start"><label class="field-label" for="sc-interval">Synchronise every</label><select id="sc-interval" name="sync_interval_seconds">{% for value, label in intervals %}<option value="{{ value }}"{% if value == configuration.sync_interval_seconds %} selected{% endif %}>{{ label }}</option>{% endfor %}</select><span class="field-help">Data is marked stale after two missed intervals.</span></div>
+          <div class="field content-start"><label class="field-label" for="sc-retention">Keep evidence for (days)</label><input id="sc-retention" name="retention_days" type="number" min="1" max="3650" value="{{ configuration.retention_days }}" required><span class="field-help">Older imports, including failed ones, are deleted automatically.</span></div>
+          <div class="sm:col-span-2"><button class="btn-secondary" type="submit">Save settings</button></div>
+        </form>
+      </section>
+    </div>
+
+    <aside class="card sc-checklist" aria-labelledby="sc-steps">
+      <div class="card-header"><div class="min-w-0 flex-1"><h2 class="card-title" id="sc-steps">Setup checklist</h2><p class="card-desc">{{ steps|selectattr("done")|list|length }} of {{ steps|length }} complete</p></div></div>
+      <ol class="grid gap-1 p-3">
+        {% for step in steps %}
+        <li class="sc-step{% if step.is_next %} is-next{% endif %}"{% if step.is_next %} aria-current="step"{% endif %}>
+          <span class="sc-step-mark{% if step.done %} is-done{% endif %}">{% if step.done %}{{ icon("check", "size-3.5") }}<span class="sr-only">Done: </span>{% else %}{{ loop.index }}{% endif %}</span>
+          <span class="min-w-0 flex-1"><strong class="block text-sm font-medium text-strong">{{ step.title }}</strong><span class="text-xs text-muted">{{ step.description }}</span></span>
+          {% if step.is_next %}<span class="chip chip-accent">Next</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+      <div class="card-footer"><a class="inline-flex items-center gap-1.5" href="https://github.com/antybubbs/kaya/blob/main/docs/guides/security-centre.md" target="_blank" rel="noopener noreferrer">{{ icon("book-open", "size-3.5") }}Read the Security Centre guide</a></div>
+    </aside>
+  </div>
+</div>
 {% endblock %}
+
+{% block extra_scripts %}<script src="/static/js/security_centre.js?v={{ asset_version }}" defer></script>{% endblock %}

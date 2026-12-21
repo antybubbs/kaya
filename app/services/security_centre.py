@@ -115,6 +115,7 @@ def redacted_source(source: SecurityCentreSource) -> dict[str, object]:
         "display_name": source.display_name,
         "is_enabled": source.is_enabled,
         "validation_state": source.validation_state,
+        "validation_method": source.validation_method,
         "capabilities": capabilities if isinstance(capabilities, list) else [],
         "last_validated_at": source.last_validated_at,
         "has_credentials": bool(source.encrypted_credentials),

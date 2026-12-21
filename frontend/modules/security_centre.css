@@ -35,6 +35,8 @@
 
   /* top-bar synchronisation pill */
   .sc-sync-pill { @apply inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-accent-line bg-accent-soft px-2.5 text-xs font-medium text-accent-text no-underline; }
+  /* a long page name shortens before the pill does */
+  .topbar-session-tabs:has(> .sc-sync-pill:not([hidden])) { @apply flex-none; }
   .sc-sync-pill > svg { @apply size-3.5 shrink-0 animate-spin motion-reduce:animate-none; }
 
   /* indeterminate progress: a sync is running, but no completion figure is known */
@@ -99,6 +101,27 @@
   .sc-line-security { stroke: var(--ui-bad); }
   .sc-key-total { @apply inline-block h-1.5 w-4 bg-warn; }
   .sc-key-security { @apply inline-block h-0.5 w-4 bg-bad; }
+
+  /* Site Administration: polling switch, inline panels and the setup checklist */
+  .sc-switch[aria-checked=true] { @apply bg-accent; }
+  .sc-switch[aria-checked=true]::before { @apply translate-x-4; }
+  .sc-switch:disabled { @apply cursor-not-allowed opacity-50; }
+  .page-stack > .grid > .page-header { @apply mb-0; }
+  .sc-facts { @apply gap-4; }
+  .sc-facts > .kv { @apply py-1; }
+  .sc-facts > .kv > div { @apply py-2 sm:grid-cols-[7rem_minmax(0,1fr)]; }
+  .sc-actions { @apply flex flex-wrap items-start gap-2; }
+  .sc-actions > details[open] { @apply order-1 grid w-full gap-3; }
+  .sc-actions > details > summary { @apply w-fit list-none; }
+  .sc-disclosure > summary { @apply flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-strong; }
+  :is(.sc-actions, .sc-disclosure) summary::-webkit-details-marker { display: none; }
+  .sc-disclosure[open] > summary > svg:last-child { @apply rotate-180; }
+  .sc-checklist { @apply self-start; }
+  .sc-step { @apply flex items-center gap-3 rounded-lg px-3 py-2.5; }
+  .sc-step.is-next { @apply bg-accent-soft; }
+  .sc-step-mark { @apply grid size-7 shrink-0 place-items-center rounded-full border border-line text-xs font-semibold text-muted; }
+  .sc-step-mark.is-done { @apply border-good-line bg-good-soft text-good-text; }
+  @media (min-width: 1180px) { .sc-checklist { @apply sticky top-20; } }
 
   /* host lists: a table on wide screens, stacked row cards on phones */
   .sc-host-cards { @apply hidden; }

@@ -38,6 +38,15 @@ SOURCE_DISPLAY = {
     "unvalidated": {"label": "Not validated", "chip": "chip-muted", "icon": "circle-dashed"},
     "awaiting synchronisation": {"label": "Awaiting first sync", "chip": "chip-muted", "icon": "clock"},
 }
+LIFECYCLE_DISPLAY = {
+    "active": {"label": "Active", "chip": "chip-good", "icon": "circle-check"},
+    "degraded": {"label": "Degraded", "chip": "chip-warn", "icon": "triangle-alert"},
+    "paused": {"label": "Paused", "chip": "chip-muted", "icon": "circle-dashed"},
+    "revalidation_required": {"label": "Needs revalidation", "chip": "chip-warn", "icon": "triangle-alert"},
+    "setup_required": {"label": "Setup required", "chip": "chip-muted", "icon": "circle-dashed"},
+    "disabled": {"label": "Inactive", "chip": "chip-muted", "icon": "circle-dashed"},
+}
+SYNC_INTERVALS = (300, 900, 1800, 3600, 21600, 43200, 86400)
 COVERAGE_LABELS = {
     "empty": "No hosts imported",
     "complete": "Current",
@@ -392,6 +401,26 @@ def quick_filters(views: list[dict]) -> list[dict[str, object]]:
     return [
         {"key": "", "label": "All hosts", "dot": "", "count": len(views), "note": f"{len(current)} reporting current data"},
         card("security", "security_updates"), card("other", "total_updates"), card("ok", "total_updates"),
+    ]
+
+
+def setup_steps(sources: list[dict], *, ready: bool, active: bool, member_count: int) -> list[dict[str, object]]:
+    """The setup checklist, ticked from what is actually stored. The first open step is the next one."""
+    patchmon = [source for source in sources if source["provider_key"] == "patchmon"]
+    steps = [
+        ("Add an integration", "Choose PatchMon as the source", bool(patchmon)),
+        ("Enter connection details", "Server URL and API credential",
+         any(source["has_credentials"] and source["endpoint_url"] for source in patchmon)),
+        ("Test the connection", "Kaya checks the certificate, credential and response",
+         any(source["validation_state"] == "validated" for source in patchmon)),
+        ("Enable the integration", "Turns on polling", ready),
+        ("Activate Security Centre", "Adds it to navigation", active),
+        ("Assign module permissions", "Choose who can see it", active and member_count > 0),
+    ]
+    following = next((index for index, step in enumerate(steps) if not step[2]), None)
+    return [
+        {"title": title, "description": description, "done": done, "is_next": index == following}
+        for index, (title, description, done) in enumerate(steps)
     ]
 
 

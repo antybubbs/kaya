@@ -4,7 +4,7 @@ import json
 import re
 from collections import Counter
 from datetime import datetime, timedelta
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
@@ -17,7 +17,10 @@ from sqlalchemy.orm import Session
 from app.core.csrf import csrf_context, validate_csrf_token
 from app.core.templating import templates
 from app.db.session import get_db
-from app.models.models import HardwareAsset, SecurityCentreConfiguration, SecurityCentrePatchMonHost, SecurityCentreSource, SecurityCentreSyncState
+from app.models.models import (
+    HardwareAsset, SecurityCentreConfiguration, SecurityCentrePatchMonHost, SecurityCentreSource, SecurityCentreSyncState,
+    User, UserModulePermission,
+)
 from app.routers.auth import require_admin, require_module_access, require_user
 from app.services.audit import write_audit
 from app.services.client_ip import client_ip
@@ -50,7 +53,10 @@ from app.services.security_centre_views import (
     HOST_TABS,
     PATCH_FILTERS,
     ROWS_PER_PAGE,
+    LIFECYCLE_DISPLAY,
     SORT_COLUMNS,
+    SOURCE_DISPLAY,
+    SYNC_INTERVALS,
     SYNC_PHASES,
     attention_list,
     can_synchronise,
@@ -67,6 +73,7 @@ from app.services.security_centre_views import (
     page_numbers,
     parse_sort,
     quick_filters,
+    setup_steps,
     sort_hosts,
     status_distribution,
     sync_status,
@@ -204,6 +211,11 @@ def _host_rows(hosts: list[SecurityCentrePatchMonHost], freshness: dict[int, dic
     return [host_view(host, str(freshness[host.id]["state"]), now) for host in hosts]
 
 
+def _settings_url(text: str, source_id: int, *, kind: str = "message") -> str:
+    query = urlencode({kind: text, "source": source_id})
+    return f"/system/site-administration/security-centre?{query}#integration-{source_id}"
+
+
 def _configuration_context(
     request: Request,
     db: Session,
@@ -213,15 +225,55 @@ def _configuration_context(
     message: str | None = None,
     error: str | None = None,
     form_values: dict[str, object] | None = None,
+    source_id: int | None = None,
 ) -> dict[str, object]:
+    """Site Administration page. A result is shown beside the integration or form it belongs to."""
     configuration = configuration or get_or_create_configuration(db)
+    sources = _source_views(db)
+    form_values = form_values or {}
+    for source in sources:
+        # An untested integration also has polling off; here the missing test is what matters.
+        untested = source["validation_state"] != "validated"
+        source["display"] = SOURCE_DISPLAY["unvalidated" if untested else source["health"]]
+        source["host"] = urlsplit(source["endpoint_url"] or "").netloc
+        source["is_validated"] = source["validation_state"] == "validated"
+    if source_id is None and form_values.get("source_key") and not form_values.get("new_source"):
+        key = str(form_values["source_key"]).lower()
+        source_id = next((item["id"] for item in sources if item["source_key"] == key), None)
+    focused = next((item["id"] for item in sources if item["id"] == source_id), None)
+    ready = any(
+        item["provider_key"] == "patchmon" and item["is_enabled"] and item["is_validated"]
+        and item["validation_method"] == "production_provider" for item in sources
+    )
+    active = configuration.lifecycle_state == "active"
+    granted = {
+        user_id for (user_id,) in
+        db.query(UserModulePermission.user_id).filter_by(module_key=MODULE_KEY, allowed=True)
+    }
+    members = [
+        {"id": member.id, "name": member.display_name, "email": member.email, "role": member.role,
+         "has_access": member.id in granted}
+        for member in db.query(User).filter(User.is_active.is_(True)).order_by(User.email)
+    ]
+    member_count = sum(member["has_access"] for member in members)
+    intervals = sorted({*SYNC_INTERVALS, configuration.sync_interval_seconds})
     return {
         "user": user,
+        "title": "Security Centre",
         "configuration": configuration,
-        "sources": _source_views(db),
+        "lifecycle": LIFECYCLE_DISPLAY.get(configuration.lifecycle_state, LIFECYCLE_DISPLAY["disabled"]),
+        "is_active": active,
+        "can_activate": ready,
+        "sources": sources,
+        "steps": setup_steps(sources, ready=ready, active=active, member_count=member_count),
+        "members": members,
+        "member_count": member_count,
+        "intervals": [(value, interval_label(value)) for value in intervals],
         "message": message,
         "error": error,
-        "form_values": form_values or {},
+        "focused": focused,
+        "add_open": bool(error and focused is None and form_values.get("source_key")),
+        "form_values": form_values,
         **csrf_context(request),
     }
 
@@ -556,9 +608,11 @@ def configuration_page(
     user=Depends(require_admin),
 ):
     configuration = get_or_create_configuration(db)
+    source = request.query_params.get("source", "")
     return templates.TemplateResponse(request, "security_centre/settings.html", _configuration_context(
         request, db, user, configuration=configuration,
         message=request.query_params.get("message"), error=request.query_params.get("error"),
+        source_id=int(source) if source.isascii() and source.isdigit() and len(source) < 10 else None,
     ))
 
 
@@ -642,8 +696,10 @@ def save_configuration(
             message = "Security Centre activated."
         elif operation == "disable":
             message = "Security Centre disabled; polling is paused."
-        else:
+        elif source_key.strip():
             message = "PatchMon source configuration saved."
+        else:
+            message = "Synchronisation settings saved."
         return RedirectResponse(f"/system/site-administration/security-centre?message={message.replace(' ', '+')}", status_code=303)
     except ValueError as exc:
         db.rollback()
@@ -664,6 +720,7 @@ def test_connection(
     api_secret: str = Form("", max_length=4096),
     network_scope: str = Form("", max_length=4096),
     ca_bundle: str = Form("", max_length=20000),
+    new_source: bool = Form(False),
     csrf_token: str = Form(...),
     db: Session = Depends(get_db),
     user=Depends(require_admin),
@@ -677,6 +734,8 @@ def test_connection(
             raise PatchMonError("Choose PatchMon for this connection test.")
         configuration = locked_configuration(db)
         existing = db.query(SecurityCentreSource).filter_by(source_key=source_key.strip()).one_or_none()
+        if new_source and db.query(SecurityCentreSource).filter_by(source_key=source_key.strip().lower()).first():
+            raise PatchMonError("An integration already uses this key. Choose another one.")
         if existing is not None and not endpoint_url.strip() and not api_key.strip() and not api_secret:
             persisted_source_id = existing.id
             configuration = get_or_create_configuration(db)
@@ -695,7 +754,12 @@ def test_connection(
             source.validation_error = None
             source.last_validated_at = datetime.utcnow()
             db.commit()
-            return RedirectResponse("/system/site-administration/security-centre?message=PatchMon+connection+validated.", status_code=303)
+            write_audit(
+                db, user, "security_centre_patchmon_connection_tested", "security_centre_source", str(source.id),
+                client_ip(request), detail="PatchMon connection validated", metadata={"host_count": len(payload)},
+                force=True,
+            )
+            return RedirectResponse(_settings_url("PatchMon connection validated.", persisted_source_id), status_code=303)
         endpoint_url = validate_patchmon_endpoint(endpoint_url, network_scope or "[]")
         if not api_key.strip() or not api_secret:
             raise PatchMonError("Enter the PatchMon API key and secret for a new connection test.")
@@ -730,7 +794,7 @@ def test_connection(
         db.commit()
         write_audit(db, user, "security_centre_patchmon_connection_tested", "security_centre_source", str(source.id), client_ip(request), detail="PatchMon connection validated", metadata={"host_count": len(payload)}, force=True)
         db.commit()
-        return RedirectResponse("/system/site-administration/security-centre?message=PatchMon+connection+validated.", status_code=303)
+        return RedirectResponse(_settings_url("PatchMon connection validated.", persisted_source_id), status_code=303)
     except (ValueError, PatchMonError) as exc:
         db.rollback()
         if persisted_source_id is not None:
@@ -753,6 +817,9 @@ def test_connection(
                     "source_key": source_key.strip(),
                     "display_name": display_name.strip(),
                     "network_scope": network_scope.strip(),
+                    # Once saved, the result belongs to the integration rather than the add form.
+                    "new_source": new_source and persisted_source_id is None,
+                    "replacing": not new_source and bool(api_key.strip() or api_secret),
                 },
             ),
             status_code=422,
@@ -779,8 +846,13 @@ def change_source_enabled(
         db.commit()
     except ValueError as exc:
         db.rollback()
-        return RedirectResponse(f"/system/site-administration/security-centre?error={str(exc)[:120]}", status_code=303)
-    return RedirectResponse("/system/site-administration/security-centre?message=Source+state+updated.", status_code=303)
+        return RedirectResponse(_settings_url(str(exc)[:120], source_id, kind="error"), status_code=303)
+    write_audit(
+        db, user, "security_centre_source_enabled" if enabled else "security_centre_source_paused",
+        "security_centre_source", str(source_id), client_ip(request),
+        detail=f"Security Centre polling {'enabled' if enabled else 'paused'}", force=True,
+    )
+    return RedirectResponse(_settings_url("Polling enabled." if enabled else "Polling paused.", source_id), status_code=303)
 
 
 @router.post("/security-centre/sources/{source_id}/sync")
