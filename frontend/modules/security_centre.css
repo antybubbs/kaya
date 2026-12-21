@@ -50,6 +50,7 @@
   @media (max-width: 759px) {
     .sc-host-table :is(th, td):not(:first-child, :last-child) { @apply px-2; }
     .sc-host-table.is-dense :is(th, td):last-child { @apply hidden; }
+    .sc-history-table td:last-child, .sc-history-table td:last-child > span { @apply whitespace-normal; }
   }
 
   /* Patch Compliance: quick filters, toolbar, sortable headers and pages */
@@ -84,7 +85,6 @@
   .card > .sc-tabs { @apply mb-0 px-4 pt-3; }
   .sc-package-table td { @apply py-2.5 wrap-anywhere; }
   .sc-package-table :is(td, .mono) { @apply whitespace-normal; }
-  @media (max-width: 639px) { .sc-history-table :is(th, td) { @apply px-2 whitespace-normal; } }
   .sc-sparkline { @apply block h-30 w-full; }
   .sc-sparkline > * { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
   .sc-sparkline > .sc-line-base { stroke: var(--ui-line); stroke-width: 1; }
@@ -96,13 +96,14 @@
 
   /* host lists: a table on wide screens, stacked row cards on phones */
   .sc-host-cards { @apply hidden; }
-  .sc-host-card { @apply grid gap-2 border-b border-divider px-4 py-3.5 text-fg no-underline last:border-b-0 hover:bg-sunken hover:text-fg; }
+  .sc-host-card { @apply grid gap-2 border-b border-divider px-4 py-3.5 text-fg no-underline last:border-b-0; }
+  a.sc-host-card { @apply hover:bg-sunken hover:text-fg; }
   .sc-host-card.is-boxed { @apply rounded-lg border border-line; }
   .sc-host-card:focus-visible { outline-offset: -2px; }
   .sc-host-card-title { @apply flex flex-wrap items-center justify-between gap-2 font-semibold text-strong; }
   .sc-host-card-meta { @apply flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted; }
   @media (max-width: 640px) {
-    .sc-host-table { @apply hidden; }
+    .sc-host-table, .sc-history-table { @apply hidden; }
     .sc-host-cards { @apply grid; }
   }
 }

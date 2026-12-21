@@ -13,7 +13,7 @@ from app.routers import auth
 from app.services import patchmon
 from app.services.security_centre_evidence import evidence_snapshot, import_history
 from app.services.security_centre_views import history_chart
-from tests.test_security_centre_overview import site  # noqa: F401 - shared fixture
+from tests.test_security_centre_overview import postgres_pages_engine, site  # noqa: F401 - shared fixtures
 
 HOST_ID = "550e8400-e29b-41d4-a716-446655440000"
 OTHER_ID = "550e8400-e29b-41d4-a716-446655440001"
@@ -77,7 +77,7 @@ def _packages(page):
 
 def test_overview_tab(imported):
     page = _page(imported(MIXED, needs_reboot=True, host_groups=[]))
-    assert '<h1 class="page-title min-w-0 wrap-anywhere">fixture-web</h1>' in page and "Read-only evidence" in page
+    assert '<h1 class="page-title min-w-0 wrap-anywhere" data-nav-parent="/security-centre/patch-compliance">fixture-web</h1>' in page and "Read-only evidence" in page
     assert "3 outstanding in total" in page and "Reported by the PatchMon agent" in page
     assert _packages(page) == ["curl", "openssl", "tzdata"]
     assert "must not be treated as current compliance" not in page
@@ -161,7 +161,7 @@ def test_history_counts_changes_gaps_and_the_latest_failure(imported):
     state.last_error_code, state.last_completed_at = "provider_failure", datetime.utcnow() + timedelta(seconds=1)
     client.db.commit()
     page = _page(client, tab="history")
-    assert "Previous evidence kept" in page and "<polyline" in page
+    assert page.count("Previous evidence kept") == 2 and "<polyline" in page  # table and phone rows
     # Evidence for a host left out of later imports is the import that last included it.
     assert evidence_snapshot(client.db, host).id == 2 and _packages(_page(client)) == ["curl", "openssl", "tzdata"]
 

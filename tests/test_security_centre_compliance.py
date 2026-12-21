@@ -10,7 +10,7 @@ import pytest
 
 from app.models.models import AuditLog, SecurityCentreSyncState, UserModulePermission
 from app.services.security_centre_views import page_numbers, parse_sort
-from tests.test_security_centre_overview import site  # noqa: F401 - shared fixture
+from tests.test_security_centre_overview import postgres_pages_engine, site  # noqa: F401 - shared fixtures
 
 PATH = "/security-centre/patch-compliance"
 

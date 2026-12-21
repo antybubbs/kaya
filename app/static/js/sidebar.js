@@ -206,6 +206,10 @@
     }
   });
 
+  // A page whose URL doesn't sit under its parent's can name that menu link with <h1 data-nav-parent="/path">.
+  const navParent = document.querySelector("main h1[data-nav-parent]")?.dataset.navParent;
+  if (navParent) activeLink = navLinks.find((link) => link.getAttribute("href") === navParent) || activeLink;
+
   navLinks.forEach((link) => link.classList.toggle("active", link === activeLink));
   if (activeLink) {
     activeLink.closest("details")?.setAttribute("open", "");

@@ -4,6 +4,7 @@
 {% macro tile(icon_name, tone) %}<span class="grid size-8 shrink-0 place-items-center rounded-lg {{ tone }}">{{ icon(icon_name, "size-4") }}</span>{% endmacro %}
 {% macro known(value) %}{% if value is none or value == "" %}<span class="text-muted">Unknown</span>{% else %}{{ value }}{% endif %}{% endmacro %}
 {% macro read_only() %}<div class="card-footer">Read-only. Kaya doesn't install or schedule updates. Apply them on the host or through PatchMon.</div>{% endmacro %}
+{% macro import_result(entry) %}{% if entry.result == "imported" %}<span class="chip chip-good">{{ icon("circle-check", "size-3") }}Imported</span>{% elif entry.result == "failed" %}<span class="chip chip-bad">{{ icon("circle-x", "size-3") }}Failed</span>{% else %}<span class="chip chip-muted">{{ icon("circle-help", "size-3") }}No evidence</span>{% endif %}{% endmacro %}
 {% macro no_evidence() %}<div class="empty">{{ icon("package", "size-6") }}<span class="empty-title">No package evidence retained</span><p>Kaya holds no package list for this host. One appears after its next successful import.</p></div>{% endmacro %}
 
 {% block content %}
@@ -14,7 +15,7 @@
     <a class="inline-flex items-center gap-1.5 justify-self-start text-sm" href="/security-centre/patch-compliance">{{ icon("arrow-left", "size-4") }}Patch Compliance</a>
     <div class="flex flex-wrap items-start gap-x-4 gap-y-2">
       <div class="min-w-0 flex-1 basis-80">
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-2"><h1 class="page-title min-w-0 wrap-anywhere">{{ host.name }}</h1>{{ chip(host.status_display) }}{{ chip(host.freshness_display) }}</div>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2"><h1 class="page-title min-w-0 wrap-anywhere" data-nav-parent="/security-centre/patch-compliance">{{ host.name }}</h1>{{ chip(host.status_display) }}{{ chip(host.freshness_display) }}</div>
         <p class="page-desc wrap-anywhere">{% if host.hostname %}<span class="mono">{{ host.hostname }}</span>{% endif %}{% if host.ip_address %}{% if host.hostname %} · {% endif %}<span class="mono">{{ host.ip_address }}</span>{% endif %}{% if host.os_known %}{% if host.hostname or host.ip_address %} · {% endif %}{{ host.os_label }}{% endif %}{% if host.groups %}{% if host.hostname or host.ip_address or host.os_known %} · {% endif %}{{ host.groups|join(", ") }}{% endif %}</p>
       </div>
       <span class="chip chip-muted">{{ icon("lock", "size-3") }}Read-only evidence</span>
@@ -200,9 +201,17 @@
       </div>
       <div class="sc-history-table table-wrap border-t border-line" tabindex="0" role="region" aria-label="Import history">
         <table class="table" data-table-enhance="off">
-          <thead><tr><th scope="col">Import</th><th scope="col">Result</th><th scope="col" class="text-right">Security</th><th scope="col" class="text-right">Total</th><th scope="col" class="max-sm:hidden">Change</th></tr></thead>
-          <tbody>{% for entry in history %}<tr><td><span class="whitespace-nowrap">{{ local_time(entry.at, "short") }}</span><span class="block text-xs text-muted sm:hidden">{{ entry.change }}</span></td><td>{% if entry.result == "imported" %}<span class="chip chip-good">{{ icon("circle-check", "size-3") }}Imported</span>{% elif entry.result == "failed" %}<span class="chip chip-bad">{{ icon("circle-x", "size-3") }}Failed</span>{% else %}<span class="chip chip-muted">{{ icon("circle-help", "size-3") }}No evidence</span>{% endif %}</td><td class="text-right tabular-nums">{{ entry.security if entry.security is not none else "—" }}</td><td class="text-right tabular-nums">{{ entry.total if entry.total is not none else "—" }}</td><td class="max-sm:hidden"><span class="text-muted">{{ entry.change }}</span></td></tr>{% endfor %}</tbody>
+          <thead><tr><th scope="col">Import</th><th scope="col">Result</th><th scope="col" class="text-right">Security</th><th scope="col" class="text-right">Total</th><th scope="col">Change</th></tr></thead>
+          <tbody>{% for entry in history %}<tr><td><span class="whitespace-nowrap">{{ local_time(entry.at, "short") }}</span></td><td>{{ import_result(entry) }}</td><td class="text-right tabular-nums">{{ entry.security if entry.security is not none else "—" }}</td><td class="text-right tabular-nums">{{ entry.total if entry.total is not none else "—" }}</td><td><span class="text-muted">{{ entry.change }}</span></td></tr>{% endfor %}</tbody>
         </table>
+      </div>
+      <div class="sc-host-cards border-t border-line">
+        {% for entry in history %}
+        <div class="sc-host-card">
+          <span class="sc-host-card-title"><span>{{ local_time(entry.at, "short") }}</span>{{ import_result(entry) }}</span>
+          <span class="sc-host-card-meta">{% if entry.total is not none %}<span>{{ entry.security }} security</span><span>{{ entry.total }} total</span>{% endif %}<span>{{ entry.change }}</span></span>
+        </div>
+        {% endfor %}
       </div>
       {% endif %}
       {% endif %}

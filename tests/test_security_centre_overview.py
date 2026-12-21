@@ -2,13 +2,14 @@
 from datetime import datetime, timedelta
 import json
 import re
+import os
 from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -20,10 +21,37 @@ from app.services.security_centre import get_or_create_configuration
 SECRET = "fixture-credential-never-shown"
 
 
-@pytest.fixture()
-def site():
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+POSTGRES_URL = os.environ.get("KAYA_TEST_POSTGRES_URL")
+
+
+@pytest.fixture(scope="session")
+def postgres_pages_engine():
+    """A schema of its own in the disposable test database, so other tests' tables are never touched."""
+    schema = f"security_centre_page_tests_{os.getpid()}"
+    admin = create_engine(POSTGRES_URL)
+    with admin.begin() as connection:
+        connection.execute(text(f"DROP SCHEMA IF EXISTS {schema} CASCADE"))
+        connection.execute(text(f"CREATE SCHEMA {schema}"))
+    engine = create_engine(POSTGRES_URL, connect_args={"options": f"-csearch_path={schema}"})
     Base.metadata.create_all(engine)
+    yield engine
+    engine.dispose()
+    with admin.begin() as connection:
+        connection.execute(text(f"DROP SCHEMA {schema} CASCADE"))
+    admin.dispose()
+
+
+# Every page test also runs on PostgreSQL when a disposable database is configured.
+@pytest.fixture(params=["sqlite", *(["postgres"] if POSTGRES_URL else [])])
+def site(request):
+    if request.param == "postgres":
+        engine = request.getfixturevalue("postgres_pages_engine")
+        tables = ", ".join(f'"{name}"' for name in Base.metadata.tables)
+        with engine.begin() as connection:
+            connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+    else:
+        engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+        Base.metadata.create_all(engine)
     app = FastAPI()
     app.include_router(routes.router)
     app.mount("/static", StaticFiles(directory=Path(__file__).resolve().parents[1] / "app/static"), name="static")
@@ -176,6 +204,13 @@ def test_only_the_overview_opts_out_of_the_breadcrumb_heading(site):
     users = [path.name for path in (root / "templates").rglob("*.html") if "data-breadcrumb-skip" in path.read_text(encoding="utf-8")]
     assert users == ["overview.html"]
     assert 'hasAttribute("data-breadcrumb-skip")' in (root / "static/js/sidebar.js").read_text(encoding="utf-8")
+
+
+def test_only_the_host_page_names_its_menu_parent():
+    root = Path(__file__).resolve().parents[1] / "app"
+    users = [path.name for path in (root / "templates").rglob("*.html") if "data-nav-parent" in path.read_text(encoding="utf-8")]
+    assert users == ["host_detail.html"]
+    assert "h1[data-nav-parent]" in (root / "static/js/sidebar.js").read_text(encoding="utf-8")
 
 
 def test_host_names_are_links_inside_clickable_rows(site):
