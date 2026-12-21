@@ -55,6 +55,7 @@ SYNC_ERRORS = {
     "provider_error": "PatchMon returned an error",
     "invalid_response": "PatchMon sent data Kaya couldn't use",
     "time_limit": "Synchronisation took too long",
+    "interrupted": "Synchronisation was interrupted",
     "internal_error": "Synchronisation failed",
     "worker_not_responding": "Waiting for the sync worker. It may not be running.",
     "request_cancelled": "Sync request cancelled: settings changed",
@@ -461,7 +462,7 @@ def integration_view(
     if can_sync and not running:
         due = last_success + timedelta(seconds=interval_seconds) if last_success else now
         if sync and sync.next_attempt_at:
-            due = max(due, sync.next_attempt_at)
+            due = sync.next_attempt_at if sync.last_error_code else max(due, sync.next_attempt_at)
     return {
         "id": source["id"],
         "name": source["display_name"],

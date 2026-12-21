@@ -186,6 +186,9 @@ def save_source(
             SecurityCentreSyncState.worker_id: None,
             SecurityCentreSyncState.lease_expires_at: None,
             SecurityCentreSyncState.lease_generation: SecurityCentreSyncState.lease_generation + 1,
+            # New settings deserve a prompt attempt, not the old settings' retry delay.
+            SecurityCentreSyncState.failure_count: 0,
+            SecurityCentreSyncState.next_attempt_at: None,
         },
         synchronize_session=False,
     )
@@ -208,6 +211,9 @@ def set_source_enabled(db: Session, source_id: int, enabled: bool) -> SecurityCe
             SecurityCentreSyncState.worker_id: None,
             SecurityCentreSyncState.lease_expires_at: None,
             SecurityCentreSyncState.lease_generation: SecurityCentreSyncState.lease_generation + 1,
+            # New settings deserve a prompt attempt, not the old settings' retry delay.
+            SecurityCentreSyncState.failure_count: 0,
+            SecurityCentreSyncState.next_attempt_at: None,
         },
         synchronize_session=False,
     )

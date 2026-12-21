@@ -161,7 +161,7 @@ def test_history_counts_changes_gaps_and_the_latest_failure(imported):
     state.last_error_code, state.last_completed_at = "provider_failure", datetime.utcnow() + timedelta(seconds=1)
     client.db.commit()
     page = _page(client, tab="history")
-    assert page.count("Previous evidence kept") == 2 and "<polyline" in page  # table and phone rows
+    assert page.count("Previous evidence kept · Synchronisation failed") == 2 and "<polyline" in page  # table and phone rows
     # Evidence for a host left out of later imports is the import that last included it.
     assert evidence_snapshot(client.db, host).id == 2 and _packages(_page(client)) == ["curl", "openssl", "tzdata"]
 

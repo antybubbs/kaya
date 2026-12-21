@@ -105,7 +105,7 @@ def test_failures_before_the_first_request_are_recorded(db, monkeypatch, cause):
     # The retry delay applies, and the last successful evidence is untouched.
     assert patchmon.sync_patchmon_source(db, source.id, "too-soon")["status"] == "not_claimed"
     assert evidence == (source.last_success_at, db.query(SecurityCentrePatchMonHost).one().last_synced_at)
-    assert db.query(SecurityCentrePatchMonSnapshot).one().status == "complete"
+    assert db.query(SecurityCentrePatchMonSnapshot).filter_by(status="complete").count() == 1
 
 
 def test_a_sync_close_to_the_time_limit_is_still_saved(db, monkeypatch, clock):

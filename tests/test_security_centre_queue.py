@@ -196,7 +196,7 @@ def test_error_wording_comes_only_from_the_fixed_table(ready):
             assert "Detail for administrators" not in text and "upstream" not in text
 
 
-def test_a_worker_that_stops_leaves_the_request_to_be_picked_up_again(ready):
+def test_a_lost_lease_can_be_claimed_again(ready):
     _request(ready)
     assert acquire_lease(ready.db, 1, "lost-worker")
     ready.db.commit()

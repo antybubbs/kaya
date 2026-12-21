@@ -48,6 +48,8 @@ LEASE_RENEW_SECONDS = 2  # also how often progress is recorded
 SAVE_LEASE_SECONDS = 300
 POLL_SECONDS = 3
 POLL_ERROR_SECONDS = 15
+RETRY_SECONDS = 60
+MAX_RETRY_SECONDS = 960
 
 
 class PatchMonError(ValueError):
@@ -445,8 +447,68 @@ def _json_document(value: object, *, limit: int, label: str) -> str:
     return encoded
 
 
+def _retry_at(now: datetime, previous_failures: int) -> datetime:
+    """Wait 1, 2, 4, 8, then 16 minutes after consecutive failures."""
+    return now + timedelta(seconds=min(MAX_RETRY_SECONDS, RETRY_SECONDS * 2 ** max(0, previous_failures)))
+
+
+def _retention_cutoff(db: Session, now: datetime) -> datetime:
+    configuration = db.get(SecurityCentreConfiguration, 1)
+    return now - timedelta(days=max(1, min(3650, configuration.retention_days if configuration else 90)))
+
+
+def _keep_failed_attempt(db: Session, source_id: int, started_at: datetime | None, now: datetime, code: str) -> None:
+    """Add a failed attempt to the import history: status, times and code only.
+
+    Expired failures go at the same time, so a long outage can't outlast the
+    retention setting. Successful evidence is never removed here.
+    """
+    db.add(SecurityCentrePatchMonSnapshot(
+        source_id=source_id, status="failed", started_at=started_at or now, completed_at=now, error_code=code,
+    ))
+    db.query(SecurityCentrePatchMonSnapshot).filter(
+        SecurityCentrePatchMonSnapshot.source_id == source_id,
+        SecurityCentrePatchMonSnapshot.status == "failed",
+        SecurityCentrePatchMonSnapshot.completed_at < _retention_cutoff(db, now),
+    ).delete(synchronize_session=False)
+
+
+def record_interrupted_syncs(db: Session) -> None:
+    """Record runs whose worker stopped without finishing, so they are retried after the usual delay."""
+    now = datetime.utcnow()
+    for state in db.query(SecurityCentreSyncState).filter(
+        SecurityCentreSyncState.worker_id.isnot(None), SecurityCentreSyncState.lease_expires_at <= now,
+    ).all():
+        # Matching the exact lease means only one Kaya process records it, and never over a newer run.
+        recorded = db.execute(
+            update(SecurityCentreSyncState)
+            .where(
+                SecurityCentreSyncState.id == state.id,
+                SecurityCentreSyncState.worker_id == state.worker_id,
+                SecurityCentreSyncState.lease_generation == state.lease_generation,
+                SecurityCentreSyncState.lease_expires_at <= now,
+            )
+            .values(
+                worker_id=None, lease_expires_at=None, requested_at=None, progress_done=None, progress_total=None,
+                last_completed_at=now, last_error_code="interrupted", failure_count=min(5, state.failure_count + 1),
+                next_attempt_at=_retry_at(now, state.failure_count),
+            )
+            .execution_options(synchronize_session=False)
+        )
+        if recorded.rowcount == 1:
+            _keep_failed_attempt(db, state.source_id, state.last_started_at, now, "interrupted")
+            db.query(SecurityCentreSource).filter_by(id=state.source_id).update(
+                {"validation_error": "The sync worker stopped before the import finished."}, synchronize_session=False,
+            )
+    db.commit()
+
+
 def _record_fenced_failure(db: Session, lease, message: str, code: str) -> None:
     now = datetime.utcnow()
+    before = db.query(
+        SecurityCentreSyncState.failure_count, SecurityCentreSyncState.last_started_at,
+    ).filter_by(source_id=lease.source_id).one_or_none()
+    failures = before.failure_count if before else 0
     result = db.execute(
         update(SecurityCentreSource)
         .where(
@@ -487,10 +549,11 @@ def _record_fenced_failure(db: Session, lease, message: str, code: str) -> None:
                 (SecurityCentreSyncState.failure_count < 5, SecurityCentreSyncState.failure_count + 1),
                 else_=5,
             ),
-            next_attempt_at=now + timedelta(seconds=60),
+            next_attempt_at=_retry_at(now, failures),
         )
     )
     if result.rowcount == 1 and state_result.rowcount == 1:
+        _keep_failed_attempt(db, lease.source_id, before.last_started_at, now, code)
         db.commit()
     else:
         _fenced(db, lease)
@@ -633,9 +696,7 @@ def sync_patchmon_source(db: Session, source_id: int, worker_id: str) -> dict[st
         ).all():
             missing.reporting_state = "stale"
             missing.effective_status = "inactive"
-        configuration = db.get(SecurityCentreConfiguration, 1)
-        retention = max(1, min(3650, configuration.retention_days if configuration else 90))
-        cutoff = now - timedelta(days=retention)
+        cutoff = _retention_cutoff(db, now)
         for old in db.query(SecurityCentrePatchMonSnapshot).filter(
             SecurityCentrePatchMonSnapshot.source_id == source_id,
             SecurityCentrePatchMonSnapshot.completed_at < cutoff,
@@ -667,6 +728,7 @@ async def patchmon_poll_loop() -> None:
 
     def due_sources() -> list[int]:
         with SessionLocal() as db:
+            record_interrupted_syncs(db)
             configuration = db.get(SecurityCentreConfiguration, 1)
             if not configuration or configuration.lifecycle_state != "active":
                 return []
@@ -688,7 +750,8 @@ async def patchmon_poll_loop() -> None:
                 state = sync_states.get(source.id)
                 if state and state.next_attempt_at and state.next_attempt_at > now:
                     return False
-                if state and sync_is_requested(state, configuration.configuration_generation):
+                # A request, or a retry whose delay is over, doesn't wait for the next interval.
+                if state and (state.last_error_code or sync_is_requested(state, configuration.configuration_generation)):
                     return True
                 return source.last_success_at is None or now - source.last_success_at >= interval
 
