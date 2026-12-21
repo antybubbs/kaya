@@ -54,9 +54,9 @@
         </div>
       </details>
 
-      {% if 'backup_manager' in module_access or 'dashboard' in module_access or 'dns_manager' in module_access or 'network_monitor' in module_access or 'vlan_ip_manager' in module_access or 'remote_manager' in module_access or 'asset_manager' in module_access or 'secret_vault' in module_access or 'secure_send' in module_access %}
+      {% if user.role == 'admin' or 'backup_manager' in module_access or 'dashboard' in module_access or 'dns_manager' in module_access or 'network_monitor' in module_access or 'vlan_ip_manager' in module_access or 'remote_manager' in module_access or 'asset_manager' in module_access or 'secret_vault' in module_access or 'secure_send' in module_access %}
       <details class="settings-side-group" data-settings-details="modules" open>
-        <summary class="settings-side-link" data-settings-parent-tab="modules" data-default-child="{% if 'backup_manager' in module_access %}module-backup-manager{% elif 'dashboard' in module_access %}module-dashboard{% elif 'dns_manager' in module_access %}module-dns-manager{% elif 'network_monitor' in module_access %}module-network-monitor{% elif 'vlan_ip_manager' in module_access %}module-vlan-ip-manager{% elif 'remote_manager' in module_access %}module-remote-manager{% elif 'asset_manager' in module_access %}module-asset-manager{% elif 'secret_vault' in module_access %}module-secret-vault{% else %}module-secure-send{% endif %}" aria-selected="false">Module Settings</summary>
+        <summary class="settings-side-link" data-settings-parent-tab="modules" data-default-child="{% if 'backup_manager' in module_access %}module-backup-manager{% elif 'dashboard' in module_access %}module-dashboard{% elif 'dns_manager' in module_access %}module-dns-manager{% elif 'network_monitor' in module_access %}module-network-monitor{% elif 'vlan_ip_manager' in module_access %}module-vlan-ip-manager{% elif 'remote_manager' in module_access %}module-remote-manager{% elif 'asset_manager' in module_access %}module-asset-manager{% elif 'secret_vault' in module_access %}module-secret-vault{% elif 'secure_send' in module_access %}module-secure-send{% else %}module-security-centre{% endif %}" aria-selected="false">Module Settings</summary>
         <div class="settings-side-children">
           {% if 'backup_manager' in module_access %}<a href="/system/site-administration?tab=module-backup-manager" class="settings-side-child" data-settings-child-tab="module-backup-manager" data-settings-parent="modules" aria-selected="false">Backup Manager</a>{% endif %}
           {% if 'dashboard' in module_access %}<a href="/system/site-administration?tab=module-dashboard" class="settings-side-child" data-settings-child-tab="module-dashboard" data-settings-parent="modules" aria-selected="false">Dashboard</a>{% endif %}
@@ -68,6 +68,7 @@
           {% if 'asset_manager' in module_access %}<a href="/system/site-administration?tab=module-asset-manager" class="settings-side-child" data-settings-child-tab="module-asset-manager" data-settings-parent="modules" aria-selected="false">Asset Manager</a>{% endif %}
           {% if 'secret_vault' in module_access %}<a href="/system/site-administration?tab=module-secret-vault" class="settings-side-child" data-settings-child-tab="module-secret-vault" data-settings-parent="modules" aria-selected="false">Secret Vault</a>{% endif %}
           {% if 'secure_send' in module_access %}<a href="/system/site-administration?tab=module-secure-send" class="settings-side-child" data-settings-child-tab="module-secure-send" data-settings-parent="modules" aria-selected="false">Secure Send</a>{% endif %}
+          {% if user.role == 'admin' %}<a href="/system/site-administration/security-centre" class="settings-side-child">Security Centre</a>{% endif %}
         </div>
       </details>
       {% endif %}

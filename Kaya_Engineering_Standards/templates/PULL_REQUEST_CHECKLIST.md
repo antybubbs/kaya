@@ -36,6 +36,10 @@
 - [ ] Responsive layout checked.
 - [ ] Keyboard and accessibility checked.
 - [ ] Empty, loading, stale and error states are clear.
+- [ ] Authenticated browser acceptance began at the normal landing page and followed genuine user journeys through the intended menus and controls.
+- [ ] Every displayed navigation link was verified to reach an implemented destination; direct URL checks were supplementary only.
+- [ ] Relevant permission, enabled, disabled, unconfigured and error states and complete workflows were tested.
+- [ ] The feature is discoverable and accessible through its intended user interface; otherwise acceptance fails.
 
 ## Documentation
 

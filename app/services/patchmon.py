@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 from datetime import datetime, timedelta
+import http.client
 import ipaddress
 import json
 import logging
+import re
 import socket
 import ssl
-from urllib.parse import urlsplit
+import time
+from urllib.parse import urlencode, urlsplit
+from uuid import UUID
 
-import httpx
+from sqlalchemy import case, exists, select, update
 from sqlalchemy.orm import Session
 
 from app.core.security import decrypt_secret, encrypt_secret
@@ -21,15 +26,17 @@ from app.models.models import (
     SecurityCentrePatchMonSnapshot,
     SecurityCentreConfiguration,
     SecurityCentreSource,
+    SecurityCentreSyncState,
 )
-from app.services.security_centre import acquire_lease, complete_lease
+from app.services.security_centre import acquire_lease, complete_lease, validate_source_origin
 
 logger = logging.getLogger(__name__)
 
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 MAX_HOSTS = 500
 MAX_PACKAGES_PER_HOST = 2000
-REQUEST_TIMEOUT = httpx.Timeout(connect=5.0, read=20.0, write=5.0, pool=5.0)
+REQUEST_TIMEOUT_SECONDS = 20
+MAX_SYNC_SECONDS = 120
 
 
 class PatchMonError(ValueError):
@@ -58,22 +65,17 @@ def _network_scope(value: str | list[str] | None) -> list[ipaddress._BaseNetwork
     return result
 
 
-def validate_patchmon_endpoint(endpoint_url: str, network_scope: str | list[str] | None = None) -> str:
-    clean = str(endpoint_url or "").strip().rstrip("/")
-    parsed = urlsplit(clean)
-    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
-        raise PatchMonError("PatchMon requires an HTTPS server URL without embedded credentials.")
-    if parsed.port not in (None, 443):
-        raise PatchMonError("PatchMon connections must use HTTPS port 443.")
-    if parsed.path not in ("", "/") or parsed.query or parsed.fragment:
-        raise PatchMonError("PatchMon server URL must contain only the HTTPS origin.")
-    allowed = _network_scope(network_scope)
+def _resolved_addresses(hostname: str) -> tuple[str, ...]:
     try:
-        addresses = {item[4][0] for item in socket.getaddrinfo(parsed.hostname, 443, type=socket.SOCK_STREAM)}
+        addresses = {item[4][0] for item in socket.getaddrinfo(hostname, 443, type=socket.SOCK_STREAM)}
     except OSError as exc:
         raise PatchMonError("PatchMon server DNS resolution failed.") from exc
     if not addresses:
         raise PatchMonError("PatchMon server DNS resolution returned no addresses.")
+    return tuple(sorted(addresses))
+
+
+def _validate_addresses(addresses: tuple[str, ...], network_scope: list[ipaddress._BaseNetwork]) -> None:
     for raw in addresses:
         try:
             address = ipaddress.ip_address(raw)
@@ -81,8 +83,18 @@ def validate_patchmon_endpoint(endpoint_url: str, network_scope: str | list[str]
             raise PatchMonError("PatchMon server DNS returned an invalid address.") from exc
         if address.is_loopback or address.is_link_local or address.is_multicast or address.is_unspecified:
             raise PatchMonError("PatchMon server resolves to a prohibited network address.")
-        if (address.is_private or address.is_reserved) and not any(address in network for network in allowed):
-            raise PatchMonError("Private PatchMon addresses require an explicit approved network scope.")
+        if not address.is_global and not any(address in network for network in network_scope):
+            raise PatchMonError("Non-global PatchMon addresses require an explicit approved network scope.")
+
+
+def validate_patchmon_endpoint(endpoint_url: str, network_scope: str | list[str] | None = None) -> str:
+    try:
+        clean = validate_source_origin(endpoint_url or "")
+    except ValueError as exc:
+        raise PatchMonError(str(exc)) from exc
+    parsed = urlsplit(clean)
+    allowed = _network_scope(network_scope)
+    _validate_addresses(_resolved_addresses(parsed.hostname), allowed)
     return clean
 
 
@@ -118,39 +130,72 @@ def _ssl_context(source: SecurityCentreSource) -> ssl.SSLContext:
     return context
 
 
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, hostname: str, address: str, context: ssl.SSLContext):
+        super().__init__(hostname, port=443, timeout=REQUEST_TIMEOUT_SECONDS, context=context)
+        self._pinned_address = address
+
+    def connect(self):
+        sock = socket.create_connection((self._pinned_address, self.port), self.timeout)
+        try:
+            self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+        except Exception:
+            sock.close()
+            raise
+
+
 class PatchMonClient:
     def __init__(self, source: SecurityCentreSource):
         self.source = source
         self.base_url = validate_patchmon_endpoint(source.endpoint_url or "", source.network_scope_json)
+        parsed = urlsplit(self.base_url)
+        self.hostname = parsed.hostname or ""
+        self.network_scope = _network_scope(source.network_scope_json)
+        self.approved_addresses = _resolved_addresses(self.hostname)
+        _validate_addresses(self.approved_addresses, self.network_scope)
         key, secret = _credentials(source)
-        self.auth = httpx.BasicAuth(key, secret)
+        self.authorization = "Basic " + base64.b64encode(f"{key}:{secret}".encode("utf-8")).decode("ascii")
         self.verify = _ssl_context(source)
 
     def _get_json(self, path: str, params: dict[str, str] | None = None) -> dict:
         if not path.startswith("/api/v1/api/") or ".." in path:
             raise PatchMonError("PatchMon requested an unsupported API path.")
         try:
-            with httpx.Client(
-                auth=self.auth,
-                verify=self.verify,
-                timeout=REQUEST_TIMEOUT,
-                follow_redirects=False,
-                limits=httpx.Limits(max_connections=4, max_keepalive_connections=2),
-            ) as client:
-                with client.stream("GET", f"{self.base_url}{path}", params=params) as response:
-                    if response.status_code != 200:
-                        raise PatchMonError(f"PatchMon returned HTTP {response.status_code}.")
-                    length = response.headers.get("content-length")
-                    if length and int(length) > MAX_RESPONSE_BYTES:
+            current_addresses = _resolved_addresses(self.hostname)
+            _validate_addresses(current_addresses, self.network_scope)
+            if set(current_addresses) != set(self.approved_addresses):
+                raise PatchMonError("PatchMon DNS resolution changed; connection rejected.")
+            query = f"?{urlencode(params)}" if params else ""
+            connection = _PinnedHTTPSConnection(self.hostname, current_addresses[0], self.verify)
+            try:
+                connection.request(
+                    "GET",
+                    f"{path}{query}",
+                    headers={
+                        "Accept": "application/json",
+                        "Authorization": self.authorization,
+                        "Connection": "close",
+                    },
+                )
+                response = connection.getresponse()
+                if response.status != 200:
+                    raise PatchMonError(f"PatchMon returned HTTP {response.status}.")
+                length = response.getheader("content-length")
+                if length:
+                    try:
+                        length_value = int(length)
+                    except ValueError as exc:
+                        raise PatchMonError("PatchMon returned an invalid response length.") from exc
+                    if length_value > MAX_RESPONSE_BYTES:
                         raise PatchMonError("PatchMon response exceeded the configured size limit.")
-                    body = bytearray()
-                    for chunk in response.iter_bytes():
-                        body.extend(chunk)
-                        if len(body) > MAX_RESPONSE_BYTES:
-                            raise PatchMonError("PatchMon response exceeded the configured size limit.")
+                body = response.read(MAX_RESPONSE_BYTES + 1)
+                if len(body) > MAX_RESPONSE_BYTES:
+                    raise PatchMonError("PatchMon response exceeded the configured size limit.")
+            finally:
+                connection.close()
         except PatchMonError:
             raise
-        except (httpx.HTTPError, OSError, ValueError) as exc:
+        except (http.client.HTTPException, OSError, ValueError, ssl.SSLError) as exc:
             raise PatchMonError("PatchMon request failed; no provider details were retained.") from exc
         try:
             payload = json.loads(body)
@@ -165,16 +210,27 @@ class PatchMonClient:
         rows = payload.get("hosts")
         if not isinstance(rows, list) or len(rows) > MAX_HOSTS:
             raise PatchMonError("PatchMon returned an invalid or oversized host list.")
-        return [row for row in rows if isinstance(row, dict)]
+        if "total" in payload and _int_value(payload["total"]) != len(rows):
+            raise PatchMonError("PatchMon returned an incomplete host list.")
+        hosts = [_normalise_host(row) for row in rows]
+        if len({host["id"] for host in hosts}) != len(hosts):
+            raise PatchMonError("PatchMon returned duplicate host identifiers.")
+        return hosts
 
     def packages(self, host_id: str) -> list[dict]:
-        if not isinstance(host_id, str) or not host_id or len(host_id) > 120 or "/" in host_id:
+        if not isinstance(host_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,120}", host_id):
             raise PatchMonError("PatchMon returned an invalid host identifier.")
         payload = self._get_json(f"/api/v1/api/hosts/{host_id}/packages")
         rows = payload.get("packages")
         if not isinstance(rows, list) or len(rows) > MAX_PACKAGES_PER_HOST:
             raise PatchMonError("PatchMon returned an invalid or oversized package list.")
-        return [row for row in rows if isinstance(row, dict)]
+        if "total" in payload and _int_value(payload["total"]) != len(rows):
+            raise PatchMonError("PatchMon returned an incomplete package list.")
+        if "host" in payload and (
+            not isinstance(payload["host"], dict) or _host_id(payload["host"]) != host_id
+        ):
+            raise PatchMonError("PatchMon package evidence belongs to a different host.")
+        return [_normalise_package(row) for row in rows]
 
 
 def _text(row: dict, *keys: str, limit: int = 255) -> str | None:
@@ -189,7 +245,10 @@ def _host_id(row: dict) -> str:
     value = _text(row, "id", "uuid", "host_id", limit=120)
     if not value:
         raise PatchMonError("PatchMon returned a host without an identifier.")
-    return value
+    try:
+        return str(UUID(value))
+    except (ValueError, AttributeError) as exc:
+        raise PatchMonError("PatchMon returned an invalid host identifier.") from exc
 
 
 def _parse_datetime(value: object) -> datetime | None:
@@ -202,8 +261,193 @@ def _parse_datetime(value: object) -> datetime | None:
 
 
 def _security_update(row: dict) -> bool:
-    value = row.get("security_update", row.get("is_security_update"))
-    return value is True or (isinstance(value, str) and value.strip().lower() in {"true", "yes", "security"})
+    return row.get("is_security_update") is True
+
+
+def _needs_update(row: dict) -> bool | None:
+    value = row.get("needs_update")
+    if isinstance(value, bool):
+        return value
+    return None
+
+
+def _required_bool(row: dict, key: str, label: str) -> bool:
+    value = row.get(key)
+    if not isinstance(value, bool):
+        raise PatchMonError(f"PatchMon returned an incomplete {label} record.")
+    return value
+
+
+def _optional_count(row: dict, key: str) -> int | None:
+    if key not in row:
+        return None
+    value = _int_value(row.get(key))
+    if value is None:
+        raise PatchMonError("PatchMon returned an invalid host statistic.")
+    return value
+
+
+def _optional_timestamp(row: dict, key: str) -> datetime | None:
+    if key not in row or row.get(key) in (None, ""):
+        return None
+    value = _parse_datetime(row.get(key))
+    if value is None:
+        raise PatchMonError("PatchMon returned an invalid timestamp.")
+    return value
+
+
+def _normalise_host(row: object) -> dict:
+    if not isinstance(row, dict):
+        raise PatchMonError("PatchMon returned a host with an invalid shape.")
+    provider_id = _host_id(row)
+    hostname = _text(row, "hostname", limit=255)
+    friendly_name = _text(row, "friendly_name", limit=255)
+    if not hostname and not friendly_name:
+        raise PatchMonError("PatchMon returned a host without a name.")
+    update_state = row.get("update_state")
+    if update_state is not None and update_state not in ("up_to_date", "updates_pending", "security_required"):
+        raise PatchMonError("PatchMon returned an unknown update state.")
+    effective_status = row.get("effective_status")
+    if effective_status is not None and effective_status not in ("pending", "active", "inactive"):
+        raise PatchMonError("PatchMon returned an unknown effective host status.")
+    reporting_state = row.get("reporting_state")
+    if reporting_state is not None and reporting_state not in ("reporting", "overdue", "stale"):
+        raise PatchMonError("PatchMon returned an unknown reporting state.")
+    status = row.get("status")
+    if status is not None and status not in ("pending", "active"):
+        raise PatchMonError("PatchMon returned an unknown host status.")
+    groups = row.get("host_groups", [])
+    if not isinstance(groups, list):
+        raise PatchMonError("PatchMon returned invalid host groups.")
+    host_groups = []
+    seen = set()
+    for group in groups:
+        if not isinstance(group, dict) or not isinstance(group.get("id"), str):
+            raise PatchMonError("PatchMon returned an invalid group.")
+        name = group.get("name")
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 255:
+            raise PatchMonError("PatchMon returned an invalid group name.")
+        try:
+            group_id = str(UUID(group["id"]))
+        except ValueError as exc:
+            raise PatchMonError("PatchMon returned an invalid group identifier.") from exc
+        if group_id in seen:
+            raise PatchMonError("PatchMon returned duplicate group membership.")
+        seen.add(group_id)
+        host_groups.append({"id": group_id, "name": name.strip()})
+    _json_document(host_groups, limit=16000, label="host groups")
+    stats = {
+        "update_state": update_state,
+        "needs_reboot": row.get("needs_reboot") if isinstance(row.get("needs_reboot"), bool) else None,
+        "updates_count": _optional_count(row, "updates_count"),
+        "security_updates_count": _optional_count(row, "security_updates_count"),
+        "total_packages": _optional_count(row, "total_packages"),
+    }
+    updates, security = stats["updates_count"], stats["security_updates_count"]
+    if updates is not None and security is not None and security > updates:
+        raise PatchMonError("PatchMon returned inconsistent security counts.")
+    if update_state == "up_to_date" and (updates or security):
+        raise PatchMonError("PatchMon returned contradictory compliance evidence.")
+    if "needs_reboot" in row and not isinstance(row.get("needs_reboot"), bool):
+        raise PatchMonError("PatchMon returned an invalid reboot requirement.")
+    return {
+        "id": provider_id,
+        "hostname": hostname,
+        "friendly_name": friendly_name,
+        "ip": _text(row, "ip", limit=80),
+        "os_type": _text(row, "os_type", limit=120),
+        "os_version": _text(row, "os_version", limit=120),
+        "agent_version": _text(row, "agent_version", limit=120),
+        "config_version": _text(row, "config_version", limit=120),
+        "status": status,
+        "effective_status": effective_status,
+        "reporting_state": reporting_state,
+        "host_groups": host_groups,
+        "stats": stats,
+        "last_update": _optional_timestamp(row, "last_update"),
+    }
+
+
+def _normalise_package(row: object) -> dict:
+    if not isinstance(row, dict):
+        raise PatchMonError("PatchMon returned a package with an invalid shape.")
+    name = _text(row, "name", limit=255)
+    current_version = _text(row, "current_version", limit=255)
+    if not name or not current_version:
+        raise PatchMonError("PatchMon returned an incomplete package record.")
+    if "available_version" in row and row.get("available_version") is not None and not isinstance(row.get("available_version"), str):
+        raise PatchMonError("PatchMon returned an invalid available package version.")
+    return {
+        "name": name,
+        "current_version": current_version,
+        "available_version": row.get("available_version"),
+        "type": _text(row, "category", "type", limit=80),
+        "needs_update": _required_bool(row, "needs_update", "package"),
+        "is_security_update": _required_bool(row, "is_security_update", "package"),
+        "last_checked": _optional_timestamp(row, "last_checked"),
+    }
+
+
+def _int_value(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def _json_document(value: object, *, limit: int, label: str) -> str:
+    try:
+        encoded = json.dumps(value, separators=(",", ":"))
+    except (TypeError, ValueError) as exc:
+        raise PatchMonError(f"PatchMon returned invalid {label} data.") from exc
+    if len(encoded.encode("utf-8")) > limit:
+        raise PatchMonError(f"PatchMon returned oversized {label} data.")
+    return encoded
+
+
+def _record_fenced_failure(db: Session, lease, message: str) -> None:
+    now = datetime.utcnow()
+    result = db.execute(
+        update(SecurityCentreSource)
+        .where(
+            SecurityCentreSource.id == lease.source_id,
+            exists(select(1).where(
+                SecurityCentreSyncState.source_id == lease.source_id,
+                SecurityCentreSyncState.worker_id == lease.worker_id,
+                SecurityCentreSyncState.lease_generation == lease.lease_generation,
+                SecurityCentreSyncState.configuration_generation == lease.configuration_generation,
+                SecurityCentreSyncState.lease_expires_at > now,
+            )),
+            exists(select(1).where(
+                SecurityCentreConfiguration.id == 1,
+                SecurityCentreConfiguration.lifecycle_state == "active",
+                SecurityCentreConfiguration.configuration_generation == lease.configuration_generation,
+            )),
+        )
+        .values(validation_error=message[:500])
+    )
+    state_result = db.execute(
+        update(SecurityCentreSyncState)
+        .where(
+            SecurityCentreSyncState.source_id == lease.source_id,
+            SecurityCentreSyncState.worker_id == lease.worker_id,
+            SecurityCentreSyncState.lease_generation == lease.lease_generation,
+            SecurityCentreSyncState.configuration_generation == lease.configuration_generation,
+            SecurityCentreSyncState.lease_expires_at > now,
+        )
+        .values(
+            last_completed_at=now,
+            worker_id=None,
+            lease_expires_at=None,
+            last_error_code="provider_failure",
+            failure_count=case(
+                (SecurityCentreSyncState.failure_count < 5, SecurityCentreSyncState.failure_count + 1),
+                else_=5,
+            ),
+            next_attempt_at=now + timedelta(seconds=60),
+        )
+    )
+    if result.rowcount == 1 and state_result.rowcount == 1:
+        db.commit()
+    else:
+        db.rollback()
 
 
 def sync_patchmon_source(db: Session, source_id: int, worker_id: str) -> dict[str, object]:
@@ -215,23 +459,49 @@ def sync_patchmon_source(db: Session, source_id: int, worker_id: str) -> dict[st
     if lease is None:
         db.rollback()
         return {"status": "not_claimed"}
-    snapshot = SecurityCentrePatchMonSnapshot(source_id=source_id, status="running")
-    db.add(snapshot)
-    db.flush()
     try:
+        # Resolve credentials, TLS and the approved destination before the
+        # ownership commit. No provider request happens until ownership is
+        # durable, and final writes are fenced by both generations.
         client = PatchMonClient(source)
+        db.commit()
+        deadline = time.monotonic() + MAX_SYNC_SECONDS
         hosts = client.hosts()
-        rows: list[tuple[dict, list[dict]]] = [(row, client.packages(_host_id(row))) for row in hosts]
+        rows: list[tuple[dict, list[dict]]] = []
+        for row in hosts:
+            if time.monotonic() >= deadline:
+                raise PatchMonError("PatchMon synchronisation exceeded its time limit.")
+            rows.append((row, client.packages(_host_id(row))))
+        if time.monotonic() >= deadline:
+            raise PatchMonError("PatchMon synchronisation exceeded its time limit.")
+        config = db.get(SecurityCentreConfiguration, 1, with_for_update=True, populate_existing=True)
+        if config.configuration_generation != lease.configuration_generation or config.lifecycle_state != "active":
+            db.rollback()
+            return {"status": "fenced"}
         now = datetime.utcnow()
+        snapshot = SecurityCentrePatchMonSnapshot(source_id=source_id, status="running")
+        db.add(snapshot)
+        db.flush()
+        imported_provider_ids = set()
+        update_counts: list[int | None] = []
+        security_counts: list[int | None] = []
+        up_to_date_values: list[bool | None] = []
         for row, packages in rows:
             provider_id = _host_id(row)
+            imported_provider_ids.add(provider_id)
             host = db.query(SecurityCentrePatchMonHost).filter_by(source_id=source_id, provider_host_id=provider_id).one_or_none()
             if host is None:
                 host = SecurityCentrePatchMonHost(source_id=source_id, provider_host_id=provider_id, mapping_state="unmatched")
                 db.add(host)
-            stats = row.get("stats") if isinstance(row.get("stats"), dict) else {}
-            security_count = sum(1 for package in packages if _security_update(package))
-            outdated = stats.get("outdated_packages") if isinstance(stats.get("outdated_packages"), int) else len(packages)
+            stats = row["stats"]
+            outdated = stats.get("updates_count")
+            security_count = stats.get("security_updates_count")
+            update_counts.append(outdated)
+            security_counts.append(security_count)
+            up_to_date_values.append(
+                stats.get("update_state") == "up_to_date"
+                if stats.get("update_state") is not None else None
+            )
             host.hostname = _text(row, "hostname", "host_name")
             host.friendly_name = _text(row, "friendly_name", "name", "hostname")
             host.ip_address = _text(row, "ip", "ip_address", limit=80)
@@ -242,10 +512,14 @@ def sync_patchmon_source(db: Session, source_id: int, worker_id: str) -> dict[st
             host.status = _text(row, "status", limit=40)
             host.effective_status = _text(row, "effective_status", "status", limit=40)
             host.reporting_state = _text(row, "reporting_state", limit=40)
-            host.host_groups_json = json.dumps(row.get("host_groups") if isinstance(row.get("host_groups"), list) else row.get("groups", []))[:16000]
-            host.stats_json = json.dumps(stats)[:16000]
-            host.last_update_at = _parse_datetime(row.get("last_update"))
-            host.last_seen_at = _parse_datetime(row.get("last_seen"))
+            host.host_groups_json = _json_document(
+                row.get("host_groups") if isinstance(row.get("host_groups"), list) else row.get("groups", []),
+                limit=16000,
+                label="host groups",
+            )
+            host.stats_json = _json_document(stats, limit=16000, label="host statistics")
+            host.last_update_at = row.get("last_update")
+            host.last_seen_at = row.get("last_update")
             host.last_synced_at = now
             db.flush()
             for package in packages:
@@ -260,16 +534,28 @@ def sync_patchmon_source(db: Session, source_id: int, worker_id: str) -> dict[st
                     available_version=_text(package, "available_version", "new_version", limit=255),
                     package_type=_text(package, "type", "package_type", limit=80),
                     is_security_update=_security_update(package),
-                    evidence_json=json.dumps({"source": "patchmon", "provider_host_id": provider_id})[:1000],
+                    evidence_json=_json_document({
+                        "source": "patchmon",
+                        "provider_host_id": provider_id,
+                        "needs_update": _needs_update(package),
+                        "is_security_update": _security_update(package),
+                        "last_checked": package.get("last_checked").isoformat() if package.get("last_checked") else None,
+                    }, limit=1000, label="package evidence"),
                 ))
-            snapshot.security_update_count += security_count
-            snapshot.outdated_count = (snapshot.outdated_count or 0) + max(0, int(outdated))
         snapshot.host_count = len(rows)
-        snapshot.up_to_date_count = sum(1 for row, packages in rows if not packages)
+        snapshot.outdated_count = sum(update_counts) if all(value is not None for value in update_counts) else None
+        snapshot.security_update_count = sum(security_counts) if all(value is not None for value in security_counts) else None
+        snapshot.up_to_date_count = sum(value is True for value in up_to_date_values) if all(value is not None for value in up_to_date_values) else None
         snapshot.status = "complete"
         snapshot.completed_at = now
         source.last_success_at = now
         source.validation_error = None
+        for missing in db.query(SecurityCentrePatchMonHost).filter(
+            SecurityCentrePatchMonHost.source_id == source_id,
+            ~SecurityCentrePatchMonHost.provider_host_id.in_(imported_provider_ids or [""]),
+        ).all():
+            missing.reporting_state = "stale"
+            missing.effective_status = "inactive"
         configuration = db.get(SecurityCentreConfiguration, 1)
         retention = max(1, min(3650, configuration.retention_days if configuration else 90))
         cutoff = now - timedelta(days=retention)
@@ -285,18 +571,12 @@ def sync_patchmon_source(db: Session, source_id: int, worker_id: str) -> dict[st
         return {"status": "complete", "snapshot_id": snapshot.id, "host_count": len(rows)}
     except PatchMonError as exc:
         db.rollback()
-        source = db.get(SecurityCentreSource, source_id)
-        if source:
-            source.validation_error = str(exc)[:500]
-            db.commit()
+        _record_fenced_failure(db, lease, str(exc))
         return {"status": "failed", "error": str(exc)}
     except Exception:
         db.rollback()
         logger.exception("security_centre.patchmon.sync_failed source_id=%s", source_id)
-        source = db.get(SecurityCentreSource, source_id)
-        if source:
-            source.validation_error = "PatchMon synchronisation failed; inspect integration health."
-            db.commit()
+        _record_fenced_failure(db, lease, "PatchMon synchronisation failed; inspect integration health.")
         return {"status": "failed", "error": "PatchMon synchronisation failed."}
 
 
@@ -321,10 +601,16 @@ async def patchmon_poll_loop() -> None:
                 SecurityCentreSource.is_enabled.is_(True),
                 SecurityCentreSource.validation_state == "validated",
             ).all()
+            sync_states = {
+                state.source_id: state
+                for state in db.query(SecurityCentreSyncState).filter(
+                    SecurityCentreSyncState.source_id.in_([source.id for source in sources])
+                ).all()
+            }
             due = [
                 source for source in sources
-                if source.last_success_at is None
-                or now - source.last_success_at >= timedelta(seconds=configuration.sync_interval_seconds)
+                if (sync_states.get(source.id) is None or sync_states[source.id].next_attempt_at is None or sync_states[source.id].next_attempt_at <= now)
+                and (source.last_success_at is None or now - source.last_success_at >= timedelta(seconds=configuration.sync_interval_seconds))
             ]
         for source in due:
             await asyncio.to_thread(run_one, source.id, f"scheduled:{id(asyncio.current_task())}")

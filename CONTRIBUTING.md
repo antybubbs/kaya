@@ -676,6 +676,14 @@ report that limitation rather than changing production dependencies.
 
 For every user-facing UI change, perform authenticated browser validation of
 the affected interface and visually inspect screenshots of the rendered page.
+Begin at the application's normal authenticated landing page and reach the
+feature through the menus and controls available to ordinary users. Follow the
+complete workflow, not just individual endpoints or directly opened pages, and
+verify that every displayed navigation link reaches its intended implemented
+destination. Test the relevant permissions and enabled, disabled, unconfigured
+and error states. Direct URL checks are supplementary and must not replace
+navigation testing; a feature that cannot be discovered or accessed through its
+intended interface fails acceptance.
 When a shared component, token or stylesheet changes, inspect every applicable
 consumer. Check supported themes and relevant desktop/mobile viewports,
 including 1920x1080, 1280x800 and 390x844 where applicable, plus configured,
@@ -866,6 +874,10 @@ Before opening a PR:
 - [ ] I tested dark and light mode if the UI changed.
 - [ ] I considered mobile/responsive behaviour.
 - [ ] I completed authenticated browser visual inspection and reviewed rendered screenshots for the affected UI.
+- [ ] I began browser acceptance at the normal authenticated landing page and followed genuine user journeys through the intended menus and controls.
+- [ ] I verified every displayed navigation link reaches an implemented destination; direct URL checks were supplementary only.
+- [ ] I tested the relevant permission, enabled, disabled, unconfigured and error states and completed the affected workflows.
+- [ ] I treated inability to discover or access the feature through its intended interface as an acceptance failure.
 - [ ] I inspected every applicable consumer when a shared UI component, token or stylesheet changed.
 - [ ] I checked relevant configured, partially configured, unconfigured, restricted-user and operational-error states.
 - [ ] I recorded themes, viewports, screenshots and any visual-validation limitations.

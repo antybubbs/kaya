@@ -339,6 +339,13 @@ A change is complete only when all applicable items are true:
   rendered screenshots visually inspected; all shared-component consumers and
   applicable configured/unconfigured states have been covered, or the gaps
   and reason are explicitly reported.
+- The acceptance evidence begins at the normal authenticated landing page and
+  follows genuine user journeys through the feature's intended menus and
+  controls. Every displayed navigation link reaches an implemented destination;
+  direct URL checks are supplementary and cannot replace menu-driven testing.
+  Relevant permission, enabled, disabled, unconfigured and error states and
+  complete workflows are covered. A feature that is not discoverable or
+  accessible through its intended user interface fails acceptance.
 - Central CSS has been compiled and generated output has been checked for
   reproducibility.
 - Accessibility has been considered and tested proportionately.

@@ -7,8 +7,10 @@ needed by later adapters.
 from __future__ import annotations
 
 import json
+import ipaddress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from urllib.parse import urlsplit
 from sqlalchemy import exists, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -45,6 +47,12 @@ def get_or_create_configuration(db: Session) -> SecurityCentreConfiguration:
     return configuration
 
 
+def locked_configuration(db: Session) -> SecurityCentreConfiguration:
+    """Serialize lifecycle writes and refresh the generation after provider I/O."""
+    db.flush()
+    return db.get(SecurityCentreConfiguration, 1, with_for_update=True, populate_existing=True) or get_or_create_configuration(db)
+
+
 def lifecycle_state(db: Session) -> str:
     return get_or_create_configuration(db).lifecycle_state
 
@@ -53,12 +61,36 @@ def is_active(db: Session) -> bool:
     return lifecycle_state(db) == "active"
 
 
-def validate_source_input(provider_key: str, display_name: str, source_key: str) -> tuple[str, str, str]:
+def normalise_provider_key(provider_key: str) -> str:
     provider_key = str(provider_key or "").strip().lower()
-    display_name = str(display_name or "").strip()
-    source_key = str(source_key or "").strip().lower()
     if provider_key not in SUPPORTED_PROVIDER_KEYS:
         raise ValueError("Choose a supported Security Centre source.")
+    return provider_key
+
+
+def validate_source_origin(endpoint_url: str) -> str:
+    """Only credential-free HTTPS origins may enter the plaintext endpoint column."""
+    clean = endpoint_url.strip().rstrip("/")
+    try:
+        parsed = urlsplit(clean)
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("Invalid HTTPS origin.") from exc
+    if parsed.scheme != "https" or not parsed.hostname or "@" in parsed.netloc:
+        raise ValueError("Enter an HTTPS server URL without embedded credentials.")
+    if len(clean) > 500 or parsed.path or parsed.query or parsed.fragment or any(
+        char.isspace() or char in "%\\?#" for char in clean
+    ):
+        raise ValueError("Server URL must contain only the HTTPS origin.")
+    if port not in (None, 443):
+        raise ValueError("Connections must use HTTPS port 443.")
+    return clean
+
+
+def validate_source_input(provider_key: str, display_name: str, source_key: str) -> tuple[str, str, str]:
+    provider_key = normalise_provider_key(provider_key)
+    display_name = str(display_name or "").strip()
+    source_key = str(source_key or "").strip().lower()
     if not 1 <= len(display_name) <= 120:
         raise ValueError("Source name must be between 1 and 120 characters.")
     if not 1 <= len(source_key) <= 80 or not source_key.replace("_", "").replace("-", "").isalnum():
@@ -67,6 +99,14 @@ def validate_source_input(provider_key: str, display_name: str, source_key: str)
 
 
 def redacted_source(source: SecurityCentreSource) -> dict[str, object]:
+    try:
+        capabilities = json.loads(source.capabilities_json or "[]")
+    except json.JSONDecodeError:
+        capabilities = []
+    try:
+        network_scope = json.loads(source.network_scope_json or "[]")
+    except json.JSONDecodeError:
+        network_scope = []
     return {
         "id": source.id,
         "source_key": source.source_key,
@@ -74,12 +114,12 @@ def redacted_source(source: SecurityCentreSource) -> dict[str, object]:
         "display_name": source.display_name,
         "is_enabled": source.is_enabled,
         "validation_state": source.validation_state,
-        "capabilities": json.loads(source.capabilities_json or "[]"),
+        "capabilities": capabilities if isinstance(capabilities, list) else [],
         "last_validated_at": source.last_validated_at,
         "has_credentials": bool(source.encrypted_credentials),
         "validation_error": source.validation_error,
         "endpoint_url": source.endpoint_url,
-        "network_scope": json.loads(source.network_scope_json or "[]"),
+        "network_scope": network_scope if isinstance(network_scope, list) else [],
         "last_success_at": source.last_success_at,
     }
 
@@ -97,6 +137,9 @@ def save_source(
     ca_bundle: str | None = None,
 ) -> SecurityCentreSource:
     provider_key, display_name, source_key = validate_source_input(provider_key, display_name, source_key)
+    if endpoint_url and endpoint_url.strip():
+        endpoint_url = validate_source_origin(endpoint_url)
+    configuration = locked_configuration(db)
     source = db.query(SecurityCentreSource).filter_by(source_key=source_key).first()
     if source is None:
         source = SecurityCentreSource(source_key=source_key, provider_key=provider_key, display_name=display_name)
@@ -104,11 +147,12 @@ def save_source(
     source.provider_key = provider_key
     source.display_name = display_name
     source.is_enabled = bool(enabled)
-    source.validation_state = "pending" if credentials.strip() else "not_configured"
+    supplied_credentials = str(credentials or "")
+    source.validation_state = "pending" if (supplied_credentials.strip() or source.encrypted_credentials) else "not_configured"
     source.validation_method = None
     source.validation_error = None
     if endpoint_url and endpoint_url.strip():
-        source.endpoint_url = endpoint_url.strip().rstrip("/")
+        source.endpoint_url = endpoint_url
     raw_scope = str(network_scope or "[]").strip()
     try:
         scope_values = json.loads(raw_scope)
@@ -116,28 +160,68 @@ def save_source(
         scope_values = [item.strip() for item in raw_scope.split(",") if item.strip()]
     if not isinstance(scope_values, list) or len(scope_values) > 32:
         raise ValueError("Network scope must contain at most 32 CIDR ranges.")
-    source.network_scope_json = json.dumps(scope_values)
+    normalised_scope = []
+    for value in scope_values:
+        try:
+            normalised_scope.append(str(ipaddress.ip_network(str(value).strip(), strict=False)))
+        except ValueError as exc:
+            raise ValueError("Network scope contains an invalid CIDR range.") from exc
+    source.network_scope_json = json.dumps(normalised_scope)
     if ca_bundle and ca_bundle.strip():
         source.encrypted_ca_bundle = encrypt_secret(ca_bundle.strip())
-    if credentials.strip():
-        if len(credentials) > 4096:
+    if supplied_credentials.strip():
+        if len(supplied_credentials) > 4096:
             raise ValueError("Credentials are too long.")
-        source.encrypted_credentials = encrypt_secret(credentials)
+        source.encrypted_credentials = encrypt_secret(supplied_credentials)
     elif source.encrypted_credentials is None:
         source.encrypted_credentials = None
+    source.last_success_at = None
     source.last_validated_at = None
+    if source.validation_state != "validated":
+        source.is_enabled = False
+    configuration.configuration_generation += 1
+    db.query(SecurityCentreSyncState).filter_by(source_id=source.id).update(
+        {
+            SecurityCentreSyncState.worker_id: None,
+            SecurityCentreSyncState.lease_expires_at: None,
+            SecurityCentreSyncState.lease_generation: SecurityCentreSyncState.lease_generation + 1,
+        },
+        synchronize_session=False,
+    )
+    db.flush()
+    return source
+
+
+def set_source_enabled(db: Session, source_id: int, enabled: bool) -> SecurityCentreSource:
+    configuration = locked_configuration(db)
+    source = db.get(SecurityCentreSource, source_id, populate_existing=True)
+    if source is None:
+        raise ValueError("Security Centre source not found.")
+    if enabled and source.validation_state != "validated":
+        raise ValueError("Validate the source successfully before enabling it.")
+    source.is_enabled = bool(enabled)
+    source.validation_error = None
+    configuration.configuration_generation += 1
+    db.query(SecurityCentreSyncState).filter_by(source_id=source.id).update(
+        {
+            SecurityCentreSyncState.worker_id: None,
+            SecurityCentreSyncState.lease_expires_at: None,
+            SecurityCentreSyncState.lease_generation: SecurityCentreSyncState.lease_generation + 1,
+        },
+        synchronize_session=False,
+    )
     db.flush()
     return source
 
 
 def update_configuration(
-    db: Session, *, actor: User, sync_interval_seconds: int, retention_days: int, enabled: bool = False
+    db: Session, *, actor: User, sync_interval_seconds: int, retention_days: int, enabled: bool | None = None
 ) -> SecurityCentreConfiguration:
     if not 60 <= sync_interval_seconds <= 86400:
         raise ValueError("Synchronisation interval must be between 60 and 86400 seconds.")
     if not 1 <= retention_days <= 3650:
         raise ValueError("Retention must be between 1 and 3650 days.")
-    configuration = get_or_create_configuration(db)
+    configuration = locked_configuration(db)
     sources = db.query(SecurityCentreSource).filter(SecurityCentreSource.is_enabled.is_(True)).all()
     validated = any(
         source.provider_key == "patchmon"
@@ -145,15 +229,11 @@ def update_configuration(
         and source.validation_method == "production_provider"
         for source in sources
     )
-    if enabled:
+    if enabled is True:
         if not validated:
             raise ValueError("Security Centre cannot activate until a supported source has been validated.")
         configuration.lifecycle_state = "active"
-    elif configuration.lifecycle_state == "active":
-        configuration.lifecycle_state = "paused"
-    elif sources:
-        configuration.lifecycle_state = "setup_required"
-    else:
+    elif enabled is False:
         configuration.lifecycle_state = "disabled"
     configuration.configuration_generation += 1
     configuration.sync_interval_seconds = sync_interval_seconds
@@ -186,7 +266,9 @@ def acquire_lease(db: Session, source_id: int, worker_id: str, *, lease_seconds:
         state = db.query(SecurityCentreSyncState).filter_by(source_id=source_id).with_for_update().first()
         if state is None:
             return None
-    if state.worker_id and state.lease_expires_at and state.lease_expires_at > now and state.worker_id != worker_id:
+    if state.next_attempt_at and state.next_attempt_at > now:
+        return None
+    if state.worker_id and state.lease_expires_at and state.lease_expires_at > now:
         return None
     state.worker_id = worker_id
     state.lease_generation += 1
@@ -217,6 +299,9 @@ def complete_lease(db: Session, lease: Lease, *, checkpoint_cursor: str | None =
         "last_completed_at": now,
         "worker_id": None,
         "lease_expires_at": None,
+        "last_error_code": None,
+        "failure_count": 0,
+        "next_attempt_at": None,
     }
     if checkpoint_cursor:
         values["checkpoint_cursor"] = checkpoint_cursor[:500]
@@ -243,7 +328,7 @@ def complete_lease(db: Session, lease: Lease, *, checkpoint_cursor: str | None =
 
 def mark_restored_requires_revalidation(db: Session) -> SecurityCentreConfiguration:
     """Fence all future polling after a database restore until revalidated."""
-    configuration = get_or_create_configuration(db)
+    configuration = locked_configuration(db)
     configuration.lifecycle_state = "revalidation_required"
     configuration.configuration_generation += 1
     db.query(SecurityCentreSyncState).update(
@@ -259,6 +344,7 @@ def mark_restored_requires_revalidation(db: Session) -> SecurityCentreConfigurat
             SecurityCentreSource.validation_state: "pending",
             SecurityCentreSource.validation_method: None,
             SecurityCentreSource.last_validated_at: None,
+            SecurityCentreSource.last_success_at: None,
             SecurityCentreSource.validation_error: "Restore requires provider revalidation.",
         },
         synchronize_session=False,
