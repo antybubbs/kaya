@@ -178,7 +178,7 @@ def test_inflight_provider_write_is_fenced(postgres_engine, provider, monkeypatc
                 key = db.get(SecurityCentreSource, provider).source_key
                 return routes.test_connection(None, provider_key="patchmon", source_key=key, display_name="test",
                                               api_key="", api_secret="", endpoint_url="", network_scope="",
-                                              ca_bundle="", csrf_token="", db=db, user=None)
+                                              ca_bundle="", new_source=False, csrf_token="", db=db, user=None)
             return sync_patchmon_source(db, provider, "inflight")
 
     with ThreadPoolExecutor(max_workers=1) as pool:

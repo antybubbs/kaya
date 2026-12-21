@@ -2,6 +2,7 @@
 import re
 
 import pytest
+from sqlalchemy import text
 
 from app.models.models import (
     AuditLog, SecurityCentrePatchMonHost, SecurityCentreSource, SecurityCentreSyncState, User, UserModulePermission,
@@ -20,6 +21,9 @@ KEY, NEW_SECRET = "patchmon_ae_fixture", "fixture-new-secret"
 def admin(site, monkeypatch):  # noqa: F811
     """An administrator on a Kaya with no integrations and the module off."""
     site.db.delete(site.source)
+    site.db.flush()
+    if site.db.get_bind().dialect.name == "postgresql":
+        site.db.execute(text("ALTER SEQUENCE security_centre_sources_id_seq RESTART"))  # SQLite reuses ID 1
     get_or_create_configuration(site.db).lifecycle_state = "disabled"
     site.db.commit()
     monkeypatch.setattr(patchmon, "_resolved_addresses", lambda _host: ("93.184.216.34",))
