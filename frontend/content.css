@@ -52,18 +52,23 @@
   :is(.page-stack, .stat-grid, .panel-grid-3, .panel-split, .panel-pair) > :not(dialog) { @apply my-0 min-w-0; }
   .stat-grid { @apply grid-cols-2 gap-4; }
   /* Breakpoints are viewport widths and allow for the 16rem sidebar. */
-  @media (min-width: 761px) {
+  @media (min-width: 760px) {
     .panel-grid-3 { @apply grid-cols-2; }
     .panel-grid-3 > :nth-child(3) { @apply col-span-full; }
   }
   @media (min-width: 1024px) { .panel-pair { @apply grid-cols-2; } }
-  @media (min-width: 1181px) {
+  @media (min-width: 1180px) {
     .stat-grid { @apply grid-cols-4; }
     .panel-split { @apply grid-cols-[minmax(0,2fr)_minmax(0,1fr)]; }
   }
-  @media (min-width: 1501px) {
+  @media (min-width: 1500px) {
     .panel-grid-3 { @apply grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(0,4fr)]; }
     .panel-grid-3 > :nth-child(3) { @apply col-auto; }
+  }
+  /* Panel padding tightens from 20px to 16px on phones, only on pages that use the stack. */
+  @media (max-width: 640px) {
+    .page-stack .card-body { @apply p-4; }
+    .page-stack :is(.card-header, .card-footer) { @apply px-4; }
   }
 
   /* ------------------------------------------------ module tabs (module_navigation) */
