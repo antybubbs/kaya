@@ -54,7 +54,10 @@
 
   /* Patch Compliance: quick filters, toolbar, sortable headers and pages */
   .sc-quick { @apply flex w-full cursor-pointer flex-col justify-start text-left hover:border-control; }
-  .page-stack .card > .empty { @apply border-0; }
+  /* component styles outrank utilities in Kaya, so these overrides live here */
+  .page-stack .card .empty { @apply border-0; }
+  .page-stack .stat-value.text-muted { @apply text-muted; }
+  .page-stack .table th.text-right { @apply text-right; }
   .sc-quick.is-active { @apply border-accent; }
   .sc-toolbar { @apply grid grid-cols-2 items-end gap-3 border-b border-line px-5 py-4 max-sm:px-4; }
   .sc-toolbar > * { @apply min-w-0; }
@@ -76,6 +79,20 @@
   .sc-pages { @apply ml-auto flex flex-wrap items-center gap-1 max-sm:ml-0; }
   .sc-pages > a { @apply inline-grid h-8 min-w-8 place-items-center rounded-lg border border-line bg-panel px-1.5 text-fg no-underline hover:bg-raised hover:text-strong; }
   .sc-pages > a[aria-current=page] { @apply border-accent-line bg-accent-soft text-accent-text; }
+
+  /* Host detail: tabs inside a card, package tables and the import history lines */
+  .card > .sc-tabs { @apply mb-0 px-4 pt-3; }
+  .sc-package-table td { @apply py-2.5 wrap-anywhere; }
+  .sc-package-table :is(td, .mono) { @apply whitespace-normal; }
+  @media (max-width: 639px) { .sc-history-table :is(th, td) { @apply px-2 whitespace-normal; } }
+  .sc-sparkline { @apply block h-30 w-full; }
+  .sc-sparkline > * { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .sc-sparkline > .sc-line-base { stroke: var(--ui-line); stroke-width: 1; }
+  /* wider and drawn first, so it still shows when both lines coincide */
+  .sc-sparkline > .sc-line-total { stroke: var(--ui-warn); stroke-width: 6; }
+  .sc-line-security { stroke: var(--ui-bad); }
+  .sc-key-total { @apply inline-block h-1.5 w-4 bg-warn; }
+  .sc-key-security { @apply inline-block h-0.5 w-4 bg-bad; }
 
   /* host lists: a table on wide screens, stacked row cards on phones */
   .sc-host-cards { @apply hidden; }

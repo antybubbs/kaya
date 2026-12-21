@@ -155,6 +155,7 @@ def host_view(host, freshness_state: str, now: datetime) -> dict[str, object]:
         "hostname": host.hostname,
         "ip_address": host.ip_address,
         "os_label": " ".join(part for part in (host.os_type, host.os_version) if part) or UNKNOWN_OS_LABEL,
+        "os_known": bool(host.os_type or host.os_version),
         "os_short": os_short,
         "os_codename": os_codename,
         "groups": groups,
@@ -430,3 +431,45 @@ def overview_notice(summary: dict, integrations: list[dict]) -> dict[str, object
             reasons.append(f"{count} host{'' if count == 1 else 's'} reported without a full update count.")
         reasons += [f"{item['name']}: {str(item['display']['label']).lower()}." for item in enabled if item["health"] != "healthy"]
     return {"kind": kind, "reasons": reasons, "failing": failing}
+
+
+HOST_TABS = ("overview", "security", "other", "installed", "history")
+
+
+def evidence_warning(view: dict) -> dict[str, str] | None:
+    """Explain why a host's evidence is not current, or return None when it is."""
+    if view["is_current"]:
+        return None
+    seen = f"The agent last checked in {view['last_check_in']}." if view["last_check_in"] else "PatchMon gave no check-in time."
+    return {
+        "overdue": {"title": "This host's evidence is overdue.", "detail": seen},
+        "stale": {"title": "This host's evidence is stale.", "detail": f"No current evidence has been received. {seen}"},
+        "unavailable": {
+            "title": "This host's evidence is unavailable.",
+            "detail": "Its source failed to synchronise, is paused or needs validating.",
+        },
+        "unknown": {
+            "title": "This host's evidence isn't confirmed as current.", "detail": "PatchMon didn't report a clear state.",
+        },
+    }[view["freshness"]]
+
+
+def history_chart(history: list[dict]) -> dict[str, object] | None:
+    """Points for a two-line chart, oldest first. Imports without evidence leave a gap, not a zero."""
+    imports = [row for row in reversed(history) if row["result"] != "failed"]
+    known = [row for row in imports if row["total"] is not None]
+    if len(known) < 2:
+        return None
+    top = max(1, *(row["total"] for row in known))
+    step = 600 / (len(imports) - 1)
+
+    def lines(key: str) -> list[str]:
+        segments: list[list[str]] = [[]]
+        for index, row in enumerate(imports):
+            if row[key] is None:
+                segments.append([])
+            else:
+                segments[-1].append(f"{index * step:.1f},{110 - row[key] / top * 100:.1f}")
+        return [" ".join(segment) for segment in segments if len(segment) > 1]
+
+    return {"total": lines("total"), "security": lines("security"), "imports": len(imports), "latest": known[-1]}

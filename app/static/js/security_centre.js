@@ -16,6 +16,18 @@
     });
   });
 
+  // Arrow keys move between tabs. Each tab is a link, so Enter opens it.
+  document.querySelectorAll("[role=tablist]").forEach((list) => {
+    const tabs = Array.from(list.querySelectorAll("[role=tab]"));
+    list.addEventListener("keydown", (event) => {
+      const index = tabs.indexOf(document.activeElement);
+      const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
+      if (index < 0 || next === undefined) return;
+      event.preventDefault();
+      tabs[(next + tabs.length) % tabs.length].focus();
+    });
+  });
+
   // Open a host from anywhere on its row, leaving links, controls and text selection alone.
   document.querySelectorAll("tr[data-row-link]").forEach((row) => {
     const link = row.querySelector("a.sc-host-link");

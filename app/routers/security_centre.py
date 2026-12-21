@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.csrf import csrf_context, validate_csrf_token
 from app.core.templating import templates
 from app.db.session import get_db
-from app.models.models import HardwareAsset, SecurityCentreConfiguration, SecurityCentrePatchMonHost, SecurityCentrePatchMonPackage, SecurityCentrePatchMonSnapshot, SecurityCentreSource, SecurityCentreSyncState
+from app.models.models import HardwareAsset, SecurityCentreConfiguration, SecurityCentrePatchMonHost, SecurityCentreSource, SecurityCentreSyncState
 from app.routers.auth import require_admin, require_module_access, require_user
 from app.services.audit import write_audit
 from app.services.client_ip import client_ip
@@ -34,16 +34,27 @@ from app.services.security_centre import (
 )
 from app.services.table_export import table_export_response
 from app.services.modules import enabled_module_keys, has_module_access
+from app.services.security_centre_evidence import (
+    PACKAGES_PER_PAGE,
+    PREVIEW_LIMIT,
+    evidence_snapshot,
+    import_history,
+    list_packages,
+    package_counts,
+)
 from app.services.security_centre_views import (
     DEFAULT_ROWS,
     FRESHNESS_DISPLAY,
     FRESHNESS_STATES,
+    HOST_TABS,
     PATCH_FILTERS,
     ROWS_PER_PAGE,
     SORT_COLUMNS,
     attention_list,
     coverage_summary,
+    evidence_warning,
     freshness_distribution,
+    history_chart,
     host_view,
     integration_view,
     interval_label,
@@ -314,6 +325,11 @@ def _compliance_rows(db: Session, user, state: dict[str, object], query: dict[st
     }
 
 
+def _page_number(value: str, pages: int) -> int:
+    """Read a page number from the URL, falling back to the nearest valid page."""
+    return min(pages, max(1, int(value))) if re.fullmatch(r"[0-9]{1,6}", value) else 1
+
+
 @router.get("/security-centre/patch-compliance")
 def patch_compliance(
     request: Request,
@@ -328,7 +344,7 @@ def patch_compliance(
     matches = result["matches"]
     per_page = int(rows) if rows in {str(value) for value in ROWS_PER_PAGE} else DEFAULT_ROWS
     pages = max(1, -(-len(matches) // per_page))
-    number = min(pages, max(1, int(page))) if re.fullmatch(r"[0-9]{1,6}", page) else 1
+    number = _page_number(page, pages)
     start = (number - 1) * per_page
     applied = {**query, "rows": "" if per_page == DEFAULT_ROWS else str(per_page)}
 
@@ -406,6 +422,10 @@ def export_patch_compliance(
 def host_detail(
     request: Request,
     host_id: int,
+    tab: str = Query("", max_length=1000),
+    q: str = Query("", max_length=1000),
+    updates: str = Query("", max_length=1000),
+    page: str = Query("", max_length=1000),
     db: Session = Depends(get_db),
     user=Depends(require_module_page(MODULE_KEY)),
 ):
@@ -415,24 +435,66 @@ def host_detail(
     ).one_or_none()
     if host is None:
         return RedirectResponse("/security-centre", status_code=303)
-    latest_snapshot_id = db.query(SecurityCentrePatchMonSnapshot.id).filter(
-        SecurityCentrePatchMonSnapshot.source_id == host.source_id,
-        SecurityCentrePatchMonSnapshot.status == "complete",
-    ).order_by(SecurityCentrePatchMonSnapshot.completed_at.desc(), SecurityCentrePatchMonSnapshot.id.desc()).limit(1).scalar_subquery()
-    packages = db.query(SecurityCentrePatchMonPackage).filter(
-        SecurityCentrePatchMonPackage.host_id == host.id,
-        SecurityCentrePatchMonPackage.snapshot_id == latest_snapshot_id,
-    ).order_by(SecurityCentrePatchMonPackage.observed_at.desc(), SecurityCentrePatchMonPackage.is_security_update.desc(), SecurityCentrePatchMonPackage.package_name).limit(200).all()
-    can_asset_manager = user.role == "admin" and has_module_access(db, user, "asset_manager")
-    configuration = get_or_create_configuration(db)
-    _, freshness = _host_views(db, [host], configuration)
-    freshness_state = freshness[host.id]["state"]
-    host_row = _host_rows([host], freshness)[0]
-    assets = db.query(HardwareAsset).order_by(HardwareAsset.name, HardwareAsset.id).limit(1000).all() if can_asset_manager else []
+    tab = tab if tab in HOST_TABS else "overview"
+    _, freshness = _host_views(db, [host], get_or_create_configuration(db))
+    row = _host_rows([host], freshness)[0]
+    snapshot = evidence_snapshot(db, host)
+    context: dict[str, object] = {
+        "packages": [], "package_total": 0, "history": [], "chart": None, "filters": {"q": "", "updates": ""},
+        "page": 1, "pages": 1, "first": 1,
+    }
+    counts = package_counts(db, host.id, snapshot.id) if snapshot else None
+    if snapshot and tab == "overview":
+        context["packages"], context["package_total"] = list_packages(
+            db, host.id, snapshot.id, kind="updates", limit=PREVIEW_LIMIT)
+    elif snapshot and tab in {"security", "other"}:
+        context["packages"], context["package_total"] = list_packages(db, host.id, snapshot.id, kind=tab)
+    elif snapshot and tab == "installed":
+        search = q.strip()[:120]
+        kind = "updates" if updates == "1" else ""
+        _, total = list_packages(db, host.id, snapshot.id, kind=kind, q=search, limit=0)
+        pages = max(1, -(-total // PACKAGES_PER_PAGE))
+        number = _page_number(page, pages)
+        start = (number - 1) * PACKAGES_PER_PAGE
+        context["packages"], _ = list_packages(
+            db, host.id, snapshot.id, kind=kind, q=search, limit=PACKAGES_PER_PAGE, offset=start)
+        context.update(package_total=total, page=number, pages=pages, first=start + 1,
+                       filters={"q": search, "updates": "1" if kind else ""})
+    elif tab == "history":
+        context["history"] = import_history(db, host)
+        context["chart"] = history_chart(context["history"])
+
+    can_view_asset = has_module_access(db, user, "asset_manager")
+    can_map_asset = user.role == "admin" and can_view_asset
+    asset = host.asset if can_view_asset else None
+
+    def link(**changes) -> str:
+        values = {"tab": tab, **context["filters"], **changes}
+        return f"/security-centre/hosts/{host.id}?" + urlencode({key: value for key, value in values.items() if value})
+
     return templates.TemplateResponse(
         request,
         "security_centre/host_detail.html",
-        {"user": user, "host": host, "host_row": host_row, "packages": packages, "assets": assets, "can_asset_manager": can_asset_manager, "freshness_state": freshness_state, **csrf_context(request)},
+        {
+            "user": user,
+            "title": row["name"],
+            "host": row,
+            "warning": evidence_warning(row),
+            "friendly_name": host.friendly_name,
+            "source_name": host.source.display_name,
+            "provider_host_id": host.provider_host_id,
+            "has_evidence": snapshot is not None,
+            "counts": counts,
+            "tab": tab,
+            **context,
+            "page_numbers": page_numbers(context["page"], context["pages"]),
+            "link": link,
+            "asset": {"id": asset.id, "name": asset.name, "tag": asset.asset_tag} if asset else None,
+            "asset_id": host.asset_id if can_map_asset else None,
+            "can_map_asset": can_map_asset,
+            "assets": db.query(HardwareAsset).order_by(HardwareAsset.name, HardwareAsset.id).limit(1000).all() if can_map_asset else [],
+            **csrf_context(request),
+        },
     )
 
 

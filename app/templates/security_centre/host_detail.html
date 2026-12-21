@@ -1,8 +1,214 @@
 {% extends "base.html" %}
+{% from "security_centre/_macros.html" import chip %}
+
+{% macro tile(icon_name, tone) %}<span class="grid size-8 shrink-0 place-items-center rounded-lg {{ tone }}">{{ icon(icon_name, "size-4") }}</span>{% endmacro %}
+{% macro known(value) %}{% if value is none or value == "" %}<span class="text-muted">Unknown</span>{% else %}{{ value }}{% endif %}{% endmacro %}
+{% macro read_only() %}<div class="card-footer">Read-only. Kaya doesn't install or schedule updates. Apply them on the host or through PatchMon.</div>{% endmacro %}
+{% macro no_evidence() %}<div class="empty">{{ icon("package", "size-6") }}<span class="empty-title">No package evidence retained</span><p>Kaya holds no package list for this host. One appears after its next successful import.</p></div>{% endmacro %}
+
 {% block content %}
-<div class="topbar"><div><p class="muted"><a href="/security-centre">Security Centre</a> / PatchMon host</p><h1>{{ host.friendly_name or host.hostname or host.provider_host_id }}</h1><p class="muted">{{ host.hostname or 'Hostname unavailable' }}{% if host.ip_address %} · {{ host.ip_address }}{% endif %}</p></div></div>
-{% if freshness_state != 'current' %}<div class="alert warning" role="status">This host is {{ freshness_state }}. The package evidence below is historical and must not be treated as current compliance.</div>{% endif %}
-<section class="cards"><div class="card"><span>Information state</span><strong>{{ freshness_state|title }}</strong></div><div class="card"><span>Operating system</span><strong>{{ host.os_type or 'Unknown' }} {{ host.os_version or '' }}</strong></div><div class="card"><span>Last successful import</span><strong>{{ host.last_synced_at or 'Never' }}</strong></div><div class="card"><span>Asset mapping</span><strong>{{ host.mapping_state|replace('_', ' ')|title }}</strong></div></section>
-<section class="panel"><h2>Asset mapping</h2><p class="muted">Hosts are never automatically merged into Asset Manager. Select an existing asset only after operator review.</p>{% if can_asset_manager and host.asset %}<p>Mapped to <a href="/infrastructure/asset-manager/{{ host.asset.id }}">{{ host.asset.name }}</a>{% if host.asset.asset_tag %} ({{ host.asset.asset_tag }}){% endif %}.</p>{% elif host.asset_id %}<p class="muted">This host has an explicit Asset Manager mapping. Asset details require Asset Manager permission.</p>{% endif %}{% if can_asset_manager %}<form method="post" action="/security-centre/hosts/{{ host.id }}/map" class="form-grid"><label class="wide">Existing asset<select name="asset_id" required><option value="">Choose an asset</option>{% for asset in assets %}<option value="{{ asset.id }}"{% if host.asset_id == asset.id %} selected{% endif %}>{{ asset.name }}{% if asset.asset_tag %} ({{ asset.asset_tag }}){% endif %}</option>{% endfor %}</select></label><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">Save explicit mapping</button></form>{% endif %}</section>
-<section class="panel"><h2>Package evidence</h2><p class="muted">Read-only evidence from the latest retained PatchMon snapshot, imported {{ host.last_synced_at or 'never' }}. Kaya does not remediate packages.</p><div class="table-wrap"><table><thead><tr><th>Package</th><th>Installed</th><th>Available</th><th>Type</th><th>Security update</th></tr></thead><tbody>{% for package in packages %}<tr><td>{{ package.package_name }}</td><td>{{ package.installed_version or '—' }}</td><td>{{ package.available_version or '—' }}</td><td>{{ package.package_type or '—' }}</td><td>{{ 'Yes' if package.is_security_update else 'No' }}</td></tr>{% else %}<tr><td colspan="5">No package evidence is retained for this host.</td></tr>{% endfor %}</tbody></table></div></section>
+{% set quiet = "bg-raised text-muted" %}
+{% set muted = "" if host.is_current else " text-muted" %}
+<div class="page-stack">
+  <div class="grid gap-3">
+    <a class="inline-flex items-center gap-1.5 justify-self-start text-sm" href="/security-centre/patch-compliance">{{ icon("arrow-left", "size-4") }}Patch Compliance</a>
+    <div class="flex flex-wrap items-start gap-x-4 gap-y-2">
+      <div class="min-w-0 flex-1 basis-80">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2"><h1 class="page-title min-w-0 wrap-anywhere">{{ host.name }}</h1>{{ chip(host.status_display) }}{{ chip(host.freshness_display) }}</div>
+        <p class="page-desc wrap-anywhere">{% if host.hostname %}<span class="mono">{{ host.hostname }}</span>{% endif %}{% if host.ip_address %}{% if host.hostname %} · {% endif %}<span class="mono">{{ host.ip_address }}</span>{% endif %}{% if host.os_known %}{% if host.hostname or host.ip_address %} · {% endif %}{{ host.os_label }}{% endif %}{% if host.groups %}{% if host.hostname or host.ip_address or host.os_known %} · {% endif %}{{ host.groups|join(", ") }}{% endif %}</p>
+      </div>
+      <span class="chip chip-muted">{{ icon("lock", "size-3") }}Read-only evidence</span>
+    </div>
+  </div>
+
+  {% if warning %}
+  <div class="alert-neutral" role="status">{{ icon("clock", "size-4 shrink-0") }}<div><strong>{{ warning.title }}</strong> {{ warning.detail }} The packages below are historical and must not be treated as current compliance.</div></div>
+  {% endif %}
+
+  <section class="stat-grid" aria-label="Host summary">
+    <div class="stat">
+      <div class="flex items-center gap-2.5">{{ tile("shield-alert", ("bg-bad-soft text-bad-text" if host.security_updates else "bg-good-soft text-good-text") if host.is_current and host.security_updates is not none else quiet) }}<span class="stat-label">Security updates</span></div>
+      <div class="stat-value{{ muted }}">{{ known(host.security_updates) }}</div>
+      <div class="stat-note">{% if host.security_updates is none %}PatchMon gave no count{% elif not host.is_current %}Last known, not current{% elif host.security_updates %}Package updates flagged as security fixes{% else %}No security updates outstanding{% endif %}</div>
+    </div>
+    <div class="stat">
+      <div class="flex items-center gap-2.5">{{ tile("package", ("bg-warn-soft text-warn-text" if host.other_updates else "bg-good-soft text-good-text") if host.is_current and host.other_updates is not none else quiet) }}<span class="stat-label">Other updates</span></div>
+      <div class="stat-value{{ muted }}">{{ known(host.other_updates) }}</div>
+      <div class="stat-note">{% if host.total_updates is none %}PatchMon gave no total{% else %}{{ host.total_updates }} outstanding in total{% if not host.is_current %} · last known{% endif %}{% endif %}</div>
+    </div>
+    <div class="stat">
+      <div class="flex items-center gap-2.5">{{ tile("rotate-ccw", "bg-warn-soft text-warn-text" if host.needs_reboot and host.is_current else quiet) }}<span class="stat-label">Reboot</span></div>
+      <div class="stat-value{{ muted }}">{{ "Required" if host.needs_reboot else host.reboot_label }}</div>
+      <div class="stat-note">{{ host.reboot_note or "No current report" }}{% if host.needs_reboot and not host.is_current %} · last known{% endif %}</div>
+    </div>
+    <div class="stat">
+      <div class="flex items-center gap-2.5">{{ tile("activity", "bg-good-soft text-good-text" if host.is_current else ("bg-warn-soft text-warn-text" if host.freshness == "overdue" else quiet)) }}<span class="stat-label">Last agent check-in</span></div>
+      <div class="stat-value">{{ known(host.last_check_in) }}</div>
+      <div class="stat-note">{% if host.last_check_in_at %}{{ local_time(host.last_check_in_at, "short") }} · {% endif %}synced {{ local_time(host.last_synced_at, "short", "never") }}</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="tabs sc-tabs" role="tablist" aria-label="Host sections">
+      {% for key, label, badge, alert in [
+        ("overview", "Overview", none, false),
+        ("security", "Security updates", counts.security if counts else none, host.is_current),
+        ("other", "Other updates", counts.other if counts else none, false),
+        ("installed", "Installed packages", counts.installed if counts else none, false),
+        ("history", "History", none, false),
+      ] %}
+      <a class="tab" id="sc-tab-{{ key }}" role="tab" aria-selected="{{ 'true' if tab == key else 'false' }}"{% if tab == key %} aria-controls="sc-panel"{% endif %} href="/security-centre/hosts/{{ host.id }}?tab={{ key }}">{{ label }}{% if badge is not none %}<span class="badge{% if alert and badge %} badge-bad{% endif %}">{{ badge }}</span>{% endif %}</a>
+      {% endfor %}
+    </div>
+
+    <div id="sc-panel" role="tabpanel" aria-labelledby="sc-tab-{{ tab }}">
+      {% if tab == "overview" %}
+      <div class="card-body grid gap-6">
+        <div class="panel-pair">
+          <div>
+            <h2 class="text-sm font-semibold text-strong">Host identity</h2>
+            <dl class="kv">
+              <div><dt>Friendly name</dt><dd>{{ known(friendly_name) }}</dd></div>
+              <div><dt>Hostname</dt><dd class="mono">{{ known(host.hostname) }}</dd></div>
+              <div><dt>IP address</dt><dd class="mono">{{ known(host.ip_address) }}</dd></div>
+              <div><dt>Operating system</dt><dd>{{ known(host.os_label if host.os_known else none) }}</dd></div>
+              <div><dt>Host group</dt><dd>{{ known(host.groups|join(", ")) }}</dd></div>
+            </dl>
+          </div>
+          <div>
+            <h2 class="text-sm font-semibold text-strong">Reporting and synchronisation</h2>
+            <dl class="kv">
+              <div><dt>Reporting status</dt><dd>{{ chip(host.freshness_display) }}</dd></div>
+              <div><dt>Last agent check-in</dt><dd>{{ local_time(host.last_check_in_at, "daytime", "Unknown") }}{% if host.last_check_in %} <span class="text-muted">· {{ host.last_check_in }}</span>{% endif %}</dd></div>
+              <div><dt>Last successful sync</dt><dd>{{ local_time(host.last_synced_at, "daytime", "Never") }}</dd></div>
+              <div><dt>Source</dt><dd>{{ source_name }}{% if host.agent_version %} <span class="text-muted">· agent {{ host.agent_version }}</span>{% endif %}</dd></div>
+              <div><dt>PatchMon host ID</dt><dd class="mono text-xs">{{ provider_host_id }}</dd></div>
+              <div><dt>Installed packages</dt><dd>{{ known(counts.installed if counts else host.installed_packages) }}</dd></div>
+            </dl>
+          </div>
+        </div>
+        <div class="panel-pair">
+          <div class="grid content-start gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="text-sm font-semibold text-strong">Packages requiring attention</h2>{% if packages %}<a class="inline-flex items-center gap-1 text-sm" href="/security-centre/hosts/{{ host.id }}?tab=installed&amp;updates=1">All updates{{ icon("chevron-right", "size-3.5") }}</a>{% endif %}</div>
+            {% if packages %}
+            <div class="sc-package-table table-wrap rounded-lg border border-line">
+              <table class="table" data-table-enhance="off">
+                <thead><tr><th scope="col">Package</th><th scope="col">Available</th><th scope="col">Type</th></tr></thead>
+                <tbody>{% for package in packages %}<tr><td class="mono">{{ package.name }}</td><td class="mono text-xs">{{ known(package.available) }}</td><td>{% if package.is_security %}<span class="chip chip-bad">{{ icon("shield-alert", "size-3") }}Security</span>{% else %}<span class="chip chip-warn">{{ icon("package", "size-3") }}Update</span>{% endif %}</td></tr>{% endfor %}</tbody>
+              </table>
+            </div>
+            {% if not host.is_current %}<p class="text-xs text-muted">Last known evidence.</p>{% endif %}
+            {% elif host.status == "ok" and has_evidence %}
+            <div class="alert-good">{{ icon("circle-check", "size-4 shrink-0") }}<div>No outstanding updates were reported for this host.</div></div>
+            {% elif not has_evidence %}
+            <div class="alert-neutral">{{ icon("package", "size-4 shrink-0") }}<div>Kaya holds no package list for this host.</div></div>
+            {% else %}
+            <div class="alert-neutral">{{ icon("circle-help", "size-4 shrink-0") }}<div>{% if host.is_current %}The package list shows no updates, but PatchMon's own summary doesn't confirm that.{% else %}The last known evidence listed no updates. That doesn't mean the host is up to date now.{% endif %}</div></div>
+            {% endif %}
+          </div>
+          <div class="grid content-start gap-3">
+            <h2 class="text-sm font-semibold text-strong">Asset Manager record</h2>
+            <div class="well grid gap-4">
+              {% if asset %}
+              <div class="flex flex-wrap items-center gap-3">{{ icon("link", "size-4 text-accent") }}<div class="min-w-0 flex-1"><strong class="block wrap-anywhere text-strong">{{ asset.name }}{% if asset.tag %} ({{ asset.tag }}){% endif %}</strong><span class="text-xs text-muted">Explicitly mapped by an administrator</span></div><a class="btn-secondary btn-sm" href="/infrastructure/asset-manager/{{ asset.id }}">Open asset{{ icon("chevron-right", "size-3.5") }}</a></div>
+              {% elif host.is_mapped %}
+              <div class="flex items-center gap-3">{{ icon("link", "size-4 text-muted") }}<div><strong class="block text-strong">Mapped</strong><span class="text-xs text-muted">Asset details need Asset Manager access.</span></div></div>
+              {% else %}
+              <div><strong class="block text-strong">Not mapped</strong><p class="mt-1 text-sm text-muted">Kaya never merges hosts into Asset Manager automatically.</p></div>
+              {% endif %}
+              {% if can_map_asset %}
+              <form method="post" action="/security-centre/hosts/{{ host.id }}/map" class="grid gap-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="field"><label class="field-label" for="sc-asset">{{ "Change to another asset" if host.is_mapped else "Existing asset" }}</label><select id="sc-asset" name="asset_id" required><option value="">Choose an asset</option>{% for item in assets %}<option value="{{ item.id }}"{% if asset_id == item.id %} selected{% endif %}>{{ item.name }}{% if item.asset_tag %} ({{ item.asset_tag }}){% endif %}</option>{% endfor %}</select><span class="field-help">Check that it is the same machine first. Changes are recorded in the audit log.</span></div>
+                <button class="btn-secondary justify-self-start" type="submit">Save mapping</button>
+              </form>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {% elif tab in ["security", "other"] %}
+      {% set reported = host.security_updates if tab == "security" else host.other_updates %}
+      <div class="border-b border-line px-5 py-4 text-sm text-muted max-sm:px-4">
+        <p>{% if tab == "security" %}Package updates the distribution has flagged as security fixes. These are package counts, not unique CVEs.{% else %}Updates that aren't flagged as security fixes.{% endif %}{% if not host.is_current %} <strong class="text-strong">Last known evidence.</strong>{% endif %}</p>
+        {% if has_evidence and reported is not none and reported != package_total %}<p class="mt-1">PatchMon's summary reports {{ reported }}, but its package list contains {{ package_total }}.</p>{% endif %}
+      </div>
+      {% if packages %}
+      <div class="sc-package-table table-wrap" tabindex="0" role="region" aria-label="{{ 'Security updates' if tab == 'security' else 'Other updates' }}">
+        <table class="table" data-table-enhance="off">
+          <thead><tr><th scope="col">Package</th><th scope="col">Installed</th><th scope="col">Available</th><th scope="col" class="max-sm:hidden">Category</th></tr></thead>
+          <tbody>{% for package in packages %}<tr><td><span class="flex items-center gap-2">{% if package.is_security %}{{ icon("shield-alert", "size-4 shrink-0 text-bad") }}<span class="sr-only">Security update: </span>{% endif %}<span class="mono min-w-0">{{ package.name }}</span></span></td><td class="mono text-xs">{{ known(package.installed) }}</td><td class="mono text-xs">{{ known(package.available) }}</td><td class="max-sm:hidden">{{ known(package.category) }}</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+      {% elif not has_evidence %}{{ no_evidence() }}
+      {% else %}
+      {% set confirmed = host.is_current and reported == 0 %}
+      <div class="empty">{{ icon("package-check", "size-6 text-good-text" if confirmed else "size-6") }}<span class="empty-title">{% if confirmed %}No {{ tab }} updates outstanding{% else %}No {{ tab }} updates listed{% endif %}</span><p>{% if confirmed %}Based on the import at {{ local_time(host.last_synced_at, "short") }}.{% elif host.is_current %}PatchMon's summary doesn't confirm that none are outstanding.{% else %}This is last known evidence, so newer updates may be outstanding.{% endif %}</p></div>
+      {% endif %}
+      {{ read_only() }}
+
+      {% elif tab == "installed" %}
+      {% if not has_evidence %}{{ no_evidence() }}{% else %}
+      <form class="flex flex-wrap items-center gap-3 border-b border-line px-5 py-4 max-sm:px-4" method="get" action="/security-centre/hosts/{{ host.id }}">
+        <input type="hidden" name="tab" value="installed">
+        <input class="max-w-md flex-1 basis-56" type="search" name="q" maxlength="120" value="{{ filters.q }}" placeholder="Search {{ counts.installed }} packages" aria-label="Search installed packages" autocomplete="off">
+        <label class="check"><input id="sc-updates" type="checkbox" name="updates" value="1" data-auto-submit{% if filters.updates %} checked{% endif %}>Only with updates</label>
+        <noscript><button class="btn-secondary btn-sm" type="submit">Apply</button></noscript>
+        {% if filters.q or filters.updates %}<a class="btn-ghost btn-sm" href="{{ link(q=none, updates=none) }}">{{ icon("x", "size-4") }}Clear</a>{% endif %}
+        {% if not host.is_current %}<strong class="text-sm text-strong">Last known evidence.</strong>{% endif %}
+      </form>
+      {% if packages %}
+      <div class="sc-package-table table-wrap" tabindex="0" role="region" aria-label="Installed packages">
+        <table class="table" data-table-enhance="off">
+          <thead><tr><th scope="col">Package</th><th scope="col">Installed version</th><th scope="col">Update</th></tr></thead>
+          <tbody>{% for package in packages %}<tr><td class="mono">{{ package.name }}</td><td class="mono text-xs">{{ known(package.installed) }}</td><td>{% if package.needs_update %}<span class="flex flex-wrap items-center gap-x-2 gap-y-1">{% if package.is_security %}<span class="chip chip-bad">{{ icon("shield-alert", "size-3") }}Security</span>{% else %}<span class="chip chip-warn">{{ icon("package", "size-3") }}Update</span>{% endif %}<span class="mono text-xs">{{ package.available or "Version unknown" }}</span></span>{% else %}<span class="text-muted">No update listed</span>{% endif %}</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+      <div class="sc-pager">
+        <span>{{ first }}–{{ first + packages|length - 1 }} of {{ package_total }} package{{ "" if package_total == 1 else "s" }}</span>
+        <nav class="sc-pages" aria-label="Pages">
+          {% if page > 1 %}<a href="{{ link(page=page - 1) }}" aria-label="Previous page" rel="prev">{{ icon("chevron-left", "size-4") }}</a>{% endif %}
+          {% for value in page_numbers %}{% if value is none %}<span aria-hidden="true">…</span>{% else %}<a href="{{ link(page=value) }}" aria-label="Page {{ value }}"{% if value == page %} aria-current="page"{% endif %}>{{ value }}</a>{% endif %}{% endfor %}
+          {% if page < pages %}<a href="{{ link(page=page + 1) }}" aria-label="Next page" rel="next">{{ icon("chevron-right", "size-4") }}</a>{% endif %}
+        </nav>
+      </div>
+      {% elif filters.q or filters.updates %}
+      <div class="empty">{{ icon("search", "size-6") }}<span class="empty-title">No packages match</span><p>Try a shorter search{% if filters.updates %}, or include packages without updates{% endif %}.</p><a class="btn-secondary btn-sm" href="{{ link(q=none, updates=none) }}">Clear filters</a></div>
+      {% else %}
+      <div class="empty">{{ icon("package", "size-6") }}<span class="empty-title">No packages reported</span><p>The last import listed no packages for this host.</p></div>
+      {% endif %}
+      {{ read_only() }}
+      {% endif %}
+
+      {% else %}
+      {% if not history %}
+      <div class="empty">{{ icon("history", "size-6") }}<span class="empty-title">No import history yet</span><p>Each successful import adds an entry here while Kaya retains its evidence.</p></div>
+      {% else %}
+      <div class="card-body grid gap-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div><h2 class="text-sm font-semibold text-strong">Outstanding updates by import</h2><p class="mt-0.5 text-sm text-muted">Up to 20 recent imports, counted from the packages each one listed. Kaya records only the most recent failed import.</p></div>
+          {% if chart %}<div class="flex gap-4 text-xs text-muted"><span class="inline-flex items-center gap-1.5"><span class="sc-key-total"></span>Total</span><span class="inline-flex items-center gap-1.5"><span class="sc-key-security"></span>Security</span></div>{% endif %}
+        </div>
+        {% if chart %}
+        <svg class="sc-sparkline" viewBox="0 0 600 120" preserveAspectRatio="none" role="img" aria-label="Outstanding updates over {{ chart.imports }} imports. Latest: {{ chart.latest.total }} total, {{ chart.latest.security }} security.">
+          <line class="sc-line-base" x1="0" y1="110" x2="600" y2="110"/>
+          {% for points in chart.total %}<polyline class="sc-line-total" points="{{ points }}"/>{% endfor %}
+          {% for points in chart.security %}<polyline class="sc-line-security" points="{{ points }}"/>{% endfor %}
+        </svg>
+        {% else %}<p class="text-sm text-muted">A trend line appears after the next import.</p>{% endif %}
+      </div>
+      <div class="sc-history-table table-wrap border-t border-line" tabindex="0" role="region" aria-label="Import history">
+        <table class="table" data-table-enhance="off">
+          <thead><tr><th scope="col">Import</th><th scope="col">Result</th><th scope="col" class="text-right">Security</th><th scope="col" class="text-right">Total</th><th scope="col" class="max-sm:hidden">Change</th></tr></thead>
+          <tbody>{% for entry in history %}<tr><td><span class="whitespace-nowrap">{{ local_time(entry.at, "short") }}</span><span class="block text-xs text-muted sm:hidden">{{ entry.change }}</span></td><td>{% if entry.result == "imported" %}<span class="chip chip-good">{{ icon("circle-check", "size-3") }}Imported</span>{% elif entry.result == "failed" %}<span class="chip chip-bad">{{ icon("circle-x", "size-3") }}Failed</span>{% else %}<span class="chip chip-muted">{{ icon("circle-help", "size-3") }}No evidence</span>{% endif %}</td><td class="text-right tabular-nums">{{ entry.security if entry.security is not none else "—" }}</td><td class="text-right tabular-nums">{{ entry.total if entry.total is not none else "—" }}</td><td class="max-sm:hidden"><span class="text-muted">{{ entry.change }}</span></td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+      {% endif %}
+      {% endif %}
+    </div>
+  </section>
+</div>
 {% endblock %}
+
+{% block extra_scripts %}<script src="/static/js/security_centre.js?v={{ asset_version }}" defer></script>{% endblock %}

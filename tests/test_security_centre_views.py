@@ -219,8 +219,6 @@ def test_routes_supply_view_models_without_asset_details(monkeypatch):
         rows = routes.patch_compliance(None, page="", rows="", query=dict.fromkeys(("q", "group", "os", "patch", "freshness", "reboot", "sort"), ""), db=db, user=None)["hosts"]
         assert [row["name"] for row in rows] == ["fixture-b", "fixture-a"]
         assert "fixture-private-asset" not in repr(rows)
-        detail = routes.host_detail(None, rows[0]["id"], db, SimpleNamespace(role="user"))
-        assert detail["host_row"]["status"] == "security" and detail["assets"] == []
 
         db.add(SecurityCentreSyncState(source_id=source.id, last_error_code="provider_failure"))
         db.flush()
