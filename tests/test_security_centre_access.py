@@ -77,3 +77,10 @@ def test_signed_out_visitors_never_see_guidance(site, monkeypatch):
     monkeypatch.setattr(auth, "current_user", lambda *_: None)
     for page in PAGES:
         assert site.get(page).status_code == 403
+
+
+def test_export_uses_the_standard_gate(site):
+    export = "/security-centre/patch-compliance/export"
+    for role, permitted, active in (("admin", True, False), ("editor", False, True), ("user", True, False)):
+        site.sign_in(role, permitted=permitted, active=active)
+        assert site.get(export).status_code == 403

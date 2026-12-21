@@ -1,0 +1,21 @@
+{# The one message shown when evidence is not current. The page sets last_known_note and excluded_note. #}
+{% if notice.kind == "failed" %}
+<div class="alert-bad" role="alert">{{ icon("cloud-off", "size-4 shrink-0") }}
+  <div class="min-w-0 flex-1">
+    {% for source in notice.failing %}
+    <p><strong>{{ source.name }}: the last synchronisation failed{% if source.last_attempt_at %} at {{ local_time(source.last_attempt_at, "short") }}{% endif %}.</strong> {{ source.error or "PatchMon could not be read." }}{% if source.next_due_at %} Kaya will retry automatically{% if not source.next_is_overdue %} from {{ local_time(source.next_due_at, "short") }}{% endif %}.{% endif %}</p>
+    {% endfor %}
+    <p>{% if summary.total_hosts %}{{ last_known_note }}{% else %}No hosts have been imported yet.{% endif %}</p>
+  </div>
+</div>
+{% elif notice.kind == "stale_source" %}
+<div class="alert-neutral" role="status">{{ icon("clock", "size-4 shrink-0") }}<div class="min-w-0 flex-1"><strong>This data is stale.</strong> {% if single and single.last_success %}The last successful synchronisation was {{ single.last_success }}, more than twice the {{ interval }} interval.{% else %}No integration has synchronised within twice the {{ interval }} interval.{% endif %} {{ last_known_note }}</div></div>
+{% elif notice.kind == "stale_hosts" %}
+<div class="alert-neutral" role="status">{{ icon("clock", "size-4 shrink-0") }}<div class="min-w-0 flex-1"><strong>No host is reporting current data.</strong> Synchronisation is working, but every PatchMon agent is late or has stopped checking in. {{ last_known_note }}</div><a class="btn-secondary btn-sm" href="/security-centre/patch-compliance?patch=unknown">View hosts</a></div>
+{% elif notice.kind == "paused" %}
+<div class="alert-neutral" role="status">{{ icon("circle-dashed", "size-4 shrink-0") }}<div class="min-w-0 flex-1"><strong>Polling is paused.</strong> {% if summary.total_hosts %}{{ last_known_note }}{% else %}No hosts have been imported.{% endif %}</div></div>
+{% elif notice.kind == "waiting" %}
+<div class="alert-info" role="status">{{ icon("clock", "size-4 shrink-0") }}<div class="min-w-0 flex-1"><strong>Waiting for the first import.</strong> Hosts and compliance figures appear once PatchMon has synchronised.</div></div>
+{% else %}
+<div class="alert-warn" role="status">{{ icon("triangle-alert", "size-4 shrink-0") }}<div class="min-w-0 flex-1"><strong>{{ incomplete_title|default("These totals are incomplete.") }}</strong> {{ notice.reasons|join(" ") }}{% if summary.not_current_hosts and not summary.is_last_known %} {{ excluded_note }}{% endif %}</div>{% if summary.not_current_hosts %}<a class="btn-secondary btn-sm" href="/security-centre/patch-compliance?patch=unknown">View hosts</a>{% endif %}</div>
+{% endif %}

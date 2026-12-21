@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from datetime import datetime, timedelta
+from urllib.parse import urlencode
 
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from fastapi.responses import JSONResponse
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
@@ -30,10 +32,15 @@ from app.services.security_centre import (
     set_source_enabled,
     update_configuration,
 )
+from app.services.table_export import table_export_response
 from app.services.modules import enabled_module_keys, has_module_access
 from app.services.security_centre_views import (
+    DEFAULT_ROWS,
+    FRESHNESS_DISPLAY,
     FRESHNESS_STATES,
-    PATCH_STATUSES,
+    PATCH_FILTERS,
+    ROWS_PER_PAGE,
+    SORT_COLUMNS,
     attention_list,
     coverage_summary,
     freshness_distribution,
@@ -43,7 +50,10 @@ from app.services.security_centre_views import (
     matches_filters,
     os_distribution,
     overview_notice,
-    priority_key,
+    page_numbers,
+    parse_sort,
+    quick_filters,
+    sort_hosts,
     status_distribution,
 )
 from app.services.patchmon import PatchMonClient, PatchMonError, sync_patchmon_source, validate_patchmon_endpoint
@@ -197,13 +207,8 @@ def _configuration_context(
     }
 
 
-@router.get("/security-centre")
-def overview(
-    request: Request,
-    sync: str = "",
-    db: Session = Depends(get_db),
-    user=Depends(require_module_page(MODULE_KEY)),
-):
+def _module_state(db: Session) -> dict[str, object]:
+    """Hosts, integrations and the freshness notice shared by both module pages."""
     configuration = get_or_create_configuration(db)
     hosts = db.query(SecurityCentrePatchMonHost).join(SecurityCentreSource).filter(
         SecurityCentreSource.provider_key == "patchmon"
@@ -222,6 +227,30 @@ def overview(
     ]
     healthy = all(item["health"] in {"healthy", "disabled"} for item in integrations)
     summary = coverage_summary(rows, integrations_healthy=healthy)
+    syncable = [item for item in integrations if item["can_sync"]]
+    return {
+        "hosts": hosts,
+        "rows": rows,
+        "page": {
+            "integrations": integrations,
+            "syncable_count": len(syncable),
+            "single": syncable[0] if len(syncable) == 1 else None,
+            "interval": interval_label(configuration.sync_interval_seconds),
+            "summary": summary,
+            "notice": overview_notice(summary, integrations),
+        },
+    }
+
+
+@router.get("/security-centre")
+def overview(
+    request: Request,
+    sync: str = "",
+    db: Session = Depends(get_db),
+    user=Depends(require_module_page(MODULE_KEY)),
+):
+    state = _module_state(db)
+    rows = state["rows"]
     attention = attention_list(rows)
     return templates.TemplateResponse(
         request,
@@ -229,10 +258,7 @@ def overview(
         {
             "user": user,
             "title": "Security Centre",
-            "integrations": integrations,
-            "interval": interval_label(configuration.sync_interval_seconds),
-            "summary": summary,
-            "notice": overview_notice(summary, integrations),
+            **state["page"],
             "by_status": status_distribution(rows),
             "by_os": os_distribution(rows),
             "by_freshness": freshness_distribution(rows),
@@ -245,54 +271,134 @@ def overview(
     )
 
 
+def _compliance_query(
+    q: str = Query("", max_length=1000),
+    group: str = Query("", max_length=1000),
+    os: str = Query("", max_length=1000),
+    patch: str = Query("", max_length=1000),
+    freshness: str = Query("", max_length=1000),
+    reboot: str = Query("", max_length=1000),
+    sort: str = Query("", max_length=1000),
+) -> dict[str, str]:
+    """Allow-list every fixed value; group and OS are checked against known hosts later."""
+    return {
+        "q": q.strip()[:120],
+        "group": group,
+        "os": os,
+        "patch": patch if patch in PATCH_FILTERS else "",
+        "freshness": freshness if freshness in FRESHNESS_STATES else "",
+        "reboot": "1" if reboot == "1" else "",
+        "sort": sort if parse_sort(sort) else "",
+    }
+
+
+def _compliance_rows(db: Session, user, state: dict[str, object], query: dict[str, str]) -> dict[str, object]:
+    """Label assets for this viewer, then filter and sort. The page and the export share this."""
+    rows = state["rows"]
+    asset_ids = {host.id: host.asset_id for host in state["hosts"] if host.asset_id is not None}
+    names = {}
+    if asset_ids and has_module_access(db, user, "asset_manager"):
+        names = dict(db.query(HardwareAsset.id, HardwareAsset.name).filter(HardwareAsset.id.in_(set(asset_ids.values()))))
+    for row in rows:
+        row["asset_label"] = (names.get(asset_ids[row["id"]]) or "Mapped") if row["is_mapped"] else "Not mapped"
+    groups = sorted({name for row in rows for name in row["groups"]}, key=str.casefold)
+    systems = sorted({row["os_label"] for row in rows}, key=str.casefold)
+    query["group"] = query["group"] if query["group"] in groups else ""
+    query["os"] = query["os"] if query["os"] in systems else ""
+    filters = {key: value for key, value in query.items() if key != "sort"}
+    return {
+        "groups": groups,
+        "systems": systems,
+        "filters": filters,
+        "matches": sort_hosts([row for row in rows if matches_filters(row, **filters)], parse_sort(query["sort"])),
+    }
+
+
 @router.get("/security-centre/patch-compliance")
 def patch_compliance(
     request: Request,
-    q: str = "",
-    status: str = "",
-    update_state: str = "",
-    patch: str = "",
-    freshness: str = "",
+    page: str = Query("", max_length=1000),
+    rows: str = Query("", max_length=1000),
+    query: dict = Depends(_compliance_query),
     db: Session = Depends(get_db),
     user=Depends(require_module_page(MODULE_KEY)),
 ):
-    q = q.strip()[:120]
-    status = status.strip().lower()[:40]
-    update_state = update_state.strip().lower()[:40]
-    patch = patch if patch in {*PATCH_STATUSES, "attention"} else ""
-    freshness = freshness if freshness in FRESHNESS_STATES else ""
-    query = db.query(SecurityCentrePatchMonHost).join(SecurityCentreSource).filter(SecurityCentreSource.provider_key == "patchmon")
-    if q:
-        like = f"%{q}%"
-        query = query.filter(
-            (SecurityCentrePatchMonHost.friendly_name.ilike(like))
-            | (SecurityCentrePatchMonHost.hostname.ilike(like))
-            | (SecurityCentrePatchMonHost.ip_address.ilike(like))
-        )
-    if status:
-        query = query.filter(SecurityCentrePatchMonHost.effective_status == status)
-    hosts = query.order_by(SecurityCentrePatchMonHost.friendly_name, SecurityCentrePatchMonHost.hostname).all()
-    host_stats, host_freshness = _host_views(db, hosts, get_or_create_configuration(db))
-    if update_state:
-        hosts = [host for host in hosts if host_freshness[host.id]["is_current"] and host_stats[host.id].get("update_state") == update_state]
-    rows = sorted((
-        row for row in _host_rows(hosts, host_freshness) if matches_filters(row, patch=patch, freshness=freshness)
-    ), key=priority_key)
-    shown = {row["id"] for row in rows}
-    hosts = [host for host in hosts if host.id in shown]
+    state = _module_state(db)
+    result = _compliance_rows(db, user, state, query)
+    matches = result["matches"]
+    per_page = int(rows) if rows in {str(value) for value in ROWS_PER_PAGE} else DEFAULT_ROWS
+    pages = max(1, -(-len(matches) // per_page))
+    number = min(pages, max(1, int(page))) if re.fullmatch(r"[0-9]{1,6}", page) else 1
+    start = (number - 1) * per_page
+    applied = {**query, "rows": "" if per_page == DEFAULT_ROWS else str(per_page)}
+
+    def link(**changes) -> str:
+        """This page with some parameters changed. Leaving out page returns to page 1."""
+        values = {key: value for key, value in {**applied, **changes}.items() if value not in ("", None)}
+        return "/security-centre/patch-compliance" + (f"?{urlencode(values)}" if values else "")
+
+    sort = parse_sort(query["sort"])
     return templates.TemplateResponse(
         request,
         "security_centre/patch_compliance.html",
         {
             "user": user,
-            "configuration": get_or_create_configuration(db),
-            "hosts": hosts,
-            "host_stats": host_stats,
-            "host_freshness": host_freshness,
-            "host_rows": rows,
-            "filters": {"q": q, "status": status, "update_state": update_state, "patch": patch, "freshness": freshness},
+            "title": "Patch Compliance",
+            **state["page"],
+            "groups": result["groups"],
+            "systems": result["systems"],
+            "filters": result["filters"],
+            "has_filters": any(result["filters"].values()),
+            "applied": applied,
+            "patch_filters": PATCH_FILTERS,
+            "freshness_filters": {key: value["label"] for key, value in FRESHNESS_DISPLAY.items()},
+            "quick": quick_filters(state["rows"]),
+            "sort": sort,
+            "sort_columns": SORT_COLUMNS,
+            "hosts": matches[start:start + per_page],
+            "match_count": len(matches),
+            "first": start + 1,
+            "page": number,
+            "pages": pages,
+            "page_numbers": page_numbers(number, pages),
+            "per_page": per_page,
+            "rows_options": ROWS_PER_PAGE,
+            "link": link,
+            "export_url": link(rows=None).replace("/patch-compliance", "/patch-compliance/export", 1),
             **csrf_context(request),
         },
+    )
+
+
+@router.get("/security-centre/patch-compliance/export")
+def export_patch_compliance(
+    request: Request,
+    query: dict = Depends(_compliance_query),
+    db: Session = Depends(get_db),
+    user=Depends(require_module_access(MODULE_KEY)),
+):
+    """Every host matching the current filters, with the columns this user can already see."""
+    result = _compliance_rows(db, user, _module_state(db), query)
+    matches = result["matches"]
+    write_audit(
+        db, user, "export", "security_centre", None, client_ip(request),
+        detail=f"Exported {len(matches)} patch compliance rows as csv; filters applied={any(result['filters'].values())}",
+    )
+
+    def cell(value):
+        return "Unknown" if value is None else value
+
+    return table_export_response(
+        table_name="patch-compliance",
+        headers=["Host", "Hostname", "IP address", "Host groups", "Operating system", "Patch status", "Security updates",
+                 "Total updates", "Counts", "Reboot", "Reporting", "Last check-in (UTC)", "Asset"],
+        rows=([
+            row["name"], row["hostname"], row["ip_address"], "; ".join(row["groups"]), row["os_label"],
+            row["status_display"]["label"], cell(row["security_updates"]), cell(row["total_updates"]),
+            "Current" if row["is_current"] else "Last known", row["reboot_label"], row["freshness_display"]["label"],
+            row["last_check_in_at"].isoformat(timespec="seconds") if row["last_check_in_at"] else "Unknown", row["asset_label"],
+        ] for row in matches),
+        export_format="csv",
     )
 
 

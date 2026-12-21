@@ -1,6 +1,150 @@
 {% extends "base.html" %}
+{% from "security_centre/_macros.html" import chip, count, sync_form %}
+{% set path = "/security-centre/patch-compliance" %}
+
+{# Carry the applied filters, sort and page size through a GET form that changes one of them #}
+{% macro keep(without) %}{% for key, value in applied.items() if value and key not in without %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}{% endmacro %}
+
+{% macro choice(name, label, any_label, options) %}
+<div class="field">
+  <label class="field-label" for="sc-{{ name }}">{{ label }}</label>
+  <select id="sc-{{ name }}" name="{{ name }}" data-auto-submit>
+    <option value="">{{ any_label }}</option>
+    {% for value, text in options %}<option value="{{ value }}"{% if filters[name] == value %} selected{% endif %}>{{ text }}</option>{% endfor %}
+  </select>
+</div>
+{% endmacro %}
+
 {% block content %}
-<div class="topbar"><div><h1>Patch Compliance</h1><p class="muted">Read-only PatchMon evidence. Only current, successful and reporting imports can show compliance.</p></div></div>
-<section class="panel"><form method="get" action="/security-centre/patch-compliance" class="form-grid"><label>Search hosts<input name="q" maxlength="120" value="{{ filters.q }}" placeholder="Hostname, name or IP"></label><label>Information status<select name="status"><option value="">All statuses</option>{% for value in ['active', 'inactive', 'pending'] %}<option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ value|title }}</option>{% endfor %}</select></label><label>Update state<select name="update_state"><option value="">All update states</option>{% for value in ['up_to_date', 'updates_pending', 'security_required'] %}<option value="{{ value }}" {% if filters.update_state == value %}selected{% endif %}>{{ value|replace('_', ' ')|title }}</option>{% endfor %}</select></label><label>Patch status<select name="patch"><option value="">All patch statuses</option>{% for value, label in [('attention', 'Needs attention'), ('security', 'Security updates'), ('other', 'Updates pending'), ('ok', 'Up to date'), ('unknown', 'Unknown')] %}<option value="{{ value }}" {% if filters.patch == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label><label>Reporting<select name="freshness"><option value="">All reporting states</option>{% for value, label in [('current', 'Current'), ('overdue', 'Check-in overdue'), ('stale', 'Stale'), ('unavailable', 'Unavailable'), ('unknown', 'Unknown')] %}<option value="{{ value }}" {% if filters.freshness == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label><div class="button-row"><button class="button" type="submit">Apply filters</button><a class="button secondary" href="/security-centre/patch-compliance">Clear</a></div></form></section>
-<section class="panel"><div class="table-wrap"><table><thead><tr><th>Host</th><th>Information state</th><th>Patch state</th><th>Updates</th><th>Security updates</th><th>Last successful sync</th><th></th></tr></thead><tbody>{% for host in hosts %}{% set stats=host_stats[host.id] %}{% set freshness=host_freshness[host.id] %}<tr><td>{{ host.friendly_name or host.hostname or host.provider_host_id }}</td><td>{{ freshness.state|title }}{% if host.reporting_state %} ({{ host.reporting_state }}){% endif %}</td><td>{{ stats.get('update_state')|replace('_', ' ')|title if freshness.is_current and stats.get('update_state') else 'Unknown' }}</td><td>{{ stats.get('updates_count') if freshness.is_current and stats.get('updates_count') is not none else 'Unknown' }}</td><td>{{ stats.get('security_updates_count') if freshness.is_current and stats.get('security_updates_count') is not none else 'Unknown' }}</td><td>{{ host.last_synced_at or 'Never' }}</td><td><a class="button secondary" href="/security-centre/hosts/{{ host.id }}">Details</a></td></tr>{% else %}<tr><td colspan="7"><div class="empty-state"><strong>No matching PatchMon hosts</strong><span>Hosts appear after a successful import. Unknown and stale evidence is kept distinct from a clean result.</span></div></td></tr>{% endfor %}</tbody></table></div></section>
+{% set total = summary.total_hosts %}
+<div class="page-stack">
+  <div class="page-header">
+    <div class="min-w-0 flex-1 basis-80">
+      <h1 class="page-title">Patch Compliance</h1>
+      <p class="page-desc">Read-only PatchMon evidence for every monitored host. Only current, successful imports count as compliant.</p>
+    </div>
+    {% if single %}
+    <div class="page-actions">
+      {% if single.last_success %}<span class="text-sm text-muted max-sm:hidden">Last synced {{ single.last_success }}</span>{% endif %}
+      {{ sync_form(csrf_token, single, "Retry synchronisation" if single.health == "degraded" else "Synchronise now") }}
+    </div>
+    {% elif syncable_count %}
+    <div class="page-actions"><a class="btn-secondary" href="/security-centre">{{ icon("refresh-cw", "size-4") }}Synchronise from Overview</a></div>
+    {% endif %}
+  </div>
+
+  {% if notice.kind != "current" %}
+  {% set last_known_note = "Counts marked * are last-known values." %}
+  {% set excluded_note = "Counts marked * are last-known values." %}
+  {% set incomplete_title = "Some evidence isn't current." %}
+  {% include "security_centre/_notice.html" %}
+  {% endif %}
+
+  {% if total %}
+  <form class="stat-grid" method="get" action="{{ path }}" role="group" aria-label="Quick status filters">
+    {{ keep(["patch"]) }}
+    {% for item in quick %}
+    {% set pressed = filters.patch == item.key %}
+    {% set filtered = pressed and item.key %}
+    <button class="stat sc-quick{% if filtered %} is-active{% endif %}" type="submit" name="patch" value="{{ '' if filtered else item.key }}" aria-pressed="{{ 'true' if pressed else 'false' }}">
+      <span class="flex items-baseline gap-2"><span class="dot -translate-y-0.5 {{ item.dot }}"></span><span class="stat-label">{{ item.label }}</span></span>
+      <span class="flex flex-wrap items-center justify-between gap-x-2"><span class="stat-value">{{ item.count }}</span>{% if filtered %}<span class="chip chip-accent">{{ icon("list-filter", "size-3") }}Filtered</span>{% endif %}</span>
+      <span class="stat-note block">{{ item.note }}</span>
+    </button>
+    {% endfor %}
+  </form>
+
+  <section class="card" aria-label="Hosts">
+    <form class="sc-toolbar" method="get" action="{{ path }}">
+      {{ keep(filters) }}
+      <div class="field sc-toolbar-search">
+        <label class="field-label" for="sc-q">Search hosts</label>
+        <input id="sc-q" type="search" name="q" maxlength="120" value="{{ filters.q }}" placeholder="Name, hostname or IP" autocomplete="off">
+      </div>
+      <div class="field">
+        <label class="field-label" for="sc-group">Host group</label>
+        <select id="sc-group" name="group" data-auto-submit><option value="">All groups</option>{% for name in groups %}<option{% if filters.group == name %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+      </div>
+      <div class="field">
+        <label class="field-label" for="sc-os">Operating system</label>
+        <select id="sc-os" name="os" data-auto-submit><option value="">All systems</option>{% for name in systems %}<option{% if filters.os == name %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+      </div>
+      {{ choice("patch", "Patch status", "All statuses", patch_filters.items()) }}
+      {{ choice("freshness", "Reporting", "Any freshness", freshness_filters.items()) }}
+      <div class="flex min-h-9 flex-wrap items-center gap-3">
+        <label class="check"><input id="sc-reboot" type="checkbox" name="reboot" value="1" data-auto-submit{% if filters.reboot %} checked{% endif %}>Reboot required</label>
+        <noscript><button class="btn-secondary btn-sm" type="submit">Apply</button></noscript>
+        {% if has_filters %}<a class="btn-ghost btn-sm" href="{{ link(q=none, group=none, os=none, patch=none, freshness=none, reboot=none) }}">{{ icon("x", "size-4") }}Clear</a>{% endif %}
+      </div>
+    </form>
+
+    <div class="sc-result-line">
+      <span role="status"><strong class="text-strong">{{ match_count }}</strong> of {{ total }} host{{ "" if total == 1 else "s" }} · sorted by {% if sort %}{{ sort_columns[sort[0]][0]|lower }}, {{ "descending" if sort[1] else "ascending" }}{% else %}priority (security first){% endif %}</span>
+      {% if sort %}<a href="{{ link(sort=none) }}">Reset to priority order</a>{% endif %}
+      {% if hosts %}<a class="btn-ghost btn-sm ml-auto" href="{{ export_url }}">{{ icon("download", "size-4") }}Export CSV</a>{% endif %}
+    </div>
+
+    {% if hosts %}
+    <form id="sc-sort" method="get" action="{{ path }}" hidden>{{ keep(["sort"]) }}</form>
+    <form id="sc-open" method="get" action="{{ path }}" hidden></form>
+    <div class="table-wrap sc-host-table is-dense" tabindex="0" role="region" aria-label="Host patch compliance">
+      <table class="table" data-table-enhance="off">
+        <thead><tr>
+          {% for key, column in sort_columns.items() %}
+          {% set active = sort and sort[0] == key %}
+          {% set descending = (not sort[1]) if active else column[1] %}
+          <th scope="col" class="{{ 'text-right ' if key in ['security', 'total'] }}{{ 'max-[1499px]:hidden' if key == 'asset' }}{{ 'max-[1179px]:hidden' if key == 'os' }}" aria-sort="{{ ('descending' if sort[1] else 'ascending') if active else 'none' }}"><button class="sc-sort{% if active %} is-active{% endif %}" type="submit" form="sc-sort" name="sort" value="{{ key }}{{ '-desc' if descending }}">{{ column[0] }}{{ icon(("arrow-down" if sort[1] else "arrow-up") if active else "arrow-up-down", "size-3.5") }}</button></th>
+          {% endfor %}
+          <th scope="col"><span class="sr-only">Open</span></th>
+        </tr></thead>
+        <tbody>
+          {% for host in hosts %}
+          <tr>
+            <td class="min-w-32 wrap-anywhere"><button class="sc-host-link sc-host-button" type="submit" form="sc-open" formaction="/security-centre/hosts/{{ host.id }}">{{ host.name }}</button>{% if host.groups or host.ip_address %}<span class="block text-xs text-muted">{{ host.groups|join(", ") }}{% if host.groups and host.ip_address %} · {% endif %}{% if host.ip_address %}<span class="mono">{{ host.ip_address }}</span>{% endif %}</span>{% endif %}<span class="block text-xs text-muted min-[1180px]:hidden">{{ host.os_short }}</span></td>
+            <td class="max-[1179px]:hidden"><span class="text-strong">{{ host.os_short }}</span>{% if host.os_codename %}<span class="block text-xs text-muted">{{ host.os_codename }}</span>{% endif %}</td>
+            <td><div>{{ chip(host.status_display) }}{% if host.needs_reboot %}<span class="flex items-center gap-1 text-xs text-warn-text">{{ icon("rotate-ccw", "size-3") }}Reboot required{% if not host.is_current %}<span aria-hidden="true">*</span><span class="sr-only"> when last reported</span>{% endif %}</span>{% endif %}</div></td>
+            <td class="text-right">{{ count(host, "security_updates", true) }}</td>
+            <td class="text-right">{{ count(host, "total_updates") }}</td>
+            <td><div>{{ chip(host.freshness_display) }}<span class="text-xs text-muted">{{ host.last_check_in or "Check-in unknown" }}</span></div></td>
+            <td class="wrap-anywhere max-[1499px]:hidden">{% if host.is_mapped %}{{ host.asset_label }}{% else %}<span class="text-muted">{{ host.asset_label }}</span>{% endif %}</td>
+            <td class="text-right text-faint">{{ icon("chevron-right", "ml-auto size-4") }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="sc-host-cards">
+      {% for host in hosts %}
+      <a class="sc-host-card" href="/security-centre/hosts/{{ host.id }}">
+        <span class="sc-host-card-title"><span class="min-w-0 wrap-anywhere">{{ host.name }}</span>{{ chip(host.status_display) }}</span>
+        <span class="sc-host-card-meta">{% if host.groups %}<span>{{ host.groups|join(", ") }}</span>{% endif %}{% if host.ip_address %}<span class="mono">{{ host.ip_address }}</span>{% endif %}<span>{{ host.os_short }}{% if host.os_codename %} ({{ host.os_codename }}){% endif %}</span></span>
+        <span class="sc-host-card-meta"><span>{{ count(host, "security_updates", true) }} security</span><span>{{ count(host, "total_updates") }} total</span>{{ chip(host.freshness_display) }}<span>{{ host.last_check_in or "Check-in unknown" }}</span>{% if host.needs_reboot %}<span class="chip chip-warn">{{ icon("rotate-ccw", "size-3") }}Reboot required{% if not host.is_current %}<span aria-hidden="true">*</span><span class="sr-only"> when last reported</span>{% endif %}</span>{% endif %}</span>
+      </a>
+      {% endfor %}
+    </div>
+
+    <div class="sc-pager">
+      <span>{{ first }}–{{ first + hosts|length - 1 }} of {{ match_count }}</span>
+      <form class="flex items-center gap-2" method="get" action="{{ path }}">
+        {{ keep(["rows"]) }}
+        <label for="sc-rows">Rows per page</label>
+        <select id="sc-rows" name="rows" data-auto-submit>{% for value in rows_options %}<option{% if value == per_page %} selected{% endif %}>{{ value }}</option>{% endfor %}</select>
+        <noscript><button class="btn-secondary btn-sm" type="submit">Apply</button></noscript>
+      </form>
+      <nav class="sc-pages" aria-label="Pages">
+        {% if page > 1 %}<a href="{{ link(page=page - 1) }}" aria-label="Previous page" rel="prev">{{ icon("chevron-left", "size-4") }}</a>{% endif %}
+        {% for value in page_numbers %}{% if value is none %}<span aria-hidden="true">…</span>{% else %}<a href="{{ link(page=value) }}" aria-label="Page {{ value }}"{% if value == page %} aria-current="page"{% endif %}>{{ value }}</a>{% endif %}{% endfor %}
+        {% if page < pages %}<a href="{{ link(page=page + 1) }}" aria-label="Next page" rel="next">{{ icon("chevron-right", "size-4") }}</a>{% endif %}
+      </nav>
+    </div>
+    {% else %}
+    <div class="empty border-0">{{ icon("list-filter", "size-6") }}<span class="empty-title">No hosts match these filters</span><p>{{ total }} host{{ " is" if total == 1 else "s are" }} hidden by the current filters.</p><a class="btn-secondary btn-sm" href="{{ link(q=none, group=none, os=none, patch=none, freshness=none, reboot=none) }}">Clear filters</a></div>
+    {% endif %}
+  </section>
+  {% else %}
+  <div class="empty">{{ icon("package", "size-6") }}<span class="empty-title">No hosts imported yet</span><p>Hosts appear here after the first successful PatchMon synchronisation.</p></div>
+  {% endif %}
+</div>
 {% endblock %}
+
+{% block extra_scripts %}<script src="/static/js/security_centre_filters.js?v={{ asset_version }}" defer></script>{% endblock %}

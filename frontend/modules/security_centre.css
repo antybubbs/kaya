@@ -43,11 +43,37 @@
   @media (prefers-reduced-motion: reduce) { .sc-progress > span { @apply w-full opacity-50; animation: none; } }
 
   /* the host link covers its whole table row */
-  .sc-host-table tbody tr { @apply relative; }
+  .sc-host-table, .sc-host-table tbody tr { @apply relative; }
   .sc-host-table :is(th, td):not(:first-child, :last-child) { @apply px-3; }
   .sc-host-link::after { @apply absolute inset-0; content: ""; }
   .sc-host-link:focus-visible { @apply outline-none; }
   .sc-host-link:focus-visible::after { @apply rounded outline-2 -outline-offset-2 outline-accent; }
+
+  /* Patch Compliance: quick filters, toolbar, sortable headers and pages */
+  .sc-quick { @apply flex w-full cursor-pointer flex-col justify-start text-left hover:border-control; }
+  .page-stack .card > .empty { @apply border-0; }
+  .sc-quick.is-active { @apply border-accent; }
+  .sc-toolbar { @apply grid grid-cols-2 items-end gap-3 border-b border-line px-5 py-4 max-sm:px-4; }
+  .sc-toolbar > * { @apply min-w-0; }
+  .sc-toolbar-search { @apply col-span-full; }
+  @media (min-width: 760px) {
+    .sc-toolbar { @apply grid-cols-[minmax(220px,1fr)_repeat(2,minmax(150px,1fr))]; }
+    .sc-toolbar-search { @apply col-auto; }
+  }
+  @media (min-width: 1500px) { .sc-toolbar { @apply grid-cols-[minmax(220px,2fr)_repeat(4,minmax(140px,1fr))_auto]; } }
+  .sc-result-line { @apply flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-5 py-1.5 text-sm text-muted max-sm:px-4; }
+  .sc-sort { @apply inline-flex cursor-pointer items-center gap-1 rounded text-xs font-medium text-muted hover:text-strong; }
+  .sc-sort > svg { @apply text-faint; }
+  .sc-sort.is-active, .sc-sort.is-active > svg { @apply text-strong; }
+  .sc-host-table .sc-host-button { @apply h-auto cursor-pointer whitespace-normal p-0 text-left text-sm font-medium text-strong hover:text-accent-text; }
+  .sc-host-table.is-dense th { @apply py-2; }
+  .sc-host-table.is-dense td { @apply py-2.5; }
+  .sc-host-table.is-dense td > div { @apply grid justify-items-start gap-0.5; }
+  .sc-pager { @apply flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line px-5 py-3 text-sm text-muted max-sm:px-4; }
+  .sc-pager select { @apply w-20; }
+  .sc-pages { @apply ml-auto flex flex-wrap items-center gap-1 max-sm:ml-0; }
+  .sc-pages > a { @apply inline-grid h-8 min-w-8 place-items-center rounded-lg border border-line bg-panel px-1.5 text-fg no-underline hover:bg-raised hover:text-strong; }
+  .sc-pages > a[aria-current=page] { @apply border-accent-line bg-accent-soft text-accent-text; }
 
   /* host lists: a table on wide screens, stacked row cards on phones */
   .sc-host-cards { @apply hidden; }

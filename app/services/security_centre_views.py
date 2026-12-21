@@ -8,6 +8,7 @@ flagged so templates must label them.
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timedelta
 
 PATCH_STATUSES = ("security", "other", "ok", "unknown")
@@ -46,6 +47,26 @@ UNKNOWN_OS_LABEL = "Unknown operating system"
 
 _PRIORITY = {"security": 0, "unknown": 1, "other": 2, "ok": 3}
 _CLOCK_SKEW = timedelta(minutes=5)
+
+PATCH_FILTERS = {
+    "attention": "Needs attention",
+    "security": "Security updates",
+    "other": "Other updates only",
+    "ok": "Up to date",
+    "unknown": "Unknown",
+}
+ROWS_PER_PAGE = (10, 15, 25, 50)
+DEFAULT_ROWS = 15
+# Column key: (label, whether the first click sorts descending).
+SORT_COLUMNS = {
+    "name": ("Host", False),
+    "os": ("Operating system", False),
+    "status": ("Patch status", False),
+    "security": ("Security", True),
+    "total": ("Total", True),
+    "reporting": ("Reporting", False),
+    "asset": ("Asset", False),
+}
 
 
 def _json(raw: str | None, expected: type):
@@ -104,6 +125,16 @@ def _reboot(value: bool | None, is_current: bool) -> str:
     return "Not required" if value is False and is_current else "Unknown"
 
 
+def _os_parts(os_type: str | None, os_version: str | None) -> tuple[str, str | None]:
+    """Split "Debian GNU/Linux" and "13 (trixie)" into "Debian 13" and "trixie"."""
+    version, codename = os_version or "", None
+    match = re.fullmatch(r"([^()]*)\(([^()]+)\)\s*", version)
+    if match:
+        version, codename = match.group(1).strip(), match.group(2).strip() or None
+    name = (os_type or "").replace("GNU/Linux", "").strip()
+    return " ".join(part for part in (name, version) if part) or UNKNOWN_OS_LABEL, codename
+
+
 def host_view(host, freshness_state: str, now: datetime) -> dict[str, object]:
     stats = _json(host.stats_json, dict)
     is_current = freshness_state == "current"
@@ -113,6 +144,7 @@ def host_view(host, freshness_state: str, now: datetime) -> dict[str, object]:
     security = _count(stats, "security_updates_count")
     needs_reboot = stats.get("needs_reboot") if isinstance(stats.get("needs_reboot"), bool) else None
     reboot_label = _reboot(needs_reboot, is_current)
+    os_short, os_codename = _os_parts(host.os_type, host.os_version)
     groups = [
         group["name"] for group in _json(host.host_groups_json, list)
         if isinstance(group, dict) and isinstance(group.get("name"), str) and group["name"]
@@ -123,6 +155,8 @@ def host_view(host, freshness_state: str, now: datetime) -> dict[str, object]:
         "hostname": host.hostname,
         "ip_address": host.ip_address,
         "os_label": " ".join(part for part in (host.os_type, host.os_version) if part) or UNKNOWN_OS_LABEL,
+        "os_short": os_short,
+        "os_codename": os_codename,
         "groups": groups,
         "agent_version": host.agent_version,
         "status": status,
@@ -257,12 +291,84 @@ def os_distribution(views: list[dict]) -> list[dict[str, object]]:
     return sorted(rows, key=lambda row: (-row["hosts"], row["label"].casefold()))
 
 
-def matches_filters(view: dict, *, patch: str = "", freshness: str = "") -> bool:
+def matches_filters(
+    view: dict, *, q: str = "", group: str = "", os: str = "", patch: str = "", freshness: str = "", reboot: str = "",
+) -> bool:
+    if q and not any(q.casefold() in (view[key] or "").casefold() for key in ("name", "hostname", "ip_address")):
+        return False
+    if (group and group not in view["groups"]) or (os and view["os_label"] != os):
+        return False
+    if reboot and view["needs_reboot"] is not True:
+        return False
     if patch == "attention" and view["status"] == "ok":
         return False
     if patch and patch != "attention" and view["status"] != patch:
         return False
     return not freshness or view["freshness"] == freshness
+
+
+def parse_sort(value: str) -> tuple[str, bool] | None:
+    """Read "column" or "column-desc". Anything else means the default priority order."""
+    key, separator, direction = value.partition("-")
+    if key not in SORT_COLUMNS or (separator and direction != "desc"):
+        return None
+    return key, bool(separator)
+
+
+def sort_hosts(views: list[dict], sort: tuple[str, bool] | None) -> list[dict]:
+    """Sort by one column with ties in priority order. Unknown values always come last."""
+    views = sorted(views, key=priority_key)
+    if sort is None:
+        return views
+    column, descending = sort
+    value = {
+        "name": lambda view: view["name"].casefold(),
+        "os": lambda view: view["os_label"].casefold(),
+        "status": lambda view: _PRIORITY[view["status"]],
+        "security": lambda view: view["security_updates"],
+        "total": lambda view: view["total_updates"],
+        "reporting": lambda view: view["last_check_in_at"],
+        # Only what the viewer may see, so the order cannot hint at a hidden asset name.
+        "asset": lambda view: view["asset_label"].casefold() if view["is_mapped"] else None,
+    }[column]
+    known = [view for view in views if value(view) is not None]
+    return sorted(known, key=value, reverse=descending) + [view for view in views if value(view) is None]
+
+
+def page_numbers(page: int, pages: int) -> list[int | None]:
+    """Page links to show, with None where numbers are skipped."""
+    if pages <= 7:
+        return list(range(1, pages + 1))
+    shown = sorted({1, pages, *range(max(1, page - 1), min(pages, page + 1) + 1)})
+    result: list[int | None] = []
+    for number in shown:
+        if result and number - shown[shown.index(number) - 1] > 1:
+            result.append(None)
+        result.append(number)
+    return result
+
+
+def quick_filters(views: list[dict]) -> list[dict[str, object]]:
+    """The four summary cards. Status counts cover current evidence only."""
+    current = [view for view in views if view["is_current"]]
+
+    def card(key: str, key_total: str) -> dict[str, object]:
+        members = [view for view in current if view["status"] == key]
+        packages = _known_sum(members, key_total) if members else 0
+        note = {
+            "security": f"{packages} security packages outstanding" if packages is not None else "Package count unknown",
+            "other": f"{packages} packages outstanding" if packages is not None else "Package count unknown",
+            "ok": "No outstanding updates",
+        }[key]
+        return {
+            "key": key, "label": PATCH_FILTERS[key], "dot": PATCH_STATUS_DISPLAY[key]["dot"], "count": len(members),
+            "note": note if current else "No current evidence",
+        }
+
+    return [
+        {"key": "", "label": "All hosts", "dot": "", "count": len(views), "note": f"{len(current)} reporting current data"},
+        card("security", "security_updates"), card("other", "total_updates"), card("ok", "total_updates"),
+    ]
 
 
 def interval_label(seconds: int) -> str:

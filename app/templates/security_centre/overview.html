@@ -1,15 +1,6 @@
 {% extends "base.html" %}
-{% from "security_centre/_macros.html" import chip, count, status_bar %}
+{% from "security_centre/_macros.html" import chip, count, status_bar, sync_form %}
 {% from "components/guided_empty_state.html" import guided_empty_state %}
-
-{% macro sync_form(source, label, class="btn-secondary") %}
-<form method="post" action="/security-centre/sources/{{ source.id }}/sync">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <button class="{{ class }}" type="submit"{% if source.is_running %} disabled{% endif %}>
-    {%- if source.is_running %}{{ icon("loader-circle", "size-4 animate-spin motion-reduce:animate-none") }}Synchronising…{% else %}{{ icon("refresh-cw", "size-4") }}{{ label }}{% endif -%}
-  </button>
-</form>
-{% endmacro %}
 
 {% macro stat_card(label, icon_name, tone, bar, value, unit, percent, note) %}
 {% set known = value is not none %}
@@ -26,8 +17,6 @@
 {% endmacro %}
 
 {% block content %}
-{% set syncable = integrations|selectattr("can_sync")|list %}
-{% set single = syncable[0] if syncable|length == 1 else none %}
 {% set total = summary.total_hosts %}
 <div class="page-stack">
   <div class="page-header">
@@ -39,7 +28,7 @@
     {% if single %}
     <div class="page-actions">
       {% if single.last_success %}<span class="text-sm text-muted max-sm:hidden">Last synced {{ single.last_success }}</span>{% endif %}
-      {{ sync_form(single, "Retry synchronisation" if single.health == "degraded" else "Synchronise now") }}
+      {{ sync_form(csrf_token, single, "Retry synchronisation" if single.health == "degraded" else "Synchronise now") }}
     </div>
     {% endif %}
   </div>
@@ -58,29 +47,14 @@
     <span>{{ single.name }} synchronised <strong>{{ single.last_success }}</strong></span>
     {% if single.next_due_at %}<span>{% if single.next_is_overdue %}Next sync overdue since{% else %}Next scheduled{% endif %} {{ local_time(single.next_due_at, "short") }}</span>{% endif %}
     {% else %}
-    <span><strong>{{ syncable|length }}</strong> integrations up to date</span>
+    <span><strong>{{ syncable_count }}</strong> integrations up to date</span>
     {% endif %}
     <span><strong>{{ summary.current_hosts }}</strong> of {{ total }} host{{ "" if total == 1 else "s" }} reporting</span>
   </div>
-  {% elif notice.kind == "failed" %}
-  <div class="alert-bad" role="alert">{{ icon("cloud-off", "size-4 shrink-0") }}
-    <div class="min-w-0 flex-1">
-      {% for source in notice.failing %}
-      <p><strong>{{ source.name }}: the last synchronisation failed{% if source.last_attempt_at %} at {{ local_time(source.last_attempt_at, "short") }}{% endif %}.</strong> {{ source.error or "PatchMon could not be read." }}{% if source.next_due_at %} Kaya will retry automatically{% if not source.next_is_overdue %} from {{ local_time(source.next_due_at, "short") }}{% endif %}.{% endif %}</p>
-      {% endfor %}
-      <p>{% if total %}The figures below are last-known values, not current compliance.{% else %}No hosts have been imported yet.{% endif %}</p>
-    </div>
-  </div>
-  {% elif notice.kind == "stale_source" %}
-  <div class="alert-neutral" role="status">{{ icon("clock", "size-4 shrink-0") }}<div class="min-w-0 flex-1"><strong>This data is stale.</strong> {% if single and single.last_success %}The last successful synchronisation was {{ single.last_success }}, more than twice the {{ interval }} interval.{% else %}No integration has synchronised within twice the {{ interval }} interval.{% endif %} The figures below are last-known values, not current compliance.</div></div>
-  {% elif notice.kind == "stale_hosts" %}
-  <div class="alert-neutral" role="status">{{ icon("clock", "size-4 shrink-0") }}<div class="min-w-0 flex-1"><strong>No host is reporting current data.</strong> Synchronisation is working, but every PatchMon agent is late or has stopped checking in. The figures below are last-known values.</div><a class="btn-secondary btn-sm" href="/security-centre/patch-compliance?patch=unknown">View hosts</a></div>
-  {% elif notice.kind == "paused" %}
-  <div class="alert-neutral" role="status">{{ icon("circle-dashed", "size-4 shrink-0") }}<div class="min-w-0 flex-1"><strong>Polling is paused.</strong> {% if total %}The figures below are last-known values, not current compliance.{% else %}No hosts have been imported.{% endif %}</div></div>
-  {% elif notice.kind == "waiting" %}
-  <div class="alert-info" role="status">{{ icon("clock", "size-4 shrink-0") }}<div class="min-w-0 flex-1"><strong>Waiting for the first import.</strong> Hosts and compliance figures appear once PatchMon has synchronised.</div></div>
   {% else %}
-  <div class="alert-warn" role="status">{{ icon("triangle-alert", "size-4 shrink-0") }}<div class="min-w-0 flex-1"><strong>These totals are incomplete.</strong> {{ notice.reasons|join(" ") }}{% if summary.not_current_hosts and not summary.is_last_known %} Updates on hosts that aren't current are left out of the totals.{% endif %}</div>{% if summary.not_current_hosts %}<a class="btn-secondary btn-sm" href="/security-centre/patch-compliance?patch=unknown">View hosts</a>{% endif %}</div>
+  {% set last_known_note = "The figures below are last-known values, not current compliance." %}
+  {% set excluded_note = "Updates on hosts that aren't current are left out of the totals." %}
+  {% include "security_centre/_notice.html" %}
   {% endif %}
 
   {% if total %}
@@ -163,7 +137,7 @@
             <div><dt>Next scheduled</dt><dd>{% if source.is_running %}Running now{% elif source.next_is_overdue %}Overdue since {{ local_time(source.next_due_at, "short") }}{% elif source.next_due_at %}{{ local_time(source.next_due_at, "short") }}{% else %}Not scheduled{% endif %}{% if source.can_sync %} <span class="text-muted">· every {{ interval }}</span>{% endif %}</dd></div>
             <div><dt>Hosts imported</dt><dd>{{ source.host_count }}</dd></div>
           </dl>
-          {% if not single and source.can_sync %}{{ sync_form(source, "Synchronise now", "btn-secondary btn-sm") }}{% endif %}
+          {% if not single and source.can_sync %}{{ sync_form(csrf_token, source, "Synchronise now", "btn-secondary btn-sm") }}{% endif %}
         </div>
         {% endfor %}
       </div>

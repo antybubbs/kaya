@@ -216,7 +216,7 @@ def test_routes_supply_view_models_without_asset_details(monkeypatch):
         overview = routes.overview(None, db=db, user=None)
         assert overview["summary"]["coverage"] == "complete"
         assert [row["name"] for row in overview["attention"]] == ["fixture-b"]
-        rows = routes.patch_compliance(None, db=db, user=None)["host_rows"]
+        rows = routes.patch_compliance(None, page="", rows="", query=dict.fromkeys(("q", "group", "os", "patch", "freshness", "reboot", "sort"), ""), db=db, user=None)["hosts"]
         assert [row["name"] for row in rows] == ["fixture-b", "fixture-a"]
         assert "fixture-private-asset" not in repr(rows)
         detail = routes.host_detail(None, rows[0]["id"], db, SimpleNamespace(role="user"))
