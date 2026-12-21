@@ -11,7 +11,7 @@ from app.models.models import (
     SecurityCentrePatchMonHost, SecurityCentrePatchMonSnapshot, SecurityCentreSource, SecurityCentreSyncState,
 )
 from app.services import patchmon, security_centre
-from app.services.security_centre import acquire_lease, get_or_create_configuration
+from app.services.security_centre import acquire_lease, get_or_create_configuration, request_sync
 
 SECRET = "fixture-secret-never-stored"
 
@@ -90,7 +90,7 @@ def test_failures_before_the_first_request_are_recorded(db, monkeypatch, cause):
     evidence = (source.last_success_at, db.query(SecurityCentrePatchMonHost).one().last_synced_at)
     if cause == "dns":
         def unresolved(_host):
-            raise patchmon.PatchMonError("PatchMon server DNS resolution failed.")
+            raise patchmon.PatchMonError("PatchMon server DNS resolution failed.", "connection_failed")
         monkeypatch.setattr(patchmon, "_resolved_addresses", unresolved)
     else:
         source.encrypted_credentials = f"not-decryptable-{SECRET}"
@@ -98,7 +98,8 @@ def test_failures_before_the_first_request_are_recorded(db, monkeypatch, cause):
 
     assert patchmon.sync_patchmon_source(db, source.id, "worker")["status"] == "failed"
     state = _state(db, source)
-    assert state.last_error_code == "provider_failure" and state.failure_count == 1
+    assert state.last_error_code == {"dns": "connection_failed", "credentials": "configuration_invalid"}[cause]
+    assert state.failure_count == 1
     assert state.next_attempt_at > datetime.utcnow() and state.worker_id is None and state.lease_expires_at is None
     assert source.validation_error and SECRET not in source.validation_error
     # The retry delay applies, and the last successful evidence is untouched.
@@ -144,7 +145,7 @@ def test_a_run_past_the_time_limit_stops_renewing_and_is_recorded(db, monkeypatc
     assert result == {"status": "failed", "error": "PatchMon synchronisation exceeded its time limit."}
     assert len(calls) == 3
     state = _state(db, source)
-    assert state.last_error_code == "provider_failure" and state.worker_id is None
+    assert state.last_error_code == "time_limit" and state.worker_id is None
     assert max(renewed_at) < patchmon.MAX_SYNC_SECONDS
     assert not db.query(SecurityCentrePatchMonHost).count()
 
@@ -159,7 +160,7 @@ def test_an_expired_lease_is_never_revived(db, monkeypatch, clock):
 
     calls = _provider(monkeypatch, hosts=5, each_host=one_very_slow_request)
     assert patchmon.sync_patchmon_source(db, source.id, "worker")["status"] == "fenced"
-    assert len(calls) == 1 and _state(db, source).lease_expires_at < clock.now()
+    assert len(calls) == 1 and _state(db, source).lease_expires_at is None
     assert not db.query(SecurityCentrePatchMonHost).count()
 
 
@@ -242,3 +243,43 @@ def test_one_broken_source_does_not_stop_the_others(db, security_centre_engine, 
     _run_loop(monkeypatch, security_centre_engine, passes=1)
     db.expire_all()
     assert working.last_success_at is not None and broken.last_success_at is None
+
+
+def test_the_worker_claims_a_request_before_the_next_scheduled_run(db, security_centre_engine, monkeypatch):
+    source = _source(db)
+    _provider(monkeypatch, hosts=2)
+    _run_loop(monkeypatch, security_centre_engine, passes=1)
+    first = _state(db, source).last_completed_at
+    _run_loop(monkeypatch, security_centre_engine, passes=2)
+    assert _state(db, source).last_completed_at == first  # nothing is due yet
+    db.query(SecurityCentreSyncState).update({"last_started_at": datetime.utcnow() - timedelta(minutes=2)})
+    assert request_sync(db, source.id) == "queued"
+    db.commit()
+    _run_loop(monkeypatch, security_centre_engine, passes=1)
+    state = _state(db, source)
+    assert state.last_completed_at > first and state.requested_at is None
+    assert state.progress_done is None and state.progress_total is None
+
+
+def test_progress_counts_only_hosts_already_read(db, monkeypatch, clock):
+    source, seen = _source(db), []
+
+    def read_host(_number):
+        state = _state(db, source)
+        seen.append((state.progress_done, state.progress_total))
+        clock.elapsed += 5
+
+    _provider(monkeypatch, hosts=3, each_host=read_host)
+    assert patchmon.sync_patchmon_source(db, source.id, "worker")["status"] == "complete"
+    assert seen == [(0, 3), (1, 3), (2, 3)]
+
+
+@pytest.mark.parametrize(("status", "code"), [(401, "credentials_rejected"), (403, "credentials_rejected"), (500, "provider_error")])
+def test_http_errors_have_fixed_codes(db, monkeypatch, status, code):
+    source = _source(db)
+    response = SimpleNamespace(status=status, getheader=lambda _name: None, read=lambda _size: b"upstream detail")
+    monkeypatch.setattr(patchmon, "_PinnedHTTPSConnection", lambda *_: SimpleNamespace(
+        request=lambda *_a, **_k: None, getresponse=lambda: response, close=lambda: None, expire=lambda: None, expired=False,
+    ))
+    assert patchmon.sync_patchmon_source(db, source.id, "worker")["status"] == "failed"
+    assert _state(db, source).last_error_code == code and "upstream" not in source.validation_error

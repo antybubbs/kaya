@@ -29,7 +29,9 @@ from app.models.models import (
     SecurityCentreSource,
     SecurityCentreSyncState,
 )
-from app.services.security_centre import acquire_lease, complete_lease, renew_lease, validate_source_origin
+from app.services.security_centre import (
+    acquire_lease, complete_lease, release_lease, renew_lease, sync_is_requested, validate_source_origin,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -42,12 +44,18 @@ REQUEST_TIMEOUT_SECONDS = 20
 REQUEST_LIMIT_SECONDS = 30
 MAX_SYNC_SECONDS = 120
 LEASE_SECONDS = 120
-LEASE_RENEW_SECONDS = 15
+LEASE_RENEW_SECONDS = 2  # also how often progress is recorded
 SAVE_LEASE_SECONDS = 300
+POLL_SECONDS = 3
+POLL_ERROR_SECONDS = 15
 
 
 class PatchMonError(ValueError):
-    """Safe, user-displayable PatchMon integration failure."""
+    """Safe, administrator-displayable PatchMon failure. Other users only see the summary for its code."""
+
+    def __init__(self, message: str, code: str = "invalid_response"):
+        super().__init__(message)
+        self.code = code
 
 
 def _network_scope(value: str | list[str] | None) -> list[ipaddress._BaseNetwork]:
@@ -62,13 +70,13 @@ def _network_scope(value: str | list[str] | None) -> list[ipaddress._BaseNetwork
         except json.JSONDecodeError:
             values = [item.strip() for item in raw.split(",") if item.strip()]
     if not isinstance(values, list) or len(values) > 32:
-        raise PatchMonError("Network scope must contain at most 32 CIDR ranges.")
+        raise PatchMonError("Network scope must contain at most 32 CIDR ranges.", "configuration_invalid")
     result = []
     for item in values:
         try:
             result.append(ipaddress.ip_network(str(item).strip(), strict=False))
         except ValueError as exc:
-            raise PatchMonError("Network scope contains an invalid CIDR range.") from exc
+            raise PatchMonError("Network scope contains an invalid CIDR range.", "configuration_invalid") from exc
     return result
 
 
@@ -76,9 +84,9 @@ def _resolved_addresses(hostname: str) -> tuple[str, ...]:
     try:
         addresses = {item[4][0] for item in socket.getaddrinfo(hostname, 443, type=socket.SOCK_STREAM)}
     except OSError as exc:
-        raise PatchMonError("PatchMon server DNS resolution failed.") from exc
+        raise PatchMonError("PatchMon server DNS resolution failed.", "connection_failed") from exc
     if not addresses:
-        raise PatchMonError("PatchMon server DNS resolution returned no addresses.")
+        raise PatchMonError("PatchMon server DNS resolution returned no addresses.", "connection_failed")
     return tuple(sorted(addresses))
 
 
@@ -87,18 +95,18 @@ def _validate_addresses(addresses: tuple[str, ...], network_scope: list[ipaddres
         try:
             address = ipaddress.ip_address(raw)
         except ValueError as exc:
-            raise PatchMonError("PatchMon server DNS returned an invalid address.") from exc
+            raise PatchMonError("PatchMon server DNS returned an invalid address.", "connection_failed") from exc
         if address.is_loopback or address.is_link_local or address.is_multicast or address.is_unspecified:
-            raise PatchMonError("PatchMon server resolves to a prohibited network address.")
+            raise PatchMonError("PatchMon server resolves to a prohibited network address.", "address_blocked")
         if not address.is_global and not any(address in network for network in network_scope):
-            raise PatchMonError("Non-global PatchMon addresses require an explicit approved network scope.")
+            raise PatchMonError("Non-global PatchMon addresses require an explicit approved network scope.", "address_blocked")
 
 
 def validate_patchmon_endpoint(endpoint_url: str, network_scope: str | list[str] | None = None) -> str:
     try:
         clean = validate_source_origin(endpoint_url or "")
     except ValueError as exc:
-        raise PatchMonError(str(exc)) from exc
+        raise PatchMonError(str(exc), "configuration_invalid") from exc
     parsed = urlsplit(clean)
     allowed = _network_scope(network_scope)
     _validate_addresses(_resolved_addresses(parsed.hostname), allowed)
@@ -109,7 +117,7 @@ def encode_patchmon_credentials(api_key: str, api_secret: str) -> str:
     api_key = str(api_key or "").strip()
     api_secret = str(api_secret or "")
     if not api_key.startswith("patchmon_ae_") or not 1 <= len(api_secret) <= 4096:
-        raise PatchMonError("Enter the PatchMon API key and secret issued for host:get access.")
+        raise PatchMonError("Enter the PatchMon API key and secret issued for host:get access.", "configuration_invalid")
     return encrypt_secret(json.dumps({"api_key": api_key, "api_secret": api_secret}, separators=(",", ":")))
 
 
@@ -120,7 +128,7 @@ def _credentials(source: SecurityCentreSource) -> tuple[str, str]:
     except (TypeError, ValueError, json.JSONDecodeError):
         key = secret = None
     if not isinstance(key, str) or not isinstance(secret, str) or not key.startswith("patchmon_ae_") or not secret:
-        raise PatchMonError("PatchMon credentials are incomplete or invalid.")
+        raise PatchMonError("PatchMon credentials are incomplete or invalid.", "configuration_invalid")
     return key, secret
 
 
@@ -129,11 +137,11 @@ def _ssl_context(source: SecurityCentreSource) -> ssl.SSLContext:
     if source.encrypted_ca_bundle:
         ca_bundle = decrypt_secret(source.encrypted_ca_bundle)
         if not ca_bundle or ca_bundle == "[decryption failed]":
-            raise PatchMonError("PatchMon certificate configuration could not be decrypted.")
+            raise PatchMonError("PatchMon certificate configuration could not be decrypted.", "configuration_invalid")
         try:
             context.load_verify_locations(cadata=ca_bundle)
         except (ssl.SSLError, ValueError) as exc:
-            raise PatchMonError("PatchMon certificate configuration is invalid.") from exc
+            raise PatchMonError("PatchMon certificate configuration is invalid.", "configuration_invalid") from exc
     return context
 
 
@@ -188,7 +196,7 @@ class PatchMonClient:
             current_addresses = _resolved_addresses(self.hostname)
             _validate_addresses(current_addresses, self.network_scope)
             if set(current_addresses) != set(self.approved_addresses):
-                raise PatchMonError("PatchMon DNS resolution changed; connection rejected.")
+                raise PatchMonError("PatchMon DNS resolution changed; connection rejected.", "address_blocked")
             query = f"?{urlencode(params)}" if params else ""
             connection = _PinnedHTTPSConnection(self.hostname, current_addresses[0], self.verify)
             timer = threading.Timer(max(0, started + REQUEST_LIMIT_SECONDS - time.monotonic()), connection.expire)
@@ -206,7 +214,10 @@ class PatchMonClient:
                 )
                 response = connection.getresponse()
                 if response.status != 200:
-                    raise PatchMonError(f"PatchMon returned HTTP {response.status}.")
+                    raise PatchMonError(
+                        f"PatchMon returned HTTP {response.status}.",
+                        "credentials_rejected" if response.status in (401, 403) else "provider_error",
+                    )
                 length = response.getheader("content-length")
                 if length:
                     try:
@@ -225,8 +236,10 @@ class PatchMonClient:
                 connection.close()
         except PatchMonError:
             raise
+        except ssl.SSLCertVerificationError as exc:
+            raise PatchMonError("PatchMon's certificate could not be verified.", "certificate_error") from exc
         except (http.client.HTTPException, OSError, ValueError, ssl.SSLError) as exc:
-            raise PatchMonError("PatchMon request failed; no provider details were retained.") from exc
+            raise PatchMonError("PatchMon request failed; no provider details were retained.", "connection_failed") from exc
         try:
             payload = json.loads(body)
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -432,7 +445,7 @@ def _json_document(value: object, *, limit: int, label: str) -> str:
     return encoded
 
 
-def _record_fenced_failure(db: Session, lease, message: str) -> None:
+def _record_fenced_failure(db: Session, lease, message: str, code: str) -> None:
     now = datetime.utcnow()
     result = db.execute(
         update(SecurityCentreSource)
@@ -466,7 +479,10 @@ def _record_fenced_failure(db: Session, lease, message: str) -> None:
             last_completed_at=now,
             worker_id=None,
             lease_expires_at=None,
-            last_error_code="provider_failure",
+            last_error_code=code,
+            requested_at=None,
+            progress_done=None,
+            progress_total=None,
             failure_count=case(
                 (SecurityCentreSyncState.failure_count < 5, SecurityCentreSyncState.failure_count + 1),
                 else_=5,
@@ -477,20 +493,29 @@ def _record_fenced_failure(db: Session, lease, message: str) -> None:
     if result.rowcount == 1 and state_result.rowcount == 1:
         db.commit()
     else:
-        db.rollback()
+        _fenced(db, lease)
 
 
 def _check_time_limit(deadline: float) -> None:
     if time.monotonic() >= deadline:
-        raise PatchMonError("PatchMon synchronisation exceeded its time limit.")
+        raise PatchMonError("PatchMon synchronisation exceeded its time limit.", "time_limit")
 
 
-def _keep_lease(db: Session, lease, deadline: float, lease_seconds: int) -> bool:
+def _keep_lease(
+    db: Session, lease, deadline: float, lease_seconds: int, progress: tuple[int, int] | None = None,
+) -> bool:
     """Renew the lease, but never for a run past its time limit. Returns False once ownership is lost."""
     _check_time_limit(deadline)
-    held = renew_lease(db, lease, lease_seconds=lease_seconds)
+    held = renew_lease(db, lease, lease_seconds=lease_seconds, progress=progress)
     db.commit()
     return held
+
+
+def _fenced(db: Session, lease) -> dict[str, object]:
+    db.rollback()
+    release_lease(db, lease)
+    db.commit()
+    return {"status": "fenced"}
 
 
 def sync_patchmon_source(db: Session, source_id: int, worker_id: str) -> dict[str, object]:
@@ -511,24 +536,25 @@ def sync_patchmon_source(db: Session, source_id: int, worker_id: str) -> dict[st
         deadline = time.monotonic() + MAX_SYNC_SECONDS
         client = PatchMonClient(source)
         if not _keep_lease(db, lease, deadline, LEASE_SECONDS):
-            return {"status": "fenced"}
-        renewed = time.monotonic()
+            return _fenced(db, lease)
         hosts = client.hosts()
+        if not _keep_lease(db, lease, deadline, LEASE_SECONDS, (0, len(hosts))):
+            return _fenced(db, lease)
+        renewed = time.monotonic()
         rows: list[tuple[dict, list[dict]]] = []
         for row in hosts:
             _check_time_limit(deadline)
             if time.monotonic() - renewed >= LEASE_RENEW_SECONDS:
-                if not _keep_lease(db, lease, deadline, LEASE_SECONDS):
-                    return {"status": "fenced"}
+                if not _keep_lease(db, lease, deadline, LEASE_SECONDS, (len(rows), len(hosts))):
+                    return _fenced(db, lease)
                 renewed = time.monotonic()
             rows.append((row, client.packages(_host_id(row))))
         # The last renewal: saving has one fixed allowance and cannot extend it.
-        if not _keep_lease(db, lease, deadline, SAVE_LEASE_SECONDS):
-            return {"status": "fenced"}
+        if not _keep_lease(db, lease, deadline, SAVE_LEASE_SECONDS, (len(hosts), len(hosts))):
+            return _fenced(db, lease)
         config = db.get(SecurityCentreConfiguration, 1, with_for_update=True, populate_existing=True)
         if config.configuration_generation != lease.configuration_generation or config.lifecycle_state != "active":
-            db.rollback()
-            return {"status": "fenced"}
+            return _fenced(db, lease)
         now = datetime.utcnow()
         snapshot = SecurityCentrePatchMonSnapshot(source_id=source_id, status="running")
         db.add(snapshot)
@@ -616,18 +642,17 @@ def sync_patchmon_source(db: Session, source_id: int, worker_id: str) -> dict[st
         ).all():
             db.delete(old)
         if not complete_lease(db, lease, checkpoint_cursor=str(snapshot.id)):
-            db.rollback()
-            return {"status": "fenced"}
+            return _fenced(db, lease)
         db.commit()
         return {"status": "complete", "snapshot_id": snapshot.id, "host_count": len(rows)}
     except PatchMonError as exc:
         db.rollback()
-        _record_fenced_failure(db, lease, str(exc))
+        _record_fenced_failure(db, lease, str(exc), exc.code)
         return {"status": "failed", "error": str(exc)}
     except Exception:
         db.rollback()
         logger.exception("security_centre.patchmon.sync_failed source_id=%s", source_id)
-        _record_fenced_failure(db, lease, "PatchMon synchronisation failed; inspect integration health.")
+        _record_fenced_failure(db, lease, "PatchMon synchronisation failed; inspect integration health.", "internal_error")
         return {"status": "failed", "error": "PatchMon synchronisation failed."}
 
 
@@ -657,19 +682,28 @@ async def patchmon_poll_loop() -> None:
                     SecurityCentreSyncState.source_id.in_([source.id for source in sources])
                 ).all()
             }
-            return [
-                source.id for source in sources
-                if (sync_states.get(source.id) is None or sync_states[source.id].next_attempt_at is None or sync_states[source.id].next_attempt_at <= now)
-                and (source.last_success_at is None or now - source.last_success_at >= timedelta(seconds=configuration.sync_interval_seconds))
-            ]
+            interval = timedelta(seconds=configuration.sync_interval_seconds)
+
+            def is_due(source: SecurityCentreSource) -> bool:
+                state = sync_states.get(source.id)
+                if state and state.next_attempt_at and state.next_attempt_at > now:
+                    return False
+                if state and sync_is_requested(state, configuration.configuration_generation):
+                    return True
+                return source.last_success_at is None or now - source.last_success_at >= interval
+
+            return [source.id for source in sources if is_due(source)]
 
     # An error skips this pass or this source only, so polling never stops until Kaya does.
+    delay = POLL_SECONDS
     while True:
-        await asyncio.sleep(15)
+        await asyncio.sleep(delay)
+        delay = POLL_SECONDS
         try:
-            due = due_sources()
+            due = await asyncio.to_thread(due_sources)
         except Exception:
             logger.exception("security_centre.patchmon.poll_failed")
+            delay = POLL_ERROR_SECONDS
             continue
         for source_id in due:
             try:

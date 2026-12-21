@@ -126,14 +126,23 @@
           <div class="well grid gap-2 px-3.5 py-3 text-sm" role="status">
             <div class="flex items-center gap-2 font-medium text-strong">{{ icon("loader-circle", "size-4 animate-spin text-accent motion-reduce:animate-none") }}Synchronising with PatchMon</div>
             <div class="sc-progress" aria-hidden="true"><span></span></div>
-            <span class="text-xs text-muted">Started {{ local_time(source.started_at, "short") }}. You can keep using Kaya; refresh this page to check progress.</span>
+            <span class="text-xs text-muted">Started {{ source.started or local_time(source.sync.started_at, "short") }}. You can keep using Kaya; refresh this page to check progress.</span>
           </div>
           {% endif %}
-          {% if source.health == "degraded" and notice.kind != "failed" %}<div class="alert-bad">{{ icon("circle-x", "size-4 shrink-0") }}<div>{{ source.error or "PatchMon could not be read." }}</div></div>{% endif %}
+          {% if source.is_queued %}
+          {% if source.sync.error_code %}
+          <div class="alert-warn" role="status">{{ icon("triangle-alert", "size-4 shrink-0") }}<div>{{ source.sync.error_summary }}{% if user.role == "admin" %} Check Kaya's worker or service logs.{% endif %}</div></div>
+          {% else %}
+          <div class="alert-info" role="status">{{ icon("clock", "size-4 shrink-0") }}<div>Synchronisation queued. Refresh this page to check progress.</div></div>
+          {% endif %}
+          {% elif source.sync.state == "cancelled" %}
+          <div class="alert-neutral" role="status">{{ icon("circle-x", "size-4 shrink-0") }}<div>{{ source.sync.error_summary }}</div></div>
+          {% endif %}
+          {% if source.health == "degraded" and notice.kind != "failed" %}<div class="alert-bad">{{ icon("circle-x", "size-4 shrink-0") }}<div>{{ source.error }}.</div></div>{% endif %}
           <dl class="kv">
             <div><dt>Last successful sync</dt><dd>{{ local_time(source.last_success_at, "daytime", "Never") }}{% if source.last_success %} <span class="text-muted">· {{ source.last_success }}</span>{% endif %}</dd></div>
             <div><dt>Last attempt</dt><dd>{% if source.last_attempt_at %}{{ local_time(source.last_attempt_at, "daytime") }} <span class="text-muted">· {{ "failed" if source.last_attempt_failed else "succeeded" }}</span>{% else %}Not recorded{% endif %}</dd></div>
-            <div><dt>Next scheduled</dt><dd>{% if source.is_running %}Running now{% elif source.next_is_overdue %}Overdue since {{ local_time(source.next_due_at, "short") }}{% elif source.next_due_at %}{{ local_time(source.next_due_at, "short") }}{% else %}Not scheduled{% endif %}{% if source.can_sync %} <span class="text-muted">· every {{ interval }}</span>{% endif %}</dd></div>
+            <div><dt>Next scheduled</dt><dd>{% if source.is_running %}Running now{% elif source.is_queued %}Queued{% elif source.next_is_overdue %}Overdue since {{ local_time(source.next_due_at, "short") }}{% elif source.next_due_at %}{{ local_time(source.next_due_at, "short") }}{% else %}Not scheduled{% endif %}{% if source.can_sync %} <span class="text-muted">· every {{ interval }}</span>{% endif %}</dd></div>
             <div><dt>Hosts imported</dt><dd>{{ source.host_count }}</dd></div>
           </dl>
           {% if not single and source.can_sync %}{{ sync_form(csrf_token, source, "Synchronise now", "btn-secondary btn-sm") }}{% endif %}

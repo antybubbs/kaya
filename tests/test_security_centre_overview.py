@@ -162,7 +162,7 @@ def test_overview_links_filter_patch_compliance(site):
 
 
 def test_sync_message_is_allow_listed(site):
-    assert "Synchronisation did not start." in _page(site, "/security-centre?sync=not_claimed")
+    assert "A synchronisation is already running." in _page(site, "/security-centre?sync=already_running")
     assert "injected" not in _page(site, "/security-centre?sync=injected")
 
 

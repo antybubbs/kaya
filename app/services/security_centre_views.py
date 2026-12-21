@@ -11,6 +11,8 @@ import json
 import re
 from datetime import datetime, timedelta
 
+from app.services.security_centre import sync_is_requested, sync_is_running
+
 PATCH_STATUSES = ("security", "other", "ok", "unknown")
 FRESHNESS_STATES = ("current", "overdue", "stale", "unavailable", "unknown")
 
@@ -43,6 +45,23 @@ COVERAGE_LABELS = {
     "stale": "Stale",
     "unavailable": "Unavailable",
 }
+# The only synchronisation wording shown outside Site Administration. Never add provider messages here.
+SYNC_ERRORS = {
+    "connection_failed": "Couldn't reach PatchMon",
+    "certificate_error": "Couldn't verify PatchMon's certificate",
+    "credentials_rejected": "Credential rejected",
+    "configuration_invalid": "The integration's settings need attention",
+    "address_blocked": "PatchMon's address isn't allowed",
+    "provider_error": "PatchMon returned an error",
+    "invalid_response": "PatchMon sent data Kaya couldn't use",
+    "time_limit": "Synchronisation took too long",
+    "internal_error": "Synchronisation failed",
+    "worker_not_responding": "Waiting for the sync worker. It may not be running.",
+    "request_cancelled": "Sync request cancelled: settings changed",
+}
+SYNC_FAILED = "Synchronisation failed"
+WORKER_WAIT = timedelta(seconds=60)
+CANCELLED_SHOWN_FOR = timedelta(minutes=10)
 UNKNOWN_OS_LABEL = "Unknown operating system"
 
 _PRIORITY = {"security": 0, "unknown": 1, "other": 2, "ok": 3}
@@ -378,10 +397,65 @@ def interval_label(seconds: int) -> str:
     return f"{seconds // 60} min" if seconds % 60 == 0 else f"{seconds} seconds"
 
 
-def integration_view(source: dict, sync, *, interval_seconds: int, host_count: int, now: datetime) -> dict[str, object]:
+def worker_last_seen(states: list, now: datetime) -> datetime | None:
+    """When the worker last showed activity on any integration. It handles them one at a time."""
+    if any(state.worker_id and state.lease_expires_at and state.lease_expires_at > now for state in states):
+        return now
+    times = [value for state in states for value in (state.last_started_at, state.last_completed_at) if value]
+    return max(times, default=None)
+
+
+def sync_status(
+    state, *, can_sync: bool, generation: int, settings_changed_at: datetime | None, worker_seen_at: datetime | None,
+    now: datetime,
+) -> dict[str, object]:
+    """Describe one integration's synchronisation using fixed codes and wording only."""
+    result: dict[str, object] = {
+        "state": "idle", "phase": None, "processed": None, "total": None,
+        "started_at": None, "finished_at": None, "error_code": None, "error_summary": None,
+    }
+
+    def error(code: str) -> None:
+        # A code this version doesn't know is reported as a plain failure, never echoed.
+        result["error_code"] = code if code in SYNC_ERRORS else "internal_error"
+        result["error_summary"] = SYNC_ERRORS.get(code, SYNC_FAILED)
+
+    if state is None:
+        return result
+    if can_sync and sync_is_running(state, generation, now):
+        done, total = state.progress_done, state.progress_total
+        result.update(state="running", started_at=state.last_started_at)
+        if total is None or done is None:
+            result["phase"] = "hosts"
+        elif done < total:
+            result.update(phase="packages", processed=done, total=total)
+        else:
+            result["phase"] = "saving"
+    elif can_sync and sync_is_requested(state, generation):
+        result["state"] = "queued"
+        if now - max(state.requested_at, worker_seen_at or state.requested_at) > WORKER_WAIT:
+            error("worker_not_responding")
+    elif state.requested_at and settings_changed_at and now - settings_changed_at <= CANCELLED_SHOWN_FOR:
+        result.update(state="cancelled", finished_at=settings_changed_at)
+        error("request_cancelled")
+    elif can_sync and state.last_error_code:
+        result.update(state="failed", finished_at=state.last_completed_at)
+        error(state.last_error_code)
+    elif can_sync and state.last_completed_at:
+        result.update(state="succeeded", finished_at=state.last_completed_at)
+    return result
+
+
+def can_synchronise(source) -> bool:
+    return bool(source["is_enabled"]) and source["validation_state"] == "validated"
+
+
+def integration_view(
+    source: dict, sync, *, status: dict, interval_seconds: int, host_count: int, now: datetime,
+) -> dict[str, object]:
     """Describe one source for display. Never include its credentials or full URL."""
-    can_sync = bool(source["is_enabled"]) and source["validation_state"] == "validated"
-    running = bool(can_sync and sync and sync.worker_id and sync.lease_expires_at and sync.lease_expires_at > now)
+    can_sync = can_synchronise(source)
+    running = status["state"] == "running"
     last_success = source["last_success_at"]
     due = None
     if can_sync and not running:
@@ -393,10 +467,13 @@ def integration_view(source: dict, sync, *, interval_seconds: int, host_count: i
         "name": source["display_name"],
         "health": source["health"],
         "display": SOURCE_DISPLAY[source["health"]],
-        "error": source["validation_error"],
+        # Details stay in Site Administration.
+        "error": SYNC_ERRORS.get(source["last_error_code"], SYNC_FAILED) if source["health"] == "degraded" else None,
         "can_sync": can_sync,
         "is_running": running,
-        "started_at": sync.last_started_at if running else None,
+        "is_queued": status["state"] == "queued",
+        "sync": status,
+        "started": relative_time(status["started_at"], now),
         "last_success_at": last_success,
         "last_success": relative_time(last_success, now),
         "last_attempt_at": sync.last_completed_at if sync else None,

@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from fastapi.responses import JSONResponse
 
-from fastapi import APIRouter, Depends, Form, Query, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
@@ -28,6 +28,7 @@ from app.services.security_centre import (
     locked_configuration,
     normalise_provider_key,
     redacted_source,
+    request_sync,
     save_source,
     set_source_enabled,
     update_configuration,
@@ -51,6 +52,7 @@ from app.services.security_centre_views import (
     ROWS_PER_PAGE,
     SORT_COLUMNS,
     attention_list,
+    can_synchronise,
     coverage_summary,
     evidence_warning,
     freshness_distribution,
@@ -66,8 +68,10 @@ from app.services.security_centre_views import (
     quick_filters,
     sort_hosts,
     status_distribution,
+    sync_status,
+    worker_last_seen,
 )
-from app.services.patchmon import PatchMonClient, PatchMonError, sync_patchmon_source, validate_patchmon_endpoint
+from app.services.patchmon import PatchMonClient, PatchMonError, validate_patchmon_endpoint
 
 class SecurityCentreInactive(Exception):
     """An administrator opened a module page while Security Centre is switched off."""
@@ -121,8 +125,11 @@ ATTENTION_LIMIT = 8
 NOT_REPORTING_LIMIT = 5
 # Success and failure already show in the page's freshness state.
 SYNC_MESSAGES = {
-    "not_claimed": "Synchronisation did not start. Another one is running, or Kaya is waiting to retry.",
-    "fenced": "Synchronisation was stopped because the configuration changed. Nothing was imported.",
+    "queued": "Synchronisation requested. It runs in the background, so you can keep using Kaya.",
+    "already_queued": "A synchronisation is already queued.",
+    "already_running": "A synchronisation is already running.",
+    "too_soon": "This integration was synchronised less than a minute ago. Try again shortly.",
+    "unavailable": "This integration isn't ready to synchronise.",
 }
 
 
@@ -218,6 +225,21 @@ def _configuration_context(
     }
 
 
+def _sync_statuses(db: Session, sources, now: datetime) -> dict[int, dict[str, object]]:
+    """Status for each source, read from the shared sync state so any Kaya process can answer."""
+    configuration = get_or_create_configuration(db)
+    states = {state.source_id: state for state in db.query(SecurityCentreSyncState).all()}
+    seen = worker_last_seen(list(states.values()), now)
+    return {
+        source["id"]: sync_status(
+            states.get(source["id"]), can_sync=can_synchronise(source),
+            generation=configuration.configuration_generation, settings_changed_at=configuration.updated_at,
+            worker_seen_at=seen, now=now,
+        )
+        for source in sources
+    }
+
+
 def _module_state(db: Session) -> dict[str, object]:
     """Hosts, integrations and the freshness notice shared by both module pages."""
     configuration = get_or_create_configuration(db)
@@ -229,12 +251,14 @@ def _module_state(db: Session) -> dict[str, object]:
     now = datetime.utcnow()
     sync_states = {state.source_id: state for state in db.query(SecurityCentreSyncState).all()}
     hosts_per_source = Counter(host.source_id for host in hosts)
+    sources = _source_views(db)
+    statuses = _sync_statuses(db, sources, now)
     integrations = [
         integration_view(
-            source, sync_states.get(source["id"]), interval_seconds=configuration.sync_interval_seconds,
+            source, sync_states.get(source["id"]), status=statuses[source["id"]], interval_seconds=configuration.sync_interval_seconds,
             host_count=hosts_per_source[source["id"]], now=now,
         )
-        for source in _source_views(db)
+        for source in sources
     ]
     healthy = all(item["health"] in {"healthy", "disabled"} for item in integrations)
     summary = coverage_summary(rows, integrations_healthy=healthy)
@@ -741,8 +765,40 @@ def manual_sync(
     user=Depends(require_module_access(MODULE_KEY)),
 ):
     validate_csrf_token(request, csrf_token)
-    result = sync_patchmon_source(db, source_id, f"manual:{user.id}")
-    return RedirectResponse(f"/security-centre?sync={result.get('status', 'unknown')}", status_code=303)
+    outcome = request_sync(db, source_id)
+    if outcome != "queued":
+        db.rollback()
+    # This commits the request and its audit entry together, so neither exists alone.
+    elif write_audit(
+        db, user, "security_centre_sync_requested", "security_centre_source", str(source_id), client_ip(request),
+        detail="PatchMon synchronisation requested", force=True,
+    ) is None:
+        raise HTTPException(500, "The request could not be recorded safely")
+    return RedirectResponse(f"/security-centre?sync={outcome}", status_code=303)
+
+
+@router.get("/security-centre/sync-status")
+def synchronisation_status(
+    db: Session = Depends(get_db),
+    user=Depends(require_module_access(MODULE_KEY)),
+):
+    """Fixed codes and wording only: no names, addresses or provider messages."""
+    sources = [
+        redacted_source(source) for source in
+        db.query(SecurityCentreSource).filter_by(provider_key="patchmon").order_by(SecurityCentreSource.id)
+    ]
+    statuses = _sync_statuses(db, sources, datetime.utcnow())
+
+    def encode(value):
+        return value.isoformat(timespec="seconds") + "Z" if isinstance(value, datetime) else value
+
+    return JSONResponse(
+        {"integrations": [
+            {"id": source_id, **{key: encode(value) for key, value in status.items()}}
+            for source_id, status in statuses.items()
+        ]},
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.post("/system/site-administration/security-centre/sources/{source_id}/remove")

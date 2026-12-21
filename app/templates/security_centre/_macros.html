@@ -21,8 +21,8 @@
 {% macro sync_form(csrf_token, source, label, class="btn-secondary") %}
 <form method="post" action="/security-centre/sources/{{ source.id }}/sync">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <button class="{{ class }}" type="submit"{% if source.is_running %} disabled{% endif %}>
-    {%- if source.is_running %}{{ icon("loader-circle", "size-4 animate-spin motion-reduce:animate-none") }}Synchronising…{% else %}{{ icon("refresh-cw", "size-4") }}{{ label }}{% endif -%}
+  <button class="{{ class }}" type="submit"{% if source.is_running or source.is_queued %} disabled{% endif %}>
+    {%- if source.is_running %}{{ icon("loader-circle", "size-4 animate-spin motion-reduce:animate-none") }}Synchronising…{% elif source.is_queued %}{{ icon("clock", "size-4") }}Queued{% else %}{{ icon("refresh-cw", "size-4") }}{{ label }}{% endif -%}
   </button>
 </form>
 {% endmacro %}

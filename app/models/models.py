@@ -1049,6 +1049,9 @@ class SecurityCentreSyncState(Base):
     last_error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
     failure_count: Mapped[int] = mapped_column(Integer, default=0)
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    requested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    progress_done: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    progress_total: Mapped[int | None] = mapped_column(Integer, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     source = relationship("SecurityCentreSource")
 

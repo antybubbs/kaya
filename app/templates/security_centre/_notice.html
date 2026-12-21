@@ -3,7 +3,7 @@
 <div class="alert-bad" role="alert">{{ icon("cloud-off", "size-4 shrink-0") }}
   <div class="min-w-0 flex-1">
     {% for source in notice.failing %}
-    <p><strong>{{ source.name }}: the last synchronisation failed{% if source.last_attempt_at %} at {{ local_time(source.last_attempt_at, "short") }}{% endif %}.</strong> {{ source.error or "PatchMon could not be read." }}{% if source.next_due_at %} Kaya will retry automatically{% if not source.next_is_overdue %} from {{ local_time(source.next_due_at, "short") }}{% endif %}.{% endif %}</p>
+    <p><strong>{{ source.name }}: the last synchronisation failed{% if source.last_attempt_at %} at {{ local_time(source.last_attempt_at, "short") }}{% endif %}.</strong> {{ source.error }}.{% if source.next_due_at %} Kaya will retry automatically{% if not source.next_is_overdue %} from {{ local_time(source.next_due_at, "short") }}{% endif %}.{% endif %}</p>
     {% endfor %}
     <p>{% if summary.total_hosts %}{{ last_known_note }}{% else %}No hosts have been imported yet.{% endif %}</p>
   </div>

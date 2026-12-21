@@ -28,6 +28,7 @@ LIFECYCLE_STATES = {"disabled", "setup_required", "active", "degraded", "paused"
 SUPPORTED_PROVIDER_KEYS = {"patchmon", "wazuh", "graylog", "cve_catalogue"}
 VALIDATION_STATES = {"not_configured", "pending", "validated", "failed"}
 VALIDATION_METHODS = {"production_provider", "synthetic_test"}
+MANUAL_SYNC_COOLDOWN = timedelta(seconds=60)
 
 
 @dataclass(frozen=True)
@@ -242,17 +243,7 @@ def update_configuration(
     return configuration
 
 
-def acquire_lease(db: Session, source_id: int, worker_id: str, *, lease_seconds: int = 120) -> Lease | None:
-    """Atomically claim a source lease, fencing any prior owner by generation."""
-    if not 1 <= len(worker_id) <= 120:
-        raise ValueError("Worker identity is invalid.")
-    now = datetime.utcnow()
-    configuration = get_or_create_configuration(db)
-    if configuration.lifecycle_state != "active":
-        return None
-    source = db.get(SecurityCentreSource, source_id)
-    if source is None or not source.is_enabled or source.validation_state != "validated":
-        return None
+def _locked_sync_state(db: Session, source_id: int) -> SecurityCentreSyncState | None:
     state = db.query(SecurityCentreSyncState).filter_by(source_id=source_id).with_for_update().first()
     if state is None:
         try:
@@ -264,12 +255,72 @@ def acquire_lease(db: Session, source_id: int, worker_id: str, *, lease_seconds:
         except IntegrityError:
             pass
         state = db.query(SecurityCentreSyncState).filter_by(source_id=source_id).with_for_update().first()
-        if state is None:
-            return None
+    return state
+
+
+def sync_is_running(state: SecurityCentreSyncState, generation: int, now: datetime) -> bool:
+    return bool(
+        state.worker_id and state.lease_expires_at and state.lease_expires_at > now
+        and state.configuration_generation == generation
+    )
+
+
+def sync_is_requested(state: SecurityCentreSyncState, generation: int) -> bool:
+    """A request made before the configuration last changed is cancelled, not queued."""
+    return state.requested_at is not None and state.configuration_generation == generation
+
+
+def request_sync(db: Session, source_id: int) -> str:
+    """Ask the polling worker to synchronise one source. The caller commits.
+
+    The request stays on the sync state until an attempt finishes, so it
+    survives a worker that stops part-way through.
+    """
+    configuration = get_or_create_configuration(db)
+    source = db.get(SecurityCentreSource, source_id)
+    if (
+        configuration.lifecycle_state != "active" or source is None or source.provider_key != "patchmon"
+        or not source.is_enabled or source.validation_state != "validated"
+    ):
+        return "unavailable"
+    state = _locked_sync_state(db, source_id)
+    if state is None:
+        return "unavailable"
+    now, generation = datetime.utcnow(), configuration.configuration_generation
+    if sync_is_running(state, generation, now):
+        return "already_running"
+    if sync_is_requested(state, generation):
+        return "already_queued"
+    if state.last_started_at and timedelta(0) <= now - state.last_started_at < MANUAL_SYNC_COOLDOWN:
+        return "too_soon"
+    state.requested_at = now
+    state.configuration_generation = generation
+    state.next_attempt_at = None
+    db.flush()
+    return "queued"
+
+
+def acquire_lease(db: Session, source_id: int, worker_id: str, *, lease_seconds: int = 120) -> Lease | None:
+    """Atomically claim a source lease, fencing any prior owner by generation."""
+    if not 1 <= len(worker_id) <= 120:
+        raise ValueError("Worker identity is invalid.")
+    now = datetime.utcnow()
+    configuration = get_or_create_configuration(db)
+    if configuration.lifecycle_state != "active":
+        return None
+    source = db.get(SecurityCentreSource, source_id)
+    if source is None or not source.is_enabled or source.validation_state != "validated":
+        return None
+    state = _locked_sync_state(db, source_id)
+    if state is None:
+        return None
     if state.next_attempt_at and state.next_attempt_at > now:
         return None
     if state.worker_id and state.lease_expires_at and state.lease_expires_at > now:
         return None
+    if not sync_is_requested(state, configuration.configuration_generation):
+        state.requested_at = None
+    state.progress_done = state.progress_total = None
     state.worker_id = worker_id
     state.lease_generation += 1
     state.configuration_generation = configuration.configuration_generation
@@ -311,15 +362,31 @@ def _lease_fence(lease: Lease, now: datetime) -> tuple:
     )
 
 
-def renew_lease(db: Session, lease: Lease, *, lease_seconds: int) -> bool:
+def renew_lease(db: Session, lease: Lease, *, lease_seconds: int, progress: tuple[int, int] | None = None) -> bool:
     """Extend a lease that is still held. An expired, replaced or fenced lease is never revived."""
     now = datetime.utcnow()
+    values: dict[str, object] = {"lease_expires_at": now + timedelta(seconds=max(1, min(lease_seconds, 900)))}
+    if progress is not None:
+        values["progress_done"], values["progress_total"] = progress
     result = db.execute(
         update(SecurityCentreSyncState)
         .where(*_lease_fence(lease, now))
-        .values(lease_expires_at=now + timedelta(seconds=max(1, min(lease_seconds, 900))))
+        .values(**values)
     )
     return result.rowcount == 1
+
+
+def release_lease(db: Session, lease: Lease) -> None:
+    """Give up a fenced lease so the next attempt needn't wait for it to expire. Never touches a newer owner."""
+    db.execute(
+        update(SecurityCentreSyncState)
+        .where(
+            SecurityCentreSyncState.source_id == lease.source_id,
+            SecurityCentreSyncState.worker_id == lease.worker_id,
+            SecurityCentreSyncState.lease_generation == lease.lease_generation,
+        )
+        .values(worker_id=None, lease_expires_at=None, progress_done=None, progress_total=None)
+    )
 
 
 def complete_lease(db: Session, lease: Lease, *, checkpoint_cursor: str | None = None) -> bool:
@@ -331,6 +398,9 @@ def complete_lease(db: Session, lease: Lease, *, checkpoint_cursor: str | None =
         "last_error_code": None,
         "failure_count": 0,
         "next_attempt_at": None,
+        "requested_at": None,
+        "progress_done": None,
+        "progress_total": None,
     }
     if checkpoint_cursor:
         values["checkpoint_cursor"] = checkpoint_cursor[:500]

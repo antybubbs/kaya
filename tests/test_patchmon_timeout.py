@@ -90,8 +90,9 @@ def test_a_normal_response_still_works_over_verified_tls(monkeypatch, tls):
 def test_an_untrusted_certificate_is_still_refused(monkeypatch, tls):
     client, listener, _ = _client(monkeypatch, tls, lambda c, s, done: _respond(c, s, b"{}", chunk=9, pause=0, done=done))
     client.verify = ssl.create_default_context()
-    with listener, pytest.raises(patchmon.PatchMonError, match="request failed"):
+    with listener, pytest.raises(patchmon.PatchMonError, match="could not be verified") as error:
         client._get_json("/api/v1/api/hosts")
+    assert error.value.code == "certificate_error"
 
 
 @pytest.mark.parametrize("stall", ["trickled_body", "silent_handshake"])
