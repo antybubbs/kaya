@@ -13,7 +13,7 @@ from app.routers import auth
 from app.services import patchmon
 from app.services.security_centre_evidence import evidence_snapshot, import_history
 from app.services.security_centre_views import history_chart
-from tests.test_security_centre_overview import postgres_pages_engine, site  # noqa: F401 - shared fixtures
+from tests.test_security_centre_overview import site  # noqa: F401 - shared fixture
 
 HOST_ID = "550e8400-e29b-41d4-a716-446655440000"
 OTHER_ID = "550e8400-e29b-41d4-a716-446655440001"

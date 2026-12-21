@@ -293,6 +293,35 @@ def lease_is_current(db: Session, lease: Lease) -> bool:
     )
 
 
+def _lease_fence(lease: Lease, now: datetime) -> tuple:
+    """Match the sync state only while this lease still owns it and the configuration is unchanged."""
+    return (
+        SecurityCentreSyncState.source_id == lease.source_id,
+        SecurityCentreSyncState.worker_id == lease.worker_id,
+        SecurityCentreSyncState.lease_generation == lease.lease_generation,
+        SecurityCentreSyncState.configuration_generation == lease.configuration_generation,
+        SecurityCentreSyncState.lease_expires_at > now,
+        exists(
+            select(1).where(
+                SecurityCentreConfiguration.id == 1,
+                SecurityCentreConfiguration.lifecycle_state == "active",
+                SecurityCentreConfiguration.configuration_generation == lease.configuration_generation,
+            )
+        ),
+    )
+
+
+def renew_lease(db: Session, lease: Lease, *, lease_seconds: int) -> bool:
+    """Extend a lease that is still held. An expired, replaced or fenced lease is never revived."""
+    now = datetime.utcnow()
+    result = db.execute(
+        update(SecurityCentreSyncState)
+        .where(*_lease_fence(lease, now))
+        .values(lease_expires_at=now + timedelta(seconds=max(1, min(lease_seconds, 900))))
+    )
+    return result.rowcount == 1
+
+
 def complete_lease(db: Session, lease: Lease, *, checkpoint_cursor: str | None = None) -> bool:
     now = datetime.utcnow()
     values = {
@@ -307,20 +336,7 @@ def complete_lease(db: Session, lease: Lease, *, checkpoint_cursor: str | None =
         values["checkpoint_cursor"] = checkpoint_cursor[:500]
     result = db.execute(
         update(SecurityCentreSyncState)
-        .where(
-            SecurityCentreSyncState.source_id == lease.source_id,
-            SecurityCentreSyncState.worker_id == lease.worker_id,
-            SecurityCentreSyncState.lease_generation == lease.lease_generation,
-            SecurityCentreSyncState.configuration_generation == lease.configuration_generation,
-            SecurityCentreSyncState.lease_expires_at > now,
-            exists(
-                select(1).where(
-                    SecurityCentreConfiguration.id == 1,
-                    SecurityCentreConfiguration.lifecycle_state == "active",
-                    SecurityCentreConfiguration.configuration_generation == lease.configuration_generation,
-                )
-            ),
-        )
+        .where(*_lease_fence(lease, now))
         .values(**values)
     )
     return result.rowcount == 1

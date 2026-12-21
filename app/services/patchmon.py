@@ -28,7 +28,7 @@ from app.models.models import (
     SecurityCentreSource,
     SecurityCentreSyncState,
 )
-from app.services.security_centre import acquire_lease, complete_lease, validate_source_origin
+from app.services.security_centre import acquire_lease, complete_lease, renew_lease, validate_source_origin
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +37,9 @@ MAX_HOSTS = 500
 MAX_PACKAGES_PER_HOST = 2000
 REQUEST_TIMEOUT_SECONDS = 20
 MAX_SYNC_SECONDS = 120
+LEASE_SECONDS = 120
+LEASE_RENEW_SECONDS = 15
+SAVE_LEASE_SECONDS = 300
 
 
 class PatchMonError(ValueError):
@@ -450,30 +453,51 @@ def _record_fenced_failure(db: Session, lease, message: str) -> None:
         db.rollback()
 
 
+def _check_time_limit(deadline: float) -> None:
+    if time.monotonic() >= deadline:
+        raise PatchMonError("PatchMon synchronisation exceeded its time limit.")
+
+
+def _keep_lease(db: Session, lease, deadline: float, lease_seconds: int) -> bool:
+    """Renew the lease, but never for a run past its time limit. Returns False once ownership is lost."""
+    _check_time_limit(deadline)
+    held = renew_lease(db, lease, lease_seconds=lease_seconds)
+    db.commit()
+    return held
+
+
 def sync_patchmon_source(db: Session, source_id: int, worker_id: str) -> dict[str, object]:
     """Synchronise one source under the Phase 1A lease and transactional fence."""
     source = db.get(SecurityCentreSource, source_id)
     if source is None or source.provider_key != "patchmon":
         return {"status": "not_found"}
-    lease = acquire_lease(db, source_id, worker_id)
+    lease = acquire_lease(db, source_id, worker_id, lease_seconds=LEASE_SECONDS)
     if lease is None:
         db.rollback()
         return {"status": "not_claimed"}
     try:
-        # Resolve credentials, TLS and the approved destination before the
-        # ownership commit. No provider request happens until ownership is
-        # durable, and final writes are fenced by both generations.
-        client = PatchMonClient(source)
+        # Make ownership durable first, so a failure to resolve credentials, TLS
+        # or the destination is recorded like any other. The renewal then
+        # confirms nothing changed before the first provider request, and final
+        # writes are fenced by both generations.
         db.commit()
         deadline = time.monotonic() + MAX_SYNC_SECONDS
+        client = PatchMonClient(source)
+        if not _keep_lease(db, lease, deadline, LEASE_SECONDS):
+            return {"status": "fenced"}
+        renewed = time.monotonic()
         hosts = client.hosts()
         rows: list[tuple[dict, list[dict]]] = []
         for row in hosts:
-            if time.monotonic() >= deadline:
-                raise PatchMonError("PatchMon synchronisation exceeded its time limit.")
+            _check_time_limit(deadline)
+            if time.monotonic() - renewed >= LEASE_RENEW_SECONDS:
+                if not _keep_lease(db, lease, deadline, LEASE_SECONDS):
+                    return {"status": "fenced"}
+                renewed = time.monotonic()
             rows.append((row, client.packages(_host_id(row))))
-        if time.monotonic() >= deadline:
-            raise PatchMonError("PatchMon synchronisation exceeded its time limit.")
+        # The last renewal: saving has one fixed allowance and cannot extend it.
+        if not _keep_lease(db, lease, deadline, SAVE_LEASE_SECONDS):
+            return {"status": "fenced"}
         config = db.get(SecurityCentreConfiguration, 1, with_for_update=True, populate_existing=True)
         if config.configuration_generation != lease.configuration_generation or config.lifecycle_state != "active":
             db.rollback()
@@ -589,12 +613,11 @@ async def patchmon_poll_loop() -> None:
         with SessionLocal() as session:
             return sync_patchmon_source(session, source_id, worker_id)
 
-    while True:
-        await asyncio.sleep(15)
+    def due_sources() -> list[int]:
         with SessionLocal() as db:
             configuration = db.get(SecurityCentreConfiguration, 1)
             if not configuration or configuration.lifecycle_state != "active":
-                continue
+                return []
             now = datetime.utcnow()
             sources = db.query(SecurityCentreSource).filter(
                 SecurityCentreSource.provider_key == "patchmon",
@@ -607,10 +630,22 @@ async def patchmon_poll_loop() -> None:
                     SecurityCentreSyncState.source_id.in_([source.id for source in sources])
                 ).all()
             }
-            due = [
-                source for source in sources
+            return [
+                source.id for source in sources
                 if (sync_states.get(source.id) is None or sync_states[source.id].next_attempt_at is None or sync_states[source.id].next_attempt_at <= now)
                 and (source.last_success_at is None or now - source.last_success_at >= timedelta(seconds=configuration.sync_interval_seconds))
             ]
-        for source in due:
-            await asyncio.to_thread(run_one, source.id, f"scheduled:{id(asyncio.current_task())}")
+
+    # An error skips this pass or this source only, so polling never stops until Kaya does.
+    while True:
+        await asyncio.sleep(15)
+        try:
+            due = due_sources()
+        except Exception:
+            logger.exception("security_centre.patchmon.poll_failed")
+            continue
+        for source_id in due:
+            try:
+                await asyncio.to_thread(run_one, source_id, f"scheduled:{id(asyncio.current_task())}")
+            except Exception:
+                logger.exception("security_centre.patchmon.sync_failed source_id=%s", source_id)
