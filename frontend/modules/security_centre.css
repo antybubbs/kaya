@@ -37,9 +37,22 @@
   .sc-sync-pill { @apply inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-accent-line bg-accent-soft px-2.5 text-xs font-medium text-accent-text no-underline; }
   .sc-sync-pill > svg { @apply size-3.5 shrink-0 animate-spin motion-reduce:animate-none; }
 
+  /* indeterminate progress: a sync is running, but no completion figure is known */
+  .sc-progress { @apply relative h-1.5 overflow-hidden rounded-full bg-raised; }
+  .sc-progress > span { @apply absolute inset-y-0 w-2/5 rounded-full bg-accent; animation: sc-progress 1.6s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .sc-progress > span { @apply w-full opacity-50; animation: none; } }
+
+  /* the host link covers its whole table row */
+  .sc-host-table tbody tr { @apply relative; }
+  .sc-host-table :is(th, td):not(:first-child, :last-child) { @apply px-3; }
+  .sc-host-link::after { @apply absolute inset-0; content: ""; }
+  .sc-host-link:focus-visible { @apply outline-none; }
+  .sc-host-link:focus-visible::after { @apply rounded outline-2 -outline-offset-2 outline-accent; }
+
   /* host lists: a table on wide screens, stacked row cards on phones */
   .sc-host-cards { @apply hidden; }
   .sc-host-card { @apply grid gap-2 border-b border-divider px-4 py-3.5 text-fg no-underline last:border-b-0 hover:bg-sunken hover:text-fg; }
+  .sc-host-card.is-boxed { @apply rounded-lg border border-line; }
   .sc-host-card:focus-visible { outline-offset: -2px; }
   .sc-host-card-title { @apply flex flex-wrap items-center justify-between gap-2 font-semibold text-strong; }
   .sc-host-card-meta { @apply flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted; }
@@ -48,3 +61,5 @@
     .sc-host-cards { @apply grid; }
   }
 }
+
+@keyframes sc-progress { from { left: -40%; } to { left: 100%; } }

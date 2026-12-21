@@ -341,18 +341,21 @@ def test_freshness_and_partial_totals(db, monkeypatch):
     db.flush()
     monkeypatch.setattr(routes, "csrf_context", lambda _: {})
     monkeypatch.setattr(routes.templates, "TemplateResponse", lambda req, name, context: context)
-    view = routes.overview(None, db, None)
-    assert view["summary"]["outstanding"] == 0 and view["summary"]["security"] == "Unknown"
-    assert view["sources"][0]["health"] == "healthy"
+    view = routes.overview(None, db=db, user=None)
+    assert view["summary"]["outstanding_updates"] == 0 and view["summary"]["security_updates"] is None
+    assert view["summary"]["coverage"] == "incomplete"
+    assert view["integrations"][0]["health"] == "healthy"
     for state in ["overdue", "stale", None]:
         host.reporting_state = state
-        assert routes.overview(None, db, None)["summary"]["outstanding"] == "Unknown"
+        summary = routes.overview(None, db=db, user=None)["summary"]
+        assert summary["coverage"] != "complete" and summary["is_last_known"]
     host.reporting_state = "reporting"
     source.last_success_at = host.last_synced_at = now - timedelta(seconds=121)
-    assert routes.overview(None, db, None)["sources"][0]["health"] == "stale"
+    view = routes.overview(None, db=db, user=None)
+    assert view["integrations"][0]["health"] == "stale" and view["notice"]["kind"] == "stale_source"
     source.last_success_at = host.last_synced_at = now
     db.add(SecurityCentreSyncState(source_id=source.id, last_error_code="provider_failure"))
     db.flush()
-    view = routes.overview(None, db, None)
-    assert view["summary"]["outstanding"] == "Unknown"
-    assert view["sources"][0]["health"] == "degraded"
+    view = routes.overview(None, db=db, user=None)
+    assert view["summary"]["coverage"] == "unavailable" and view["summary"]["is_last_known"]
+    assert view["integrations"][0]["health"] == "degraded" and view["notice"]["kind"] == "failed"

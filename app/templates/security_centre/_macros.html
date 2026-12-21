@@ -1,0 +1,19 @@
+{# Shared Security Centre pieces. Every coloured mark also has text. #}
+{% macro chip(display) -%}
+<span class="chip {{ display.chip }}">{{ icon(display.icon, "size-3") }}{{ display.label }}</span>
+{%- endmacro %}
+
+{# A count from current evidence, or a marked last-known value, or "Unknown". #}
+{% macro count(row, key, alert=false) -%}
+{% set value = row[key] %}
+{% if value is none %}<span class="text-muted">Unknown</span>
+{%- elif row.counts_last_known %}<span class="text-muted tabular-nums">{{ value }}<span aria-hidden="true">*</span><span class="sr-only"> last known</span></span>
+{%- elif alert and value %}<span class="badge badge-bad tabular-nums">{{ value }}</span>
+{%- else %}<span class="tabular-nums{% if not value %} text-muted{% endif %}">{{ value }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro status_bar(segments, label) -%}
+<div class="sc-bar" role="img" aria-label="{{ label }}">
+  {%- for item in segments if item.count %}<span class="sc-bar-{{ item.key }}" style="width: {{ '%.1f'|format(item.percent) }}%"></span>{% endfor -%}
+</div>
+{%- endmacro %}

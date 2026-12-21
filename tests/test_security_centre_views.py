@@ -213,10 +213,10 @@ def test_routes_supply_view_models_without_asset_details(monkeypatch):
                 stats_json=json.dumps({"updates_count": security, "security_updates_count": security}),
             ))
         db.flush()
-        overview = routes.overview(None, db, None)
-        assert overview["coverage"]["coverage"] == "complete"
+        overview = routes.overview(None, db=db, user=None)
+        assert overview["summary"]["coverage"] == "complete"
         assert [row["name"] for row in overview["attention"]] == ["fixture-b"]
-        rows = routes.patch_compliance(None, "", "", "", db, None)["host_rows"]
+        rows = routes.patch_compliance(None, db=db, user=None)["host_rows"]
         assert [row["name"] for row in rows] == ["fixture-b", "fixture-a"]
         assert "fixture-private-asset" not in repr(rows)
         detail = routes.host_detail(None, rows[0]["id"], db, SimpleNamespace(role="user"))
@@ -224,5 +224,5 @@ def test_routes_supply_view_models_without_asset_details(monkeypatch):
 
         db.add(SecurityCentreSyncState(source_id=source.id, last_error_code="provider_failure"))
         db.flush()
-        failed = routes.overview(None, db, None)["coverage"]
+        failed = routes.overview(None, db=db, user=None)["summary"]
         assert failed["coverage"] == "unavailable" and failed["is_last_known"]

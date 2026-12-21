@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from datetime import datetime, timedelta
 
 from fastapi.exceptions import RequestValidationError
@@ -30,11 +31,17 @@ from app.services.security_centre import (
 )
 from app.services.modules import has_module_access
 from app.services.security_centre_views import (
+    FRESHNESS_STATES,
+    PATCH_STATUSES,
     attention_list,
     coverage_summary,
     freshness_distribution,
     host_view,
+    integration_view,
+    interval_label,
+    matches_filters,
     os_distribution,
+    overview_notice,
     priority_key,
     status_distribution,
 )
@@ -55,6 +62,14 @@ class SecurityCentreRoute(APIRoute):
 
 
 router = APIRouter(route_class=SecurityCentreRoute)
+
+ATTENTION_LIMIT = 8
+NOT_REPORTING_LIMIT = 5
+# Success and failure already show in the page's freshness state.
+SYNC_MESSAGES = {
+    "not_claimed": "Synchronisation did not start. Another one is running, or Kaya is waiting to retry.",
+    "fenced": "Synchronisation was stopped because the configuration changed. Nothing was imported.",
+}
 
 
 def _expired(source, configuration):
@@ -152,45 +167,46 @@ def _configuration_context(
 @router.get("/security-centre")
 def overview(
     request: Request,
+    sync: str = "",
     db: Session = Depends(get_db),
     user=Depends(require_module_access(MODULE_KEY)),
 ):
     configuration = get_or_create_configuration(db)
-    hosts = db.query(SecurityCentrePatchMonHost).filter(SecurityCentrePatchMonHost.source_id.in_(
-        db.query(SecurityCentreSource.id).filter(SecurityCentreSource.provider_key == "patchmon")
-    )).order_by(SecurityCentrePatchMonHost.friendly_name, SecurityCentrePatchMonHost.hostname).all()
-    sources = _source_views(db)
-    host_stats, host_freshness = _host_views(db, hosts, configuration)
-    complete = all(source["health"] == "healthy" for source in sources if source["is_enabled"])
-
-    def total(key):
-        values = [host_stats[host.id].get(key) for host in hosts if host_freshness[host.id]["is_current"]]
-        if not complete or not hosts or len(values) != len(hosts) or any(type(v) is not int or v < 0 for v in values):
-            return "Unknown"
-        return sum(values)
-
-    summary = {
-        "total": len(hosts),
-        "outstanding": total("updates_count"),
-        "security": total("security_updates_count"),
-    }
-    rows = _host_rows(hosts, host_freshness)
+    hosts = db.query(SecurityCentrePatchMonHost).join(SecurityCentreSource).filter(
+        SecurityCentreSource.provider_key == "patchmon"
+    ).all()
+    _, freshness = _host_views(db, hosts, configuration)
+    rows = _host_rows(hosts, freshness)
+    now = datetime.utcnow()
+    sync_states = {state.source_id: state for state in db.query(SecurityCentreSyncState).all()}
+    hosts_per_source = Counter(host.source_id for host in hosts)
+    integrations = [
+        integration_view(
+            source, sync_states.get(source["id"]), interval_seconds=configuration.sync_interval_seconds,
+            host_count=hosts_per_source[source["id"]], now=now,
+        )
+        for source in _source_views(db)
+    ]
+    healthy = all(item["health"] in {"healthy", "disabled"} for item in integrations)
+    summary = coverage_summary(rows, integrations_healthy=healthy)
+    attention = attention_list(rows)
     return templates.TemplateResponse(
         request,
         "security_centre/overview.html",
         {
             "user": user,
-            "configuration": configuration,
-            "sources": sources,
-            "hosts": hosts,
-            "host_stats": host_stats,
-            "host_freshness": host_freshness,
+            "title": "Security Centre",
+            "integrations": integrations,
+            "interval": interval_label(configuration.sync_interval_seconds),
             "summary": summary,
-            "coverage": coverage_summary(rows, integrations_healthy=complete),
+            "notice": overview_notice(summary, integrations),
             "by_status": status_distribution(rows),
             "by_os": os_distribution(rows),
             "by_freshness": freshness_distribution(rows),
-            "attention": attention_list(rows),
+            "attention": attention[:ATTENTION_LIMIT],
+            "attention_total": len(attention),
+            "not_reporting": [row for row in attention if not row["is_current"]][:NOT_REPORTING_LIMIT],
+            "sync_message": SYNC_MESSAGES.get(sync),
             **csrf_context(request),
         },
     )
@@ -202,12 +218,16 @@ def patch_compliance(
     q: str = "",
     status: str = "",
     update_state: str = "",
+    patch: str = "",
+    freshness: str = "",
     db: Session = Depends(get_db),
     user=Depends(require_module_access(MODULE_KEY)),
 ):
     q = q.strip()[:120]
     status = status.strip().lower()[:40]
     update_state = update_state.strip().lower()[:40]
+    patch = patch if patch in {*PATCH_STATUSES, "attention"} else ""
+    freshness = freshness if freshness in FRESHNESS_STATES else ""
     query = db.query(SecurityCentrePatchMonHost).join(SecurityCentreSource).filter(SecurityCentreSource.provider_key == "patchmon")
     if q:
         like = f"%{q}%"
@@ -222,6 +242,11 @@ def patch_compliance(
     host_stats, host_freshness = _host_views(db, hosts, get_or_create_configuration(db))
     if update_state:
         hosts = [host for host in hosts if host_freshness[host.id]["is_current"] and host_stats[host.id].get("update_state") == update_state]
+    rows = sorted((
+        row for row in _host_rows(hosts, host_freshness) if matches_filters(row, patch=patch, freshness=freshness)
+    ), key=priority_key)
+    shown = {row["id"] for row in rows}
+    hosts = [host for host in hosts if host.id in shown]
     return templates.TemplateResponse(
         request,
         "security_centre/patch_compliance.html",
@@ -231,8 +256,8 @@ def patch_compliance(
             "hosts": hosts,
             "host_stats": host_stats,
             "host_freshness": host_freshness,
-            "host_rows": sorted(_host_rows(hosts, host_freshness), key=priority_key),
-            "filters": {"q": q, "status": status, "update_state": update_state},
+            "host_rows": rows,
+            "filters": {"q": q, "status": status, "update_state": update_state, "patch": patch, "freshness": freshness},
             **csrf_context(request),
         },
     )

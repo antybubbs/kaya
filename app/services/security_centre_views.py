@@ -255,3 +255,72 @@ def os_distribution(views: list[dict]) -> list[dict[str, object]]:
             "outstanding_updates": _known_sum(basis, "total_updates"),
         })
     return sorted(rows, key=lambda row: (-row["hosts"], row["label"].casefold()))
+
+
+def matches_filters(view: dict, *, patch: str = "", freshness: str = "") -> bool:
+    if patch == "attention" and view["status"] == "ok":
+        return False
+    if patch and patch != "attention" and view["status"] != patch:
+        return False
+    return not freshness or view["freshness"] == freshness
+
+
+def interval_label(seconds: int) -> str:
+    if seconds >= 7200 and seconds % 3600 == 0:
+        return f"{seconds // 3600} hours"
+    return f"{seconds // 60} min" if seconds % 60 == 0 else f"{seconds} seconds"
+
+
+def integration_view(source: dict, sync, *, interval_seconds: int, host_count: int, now: datetime) -> dict[str, object]:
+    """Describe one source for display. Never include its credentials or full URL."""
+    can_sync = bool(source["is_enabled"]) and source["validation_state"] == "validated"
+    running = bool(can_sync and sync and sync.worker_id and sync.lease_expires_at and sync.lease_expires_at > now)
+    last_success = source["last_success_at"]
+    due = None
+    if can_sync and not running:
+        due = last_success + timedelta(seconds=interval_seconds) if last_success else now
+        if sync and sync.next_attempt_at:
+            due = max(due, sync.next_attempt_at)
+    return {
+        "id": source["id"],
+        "name": source["display_name"],
+        "health": source["health"],
+        "display": SOURCE_DISPLAY[source["health"]],
+        "error": source["validation_error"],
+        "can_sync": can_sync,
+        "is_running": running,
+        "started_at": sync.last_started_at if running else None,
+        "last_success_at": last_success,
+        "last_success": relative_time(last_success, now),
+        "last_attempt_at": sync.last_completed_at if sync else None,
+        "last_attempt_failed": bool(sync and sync.last_error_code),
+        "next_due_at": due,
+        # The worker wakes every 15 seconds, so a short delay is normal.
+        "next_is_overdue": due is not None and now - due > timedelta(minutes=2),
+        "host_count": host_count,
+    }
+
+
+def overview_notice(summary: dict, integrations: list[dict]) -> dict[str, object]:
+    """Choose the single freshness message for the page, and say why totals are partial."""
+    enabled = [item for item in integrations if item["health"] != "disabled"]
+    failing = [item for item in enabled if item["health"] == "degraded"]
+    coverage = summary["coverage"]
+    if coverage == "complete":
+        kind = "current"
+    elif coverage in {"empty", "unavailable"}:
+        kind = "failed" if failing else ("waiting" if coverage == "empty" and enabled else "paused")
+    elif coverage == "stale":
+        kind = "stale_source" if any(item["health"] == "stale" for item in enabled) else "stale_hosts"
+    else:
+        kind = "incomplete"
+    reasons = []
+    if kind == "incomplete":
+        count = summary["not_current_hosts"]
+        if count:
+            reasons.append(f"{count} host{'' if count == 1 else 's'} {'is' if count == 1 else 'are'} not reporting current data.")
+        count = summary["hosts_missing_counts"]
+        if count:
+            reasons.append(f"{count} host{'' if count == 1 else 's'} reported without a full update count.")
+        reasons += [f"{item['name']}: {str(item['display']['label']).lower()}." for item in enabled if item["health"] != "healthy"]
+    return {"kind": kind, "reasons": reasons, "failing": failing}
