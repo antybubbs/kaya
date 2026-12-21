@@ -280,10 +280,6 @@
     .di-panel { padding: 12px; }
     .di-dialog { padding: 12px; }
   }
-  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
-  .tabs a, .tabs span { border: 1px solid var(--ui-line); border-radius: 8px; padding: 10px 14px; color: var(--ui-fg); background: var(--ui-sunken); font-weight: 600; }
-  .tabs a.active { background: var(--ui-raised); border-color: var(--ui-info); color: var(--ui-info-text); }
-  .tabs span { color: var(--ui-muted); opacity: .6; }
   input[type="radio"] { width: auto; }
   .authentication-settings .settings-content-panel { gap: 18px; }
   .authentication-page-heading { align-items: flex-start; border-bottom: 1px solid var(--ui-line); display: flex; justify-content: space-between; padding-bottom: 16px; }

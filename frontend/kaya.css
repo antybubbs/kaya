@@ -26,6 +26,7 @@
 @import "./modules/records.css";
 @import "./modules/runbooks.css";
 @import "./modules/security.css";
+@import "./modules/security_centre.css";
 @import "./modules/gateway.css";
 @import "./modules/remote.css";
 @import "./modules/ha.css";
@@ -343,11 +344,13 @@
   .switch:checked::before { @apply translate-x-4; }
 
   /* alerts */
-  .alert, .alert-bad, .alert-good, .alert-warn, .alert-info { @apply flex items-start gap-3 rounded-lg border px-4 py-3 text-sm; }
+  .alert, .alert-bad, .alert-good, .alert-warn, .alert-info, .alert-neutral { @apply flex items-start gap-3 rounded-lg border px-4 py-3 text-sm; }
   .alert-bad { @apply border-bad-line bg-bad-soft text-bad-text; }
   .alert-good { @apply border-good-line bg-good-soft text-good-text; }
   .alert-warn { @apply border-warn-line bg-warn-soft text-warn-text; }
   .alert-info { @apply border-info-line bg-info-soft text-info-text; }
+  .alert-neutral { @apply border-line bg-raised text-fg; }
+  .alert-neutral > svg { @apply text-muted; }
 
   /* empty states */
   .empty { @apply flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line px-6 py-12 text-center text-sm text-muted; }

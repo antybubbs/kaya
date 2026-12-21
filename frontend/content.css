@@ -43,6 +43,29 @@
   .search input[name=q], .list-search input[name=q] { @apply w-full sm:w-64; }
   .search select, .list-search select { @apply w-auto; }
 
+  /* ------------------------------------------------ page layout
+     The page root owns the space between sections: 24px between independent
+     sections, 16px between sibling stat cards. Children carry no outer margins, so
+     two sections can neither touch nor double up. :not(dialog) keeps dialogs
+     centred and outranks the margins that .page-header, .tabs and .alert set. */
+  .page-stack, .stat-grid, .panel-grid-3, .panel-split, .panel-pair { @apply grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6; }
+  :is(.page-stack, .stat-grid, .panel-grid-3, .panel-split, .panel-pair) > :not(dialog) { @apply my-0 min-w-0; }
+  .stat-grid { @apply grid-cols-2 gap-4; }
+  /* Breakpoints are viewport widths and allow for the 16rem sidebar. */
+  @media (min-width: 761px) {
+    .panel-grid-3 { @apply grid-cols-2; }
+    .panel-grid-3 > :nth-child(3) { @apply col-span-full; }
+  }
+  @media (min-width: 1024px) { .panel-pair { @apply grid-cols-2; } }
+  @media (min-width: 1181px) {
+    .stat-grid { @apply grid-cols-4; }
+    .panel-split { @apply grid-cols-[minmax(0,2fr)_minmax(0,1fr)]; }
+  }
+  @media (min-width: 1501px) {
+    .panel-grid-3 { @apply grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(0,4fr)]; }
+    .panel-grid-3 > :nth-child(3) { @apply col-auto; }
+  }
+
   /* ------------------------------------------------ module tabs (module_navigation) */
   .module-nav, .module-tabs, .compute-tabs, .category-tabs { @apply mb-6 flex flex-wrap items-end gap-x-1 gap-y-2 border-b border-line; }
   .module-nav__pages { @apply flex min-w-0 flex-1 gap-1 overflow-x-auto; }

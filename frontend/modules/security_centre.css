@@ -1,0 +1,50 @@
+/* =====================================================================
+   Security Centre (security_centre/*.html). Page layout comes from the shared
+   utilities in content.css; only module-specific pieces live here.
+   Every coloured mark is paired with a text label in the templates.
+   ===================================================================== */
+@layer components {
+  /* compliance donut: inline SVG, one circle per status over a neutral track */
+  .sc-donut { @apply size-37 shrink-0; }
+  .sc-donut circle { fill: none; stroke-width: 14; }
+  .sc-donut-track { stroke: var(--ui-raised); }
+  .sc-donut-value { @apply text-2xl font-semibold tabular-nums; fill: var(--ui-strong); }
+  .sc-donut-caption { @apply font-medium; fill: var(--ui-muted); font-size: 10px; }
+  .sc-seg-security { stroke: var(--ui-bad); }
+  .sc-seg-other { stroke: var(--ui-warn); }
+  .sc-seg-ok { stroke: var(--ui-good); }
+  .sc-seg-unknown { stroke: var(--ui-faint); }
+
+  /* chart legend: each row links to the matching Patch Compliance filter */
+  .sc-legend { @apply grid min-w-0 gap-1; }
+  .sc-legend > a { @apply -mx-2 grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm text-fg no-underline hover:bg-raised hover:text-strong; }
+  .sc-legend-count { @apply font-semibold text-strong tabular-nums; }
+
+  /* stacked bar: segment widths are percentages of known hosts or packages */
+  .sc-bar { @apply flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-raised; }
+  .sc-bar > span { @apply block h-full; }
+  .sc-bar-security { @apply bg-bad; }
+  .sc-bar-other { @apply bg-warn; }
+  .sc-bar-ok { @apply bg-good; }
+  .sc-bar-unknown { @apply bg-faint; }
+
+  /* freshness strip, shown only while evidence is current */
+  .sc-freshness { @apply flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line bg-panel px-4 py-2.5 text-sm text-muted; }
+  .sc-freshness strong { @apply font-medium text-strong; }
+  .sc-freshness > span + span { @apply sm:border-l sm:border-line sm:pl-4; }
+
+  /* top-bar synchronisation pill */
+  .sc-sync-pill { @apply inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-accent-line bg-accent-soft px-2.5 text-xs font-medium text-accent-text no-underline; }
+  .sc-sync-pill > svg { @apply size-3.5 shrink-0 animate-spin motion-reduce:animate-none; }
+
+  /* host lists: a table on wide screens, stacked row cards on phones */
+  .sc-host-cards { @apply hidden; }
+  .sc-host-card { @apply grid gap-2 border-b border-divider px-4 py-3.5 text-fg no-underline last:border-b-0 hover:bg-sunken hover:text-fg; }
+  .sc-host-card:focus-visible { outline-offset: -2px; }
+  .sc-host-card-title { @apply flex flex-wrap items-center justify-between gap-2 font-semibold text-strong; }
+  .sc-host-card-meta { @apply flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted; }
+  @media (max-width: 640px) {
+    .sc-host-table { @apply hidden; }
+    .sc-host-cards { @apply grid; }
+  }
+}
