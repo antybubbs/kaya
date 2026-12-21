@@ -27,6 +27,14 @@ FRESHNESS_DISPLAY = {
     "unavailable": {"label": "Unavailable", "chip": "chip-muted", "icon": "cloud-off", "dot": ""},
     "unknown": {"label": "Unknown", "chip": "chip-muted", "icon": "circle-help", "dot": ""},
 }
+SOURCE_DISPLAY = {
+    "healthy": {"label": "Healthy", "chip": "chip-good", "icon": "circle-check"},
+    "stale": {"label": "Stale", "chip": "chip-muted", "icon": "clock"},
+    "degraded": {"label": "Failing", "chip": "chip-bad", "icon": "circle-x"},
+    "disabled": {"label": "Polling paused", "chip": "chip-muted", "icon": "circle-dashed"},
+    "unvalidated": {"label": "Not validated", "chip": "chip-muted", "icon": "circle-dashed"},
+    "awaiting synchronisation": {"label": "Awaiting first sync", "chip": "chip-muted", "icon": "clock"},
+}
 COVERAGE_LABELS = {
     "empty": "No hosts imported",
     "complete": "Current",
@@ -104,6 +112,7 @@ def host_view(host, freshness_state: str, now: datetime) -> dict[str, object]:
     total = _count(stats, "updates_count")
     security = _count(stats, "security_updates_count")
     needs_reboot = stats.get("needs_reboot") if isinstance(stats.get("needs_reboot"), bool) else None
+    reboot_label = _reboot(needs_reboot, is_current)
     groups = [
         group["name"] for group in _json(host.host_groups_json, list)
         if isinstance(group, dict) and isinstance(group.get("name"), str) and group["name"]
@@ -128,7 +137,8 @@ def host_view(host, freshness_state: str, now: datetime) -> dict[str, object]:
         "counts_last_known": not is_current and (total is not None or security is not None),
         "installed_packages": _count(stats, "total_packages"),
         "needs_reboot": needs_reboot,
-        "reboot_label": _reboot(needs_reboot, is_current),
+        "reboot_label": reboot_label,
+        "reboot_note": None if reboot_label == "Unknown" else "Reported by the PatchMon agent",
         "last_check_in_at": host.last_update_at,
         "last_check_in": relative_time(host.last_update_at, now),
         "last_synced_at": host.last_synced_at,

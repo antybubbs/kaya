@@ -15,6 +15,7 @@ from app.services.security_centre_views import (
     COVERAGE_LABELS,
     FRESHNESS_DISPLAY,
     PATCH_STATUS_DISPLAY,
+    SOURCE_DISPLAY,
     attention_list,
     coverage_summary,
     freshness_distribution,
@@ -153,8 +154,39 @@ def test_relative_time(age, expected):
     assert relative_time(None, NOW) is None
 
 
+def test_blank_provider_fields_are_not_given_defaults():
+    note = "Reported by the PatchMon agent"
+    blank = _view()
+    assert (blank["reboot_label"], blank["reboot_note"]) == ("Unknown", None)
+    assert blank["groups"] == [] and blank["agent_version"] is None
+    assert [(_view(needs_reboot=value)["reboot_label"], _view(needs_reboot=value)["reboot_note"]) for value in (True, False)] == [
+        ("Required", note), ("Not required", note)]
+
+
+def test_state_vocabulary():
+    def shown(display):
+        return {key: (value["label"], value["chip"], value["icon"]) for key, value in display.items()}
+
+    assert shown(FRESHNESS_DISPLAY) == {
+        "current": ("Current", "chip-good", "activity"),
+        "overdue": ("Check-in overdue", "chip-warn", "clock"),
+        "stale": ("Stale", "chip-muted", "clock"),
+        "unavailable": ("Unavailable", "chip-muted", "cloud-off"),
+        "unknown": ("Unknown", "chip-muted", "circle-help"),
+    }
+    assert shown(PATCH_STATUS_DISPLAY) == {
+        "security": ("Security updates", "chip-bad", "shield-alert"),
+        "other": ("Updates pending", "chip-warn", "package"),
+        "ok": ("Up to date", "chip-good", "circle-check"),
+        "unknown": ("Unknown", "chip-muted", "circle-help"),
+    }
+    sources = shown(SOURCE_DISPLAY)
+    assert [sources[key][:2] for key in ("healthy", "stale", "degraded", "disabled")] == [
+        ("Healthy", "chip-good"), ("Stale", "chip-muted"), ("Failing", "chip-bad"), ("Polling paused", "chip-muted")]
+
+
 def test_every_state_has_text_and_a_registered_icon():
-    for display in [*PATCH_STATUS_DISPLAY.values(), *FRESHNESS_DISPLAY.values()]:
+    for display in [*PATCH_STATUS_DISPLAY.values(), *FRESHNESS_DISPLAY.values(), *SOURCE_DISPLAY.values()]:
         assert display["label"] and "<svg" in str(icon(display["icon"]))
     assert all(COVERAGE_LABELS.values())
 
