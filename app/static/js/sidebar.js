@@ -215,7 +215,9 @@
   const breadcrumbs = document.querySelector("[data-breadcrumbs]");
   if (breadcrumbs) {
     const crumbs = [];
-    const heading = document.querySelector("main h1")?.textContent?.trim();
+    // A page whose menu label already names it can opt out with <h1 data-breadcrumb-skip>.
+    const headingElement = document.querySelector("main h1");
+    const heading = headingElement?.hasAttribute("data-breadcrumb-skip") ? "" : headingElement?.textContent?.trim();
     if (activeLink) {
       const group = activeLink.closest(".nav-group")?.querySelector("summary .nav-label")?.textContent?.trim();
       const page = activeLink.querySelector(".nav-label")?.textContent?.trim();

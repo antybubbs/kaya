@@ -21,8 +21,7 @@
 <div class="page-stack">
   <div class="page-header">
     <div class="min-w-0">
-      {# Not an <h1>: the shared breadcrumb script would append its text after "Overview". #}
-      <div class="page-title" role="heading" aria-level="1">Security Centre</div>
+      <h1 class="page-title" data-breadcrumb-skip>Security Centre</h1>
       <p class="page-desc">Patch compliance and reporting health across your monitored hosts.</p>
     </div>
     {% if single %}
@@ -154,7 +153,7 @@
           <thead><tr><th scope="col">Host</th><th scope="col" class="max-[1499px]:hidden">Operating system</th><th scope="col">Status</th><th scope="col" class="text-right">Security</th><th scope="col" class="text-right">Total</th><th scope="col">Reboot</th></tr></thead>
           <tbody>
             {% for host in attention %}
-            <tr>
+            <tr data-row-link>
               <td class="min-w-32 wrap-anywhere"><a class="sc-host-link whitespace-normal" href="/security-centre/hosts/{{ host.id }}">{{ host.name }}</a>{% if host.groups %}<span class="block text-xs text-muted">{{ host.groups|join(", ") }}</span>{% endif %}<span class="block text-xs text-muted min-[1500px]:hidden">{{ host.os_label }}</span></td>
               <td class="text-muted max-[1499px]:hidden">{{ host.os_label }}</td>
               <td>{{ chip(host.status_display) }}</td>
@@ -210,3 +209,5 @@
   {% endif %}
 </div>
 {% endblock %}
+
+{% block extra_scripts %}<script src="/static/js/security_centre.js?v={{ asset_version }}" defer></script>{% endblock %}

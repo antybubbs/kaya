@@ -42,12 +42,15 @@
   .sc-progress > span { @apply absolute inset-y-0 w-2/5 rounded-full bg-accent; animation: sc-progress 1.6s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) { .sc-progress > span { @apply w-full opacity-50; animation: none; } }
 
-  /* the host link covers its whole table row */
-  .sc-host-table, .sc-host-table tbody tr { @apply relative; }
+  /* rows open their host through security_centre.js; the host name is the real link */
+  .sc-host-table { @apply relative; }
+  .sc-host-table tr.is-clickable { @apply cursor-pointer; }
   .sc-host-table :is(th, td):not(:first-child, :last-child) { @apply px-3; }
-  .sc-host-link::after { @apply absolute inset-0; content: ""; }
-  .sc-host-link:focus-visible { @apply outline-none; }
-  .sc-host-link:focus-visible::after { @apply rounded outline-2 -outline-offset-2 outline-accent; }
+  /* just above the stacked-card width, trim padding and the chevron so the table still fits */
+  @media (max-width: 759px) {
+    .sc-host-table :is(th, td):not(:first-child, :last-child) { @apply px-2; }
+    .sc-host-table.is-dense :is(th, td):last-child { @apply hidden; }
+  }
 
   /* Patch Compliance: quick filters, toolbar, sortable headers and pages */
   .sc-quick { @apply flex w-full cursor-pointer flex-col justify-start text-left hover:border-control; }
@@ -65,7 +68,6 @@
   .sc-sort { @apply inline-flex cursor-pointer items-center gap-1 rounded text-xs font-medium text-muted hover:text-strong; }
   .sc-sort > svg { @apply text-faint; }
   .sc-sort.is-active, .sc-sort.is-active > svg { @apply text-strong; }
-  .sc-host-table .sc-host-button { @apply h-auto cursor-pointer whitespace-normal p-0 text-left text-sm font-medium text-strong hover:text-accent-text; }
   .sc-host-table.is-dense th { @apply py-2; }
   .sc-host-table.is-dense td { @apply py-2.5; }
   .sc-host-table.is-dense td > div { @apply grid justify-items-start gap-0.5; }

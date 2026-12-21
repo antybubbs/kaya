@@ -43,7 +43,7 @@ def _get(client, **params):
 
 
 def _names(page):
-    return re.findall(r'formaction="/security-centre/hosts/\d+">([^<]+)<', page)
+    return re.findall(r'<a class="sc-host-link[^"]*" href="/security-centre/hosts/\d+">([^<]+)<', page)
 
 
 @pytest.mark.parametrize(("params", "expected"), [

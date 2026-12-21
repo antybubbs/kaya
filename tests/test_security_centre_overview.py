@@ -1,6 +1,7 @@
 """Render the real Overview and Patch Compliance pages in each evidence state."""
 from datetime import datetime, timedelta
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -169,7 +170,17 @@ def test_sync_message_is_allow_listed(site):
     assert "injected" not in _page(site, "/security-centre?sync=injected")
 
 
-def test_breadcrumb_heading_is_not_repeated(site):
-    page = _page(site)
-    assert "<h1" not in page.split("<main", 1)[1].split("</main>", 1)[0]
-    assert 'role="heading" aria-level="1">Security Centre<' in page
+def test_only_the_overview_opts_out_of_the_breadcrumb_heading(site):
+    assert '<h1 class="page-title" data-breadcrumb-skip>Security Centre</h1>' in _page(site)
+    root = Path(__file__).resolve().parents[1] / "app"
+    users = [path.name for path in (root / "templates").rglob("*.html") if "data-breadcrumb-skip" in path.read_text(encoding="utf-8")]
+    assert users == ["overview.html"]
+    assert 'hasAttribute("data-breadcrumb-skip")' in (root / "static/js/sidebar.js").read_text(encoding="utf-8")
+
+
+def test_host_names_are_links_inside_clickable_rows(site):
+    site.add_host("fixture-risky", 6, 5)
+    for path in ("/security-centre", "/security-centre/patch-compliance"):
+        page = _page(site, path)
+        assert "<tr data-row-link>" in page and "js/security_centre.js" in page
+        assert re.search(r'<a class="sc-host-link[^"]*" href="/security-centre/hosts/1">fixture-risky</a>', page)

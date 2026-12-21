@@ -86,7 +86,6 @@
 
     {% if hosts %}
     <form id="sc-sort" method="get" action="{{ path }}" hidden>{{ keep(["sort"]) }}</form>
-    <form id="sc-open" method="get" action="{{ path }}" hidden></form>
     <div class="table-wrap sc-host-table is-dense" tabindex="0" role="region" aria-label="Host patch compliance">
       <table class="table" data-table-enhance="off">
         <thead><tr>
@@ -99,8 +98,8 @@
         </tr></thead>
         <tbody>
           {% for host in hosts %}
-          <tr>
-            <td class="min-w-32 wrap-anywhere"><button class="sc-host-link sc-host-button" type="submit" form="sc-open" formaction="/security-centre/hosts/{{ host.id }}">{{ host.name }}</button>{% if host.groups or host.ip_address %}<span class="block text-xs text-muted">{{ host.groups|join(", ") }}{% if host.groups and host.ip_address %} · {% endif %}{% if host.ip_address %}<span class="mono">{{ host.ip_address }}</span>{% endif %}</span>{% endif %}<span class="block text-xs text-muted min-[1180px]:hidden">{{ host.os_short }}</span></td>
+          <tr data-row-link>
+            <td class="min-w-32 wrap-anywhere"><a class="sc-host-link whitespace-normal" href="/security-centre/hosts/{{ host.id }}">{{ host.name }}</a>{% if host.groups or host.ip_address %}<span class="block text-xs text-muted">{{ host.groups|join(", ") }}{% if host.groups and host.ip_address %} · {% endif %}{% if host.ip_address %}<span class="mono">{{ host.ip_address }}</span>{% endif %}</span>{% endif %}<span class="block text-xs text-muted min-[1180px]:hidden">{{ host.os_short }}</span></td>
             <td class="max-[1179px]:hidden"><span class="text-strong">{{ host.os_short }}</span>{% if host.os_codename %}<span class="block text-xs text-muted">{{ host.os_codename }}</span>{% endif %}</td>
             <td><div>{{ chip(host.status_display) }}{% if host.needs_reboot %}<span class="flex items-center gap-1 text-xs text-warn-text">{{ icon("rotate-ccw", "size-3") }}Reboot required{% if not host.is_current %}<span aria-hidden="true">*</span><span class="sr-only"> when last reported</span>{% endif %}</span>{% endif %}</div></td>
             <td class="text-right">{{ count(host, "security_updates", true) }}</td>
@@ -147,4 +146,4 @@
 </div>
 {% endblock %}
 
-{% block extra_scripts %}<script src="/static/js/security_centre_filters.js?v={{ asset_version }}" defer></script>{% endblock %}
+{% block extra_scripts %}<script src="/static/js/security_centre.js?v={{ asset_version }}" defer></script>{% endblock %}
