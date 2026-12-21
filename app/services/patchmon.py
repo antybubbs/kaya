@@ -12,6 +12,7 @@ import logging
 import re
 import socket
 import ssl
+import threading
 import time
 from urllib.parse import urlencode, urlsplit
 from uuid import UUID
@@ -35,7 +36,10 @@ logger = logging.getLogger(__name__)
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 MAX_HOSTS = 500
 MAX_PACKAGES_PER_HOST = 2000
+# The first limit applies to each network read; the second to one whole request,
+# so a server that trickles data cannot outlast the lease.
 REQUEST_TIMEOUT_SECONDS = 20
+REQUEST_LIMIT_SECONDS = 30
 MAX_SYNC_SECONDS = 120
 LEASE_SECONDS = 120
 LEASE_RENEW_SECONDS = 15
@@ -137,14 +141,30 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
     def __init__(self, hostname: str, address: str, context: ssl.SSLContext):
         super().__init__(hostname, port=443, timeout=REQUEST_TIMEOUT_SECONDS, context=context)
         self._pinned_address = address
+        self._transport: socket.socket | None = None
+        self.expired = False
 
     def connect(self):
         sock = socket.create_connection((self._pinned_address, self.port), self.timeout)
         try:
-            self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+            self.sock = self._context.wrap_socket(sock, server_hostname=self.host, do_handshake_on_connect=False)
+            self._transport = self.sock
+            if self.expired:
+                raise TimeoutError
+            self.sock.do_handshake()
         except Exception:
-            sock.close()
+            (self.sock or sock).close()
             raise
+
+    def expire(self):
+        """Called from a timer: cut the connection so any blocked read ends."""
+        self.expired = True
+        if self._transport is not None:
+            try:
+                # Bypass SSLSocket.shutdown, which would drop the TLS state while it is being read.
+                socket.socket.shutdown(self._transport, socket.SHUT_RDWR)
+            except OSError:
+                pass
 
 
 class PatchMonClient:
@@ -163,6 +183,7 @@ class PatchMonClient:
     def _get_json(self, path: str, params: dict[str, str] | None = None) -> dict:
         if not path.startswith("/api/v1/api/") or ".." in path:
             raise PatchMonError("PatchMon requested an unsupported API path.")
+        started = time.monotonic()
         try:
             current_addresses = _resolved_addresses(self.hostname)
             _validate_addresses(current_addresses, self.network_scope)
@@ -170,6 +191,9 @@ class PatchMonClient:
                 raise PatchMonError("PatchMon DNS resolution changed; connection rejected.")
             query = f"?{urlencode(params)}" if params else ""
             connection = _PinnedHTTPSConnection(self.hostname, current_addresses[0], self.verify)
+            timer = threading.Timer(max(0, started + REQUEST_LIMIT_SECONDS - time.monotonic()), connection.expire)
+            timer.daemon = True
+            timer.start()
             try:
                 connection.request(
                     "GET",
@@ -194,7 +218,10 @@ class PatchMonClient:
                 body = response.read(MAX_RESPONSE_BYTES + 1)
                 if len(body) > MAX_RESPONSE_BYTES:
                     raise PatchMonError("PatchMon response exceeded the configured size limit.")
+                if connection.expired:
+                    raise TimeoutError
             finally:
+                timer.cancel()
                 connection.close()
         except PatchMonError:
             raise

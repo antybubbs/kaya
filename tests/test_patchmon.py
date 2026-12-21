@@ -115,6 +115,9 @@ def test_patchmon_rejects_invalid_private_ca_and_redirects(monkeypatch, db):
         def close(self):
             pass
 
+        def expire(self):
+            pass
+
     client = object.__new__(PatchMonClient)
     client.hostname = "patchmon.example.invalid"
     client.approved_addresses = ("93.184.216.34",)
@@ -151,6 +154,9 @@ def test_patchmon_rejects_oversized_provider_response(monkeypatch):
             return Response()
 
         def close(self):
+            pass
+
+        def expire(self):
             pass
 
     client = object.__new__(PatchMonClient)
