@@ -1,0 +1,247 @@
+"""Template-ready Security Centre view models.
+
+Everything here is a pure function of rows already imported from a provider: no
+database access, network access or writes. Evidence that is not current is never
+presented as a clean result. Its last-known counts stay available, but they are
+flagged so templates must label them.
+"""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta
+
+PATCH_STATUSES = ("security", "other", "ok", "unknown")
+FRESHNESS_STATES = ("current", "overdue", "stale", "unavailable", "unknown")
+
+# Labels, chips, icons and dots for each state. Colour is never the only signal.
+PATCH_STATUS_DISPLAY = {
+    "security": {"label": "Security updates", "chip": "chip-bad", "icon": "shield-alert", "dot": "dot-bad"},
+    "other": {"label": "Updates pending", "chip": "chip-warn", "icon": "package", "dot": "dot-warn"},
+    "ok": {"label": "Up to date", "chip": "chip-good", "icon": "circle-check", "dot": "dot-good"},
+    "unknown": {"label": "Unknown", "chip": "chip-muted", "icon": "circle-help", "dot": ""},
+}
+FRESHNESS_DISPLAY = {
+    "current": {"label": "Current", "chip": "chip-good", "icon": "activity", "dot": "dot-good"},
+    "overdue": {"label": "Check-in overdue", "chip": "chip-warn", "icon": "clock", "dot": "dot-warn"},
+    "stale": {"label": "Stale", "chip": "chip-muted", "icon": "clock", "dot": ""},
+    "unavailable": {"label": "Unavailable", "chip": "chip-muted", "icon": "cloud-off", "dot": ""},
+    "unknown": {"label": "Unknown", "chip": "chip-muted", "icon": "circle-help", "dot": ""},
+}
+COVERAGE_LABELS = {
+    "empty": "No hosts imported",
+    "complete": "Current",
+    "incomplete": "Incomplete",
+    "stale": "Stale",
+    "unavailable": "Unavailable",
+}
+UNKNOWN_OS_LABEL = "Unknown operating system"
+
+_PRIORITY = {"security": 0, "unknown": 1, "other": 2, "ok": 3}
+_CLOCK_SKEW = timedelta(minutes=5)
+
+
+def _json(raw: str | None, expected: type):
+    try:
+        value = json.loads(raw or "null")
+    except (TypeError, ValueError):
+        value = None
+    return value if isinstance(value, expected) else expected()
+
+
+def _count(stats: dict, key: str) -> int | None:
+    value = stats.get(key)
+    return value if type(value) is int and value >= 0 else None
+
+
+def relative_time(value: datetime | None, now: datetime) -> str | None:
+    """Describe a past UTC time, or return None when it is missing or implausible."""
+    if value is None or value - now > _CLOCK_SKEW:
+        return None
+    minutes = max(0, int((now - value).total_seconds() // 60))
+    if minutes < 1:
+        return "just now"
+    if minutes < 60:
+        return f"{minutes} min ago"
+    if minutes < 1440:
+        hours, rest = divmod(minutes, 60)
+        return f"{hours} h {rest} min ago" if rest else f"{hours} h ago"
+    days = minutes // 1440
+    return "1 day ago" if days == 1 else f"{days} days ago"
+
+
+def reported_patch_status(stats: dict) -> str:
+    """Classify the provider's evidence, ignoring its age.
+
+    Missing or contradictory evidence is "unknown", never "ok".
+    """
+    total = _count(stats, "updates_count")
+    security = _count(stats, "security_updates_count")
+    state = stats.get("update_state")
+    if security or state == "security_required":
+        return "security"
+    if state == "up_to_date":
+        return "unknown" if total else "ok"
+    if state == "updates_pending":
+        return "unknown" if total == 0 else "other"
+    if state is None and total == 0:
+        return "ok"
+    if state is None and total and security == 0:
+        return "other"
+    return "unknown"
+
+
+def _reboot(value: bool | None, is_current: bool) -> str:
+    if value is True:
+        return "Required" if is_current else "Required when last reported"
+    return "Not required" if value is False and is_current else "Unknown"
+
+
+def host_view(host, freshness_state: str, now: datetime) -> dict[str, object]:
+    stats = _json(host.stats_json, dict)
+    is_current = freshness_state == "current"
+    known_status = reported_patch_status(stats)
+    status = known_status if is_current else "unknown"
+    total = _count(stats, "updates_count")
+    security = _count(stats, "security_updates_count")
+    needs_reboot = stats.get("needs_reboot") if isinstance(stats.get("needs_reboot"), bool) else None
+    groups = [
+        group["name"] for group in _json(host.host_groups_json, list)
+        if isinstance(group, dict) and isinstance(group.get("name"), str) and group["name"]
+    ]
+    return {
+        "id": host.id,
+        "name": host.friendly_name or host.hostname or host.provider_host_id,
+        "hostname": host.hostname,
+        "ip_address": host.ip_address,
+        "os_label": " ".join(part for part in (host.os_type, host.os_version) if part) or UNKNOWN_OS_LABEL,
+        "groups": groups,
+        "agent_version": host.agent_version,
+        "status": status,
+        "status_display": PATCH_STATUS_DISPLAY[status],
+        "known_status": known_status,
+        "freshness": freshness_state,
+        "freshness_display": FRESHNESS_DISPLAY[freshness_state],
+        "is_current": is_current,
+        "total_updates": total,
+        "security_updates": security,
+        "other_updates": total - security if total is not None and security is not None and security <= total else None,
+        "counts_last_known": not is_current and (total is not None or security is not None),
+        "installed_packages": _count(stats, "total_packages"),
+        "needs_reboot": needs_reboot,
+        "reboot_label": _reboot(needs_reboot, is_current),
+        "last_check_in_at": host.last_update_at,
+        "last_check_in": relative_time(host.last_update_at, now),
+        "last_synced_at": host.last_synced_at,
+        # The asset's name stays behind the Asset Manager permission.
+        "is_mapped": host.asset_id is not None,
+    }
+
+
+def priority_key(view: dict) -> tuple:
+    """Security first, then unknown, other updates and up to date; worst counts first."""
+    return (
+        _PRIORITY[view["status"]],
+        -(view["security_updates"] or 0),
+        -(view["total_updates"] or 0),
+        view["needs_reboot"] is not True,
+        view["name"].casefold(),
+        view["id"],
+    )
+
+
+def attention_list(views: list[dict]) -> list[dict]:
+    """Every host not known to be up to date, most urgent first."""
+    return sorted((view for view in views if view["status"] != "ok"), key=priority_key)
+
+
+def _percent(part: int, whole: int) -> int | None:
+    return round(part / whole * 100) if whole else None
+
+
+def _known_sum(views: list[dict], key: str) -> int | None:
+    """Sum the reported counts, or None when no host reported one."""
+    values = [view[key] for view in views if view[key] is not None]
+    return sum(values) if values else None
+
+
+def _coverage(views: list[dict], integrations_healthy: bool) -> str:
+    states = {view["freshness"] for view in views}
+    if not views:
+        return "empty"
+    if "current" not in states:
+        if "unavailable" in states:
+            return "unavailable"
+        return "stale" if states & {"stale", "overdue"} else "incomplete"
+    counted = all(view["total_updates"] is not None and view["security_updates"] is not None for view in views)
+    return "complete" if states == {"current"} and counted and integrations_healthy else "incomplete"
+
+
+def coverage_summary(views: list[dict], *, integrations_healthy: bool) -> dict[str, object]:
+    """Totals over current hosts, or over last-known evidence when none is current.
+
+    ``coverage`` qualifies every number: anything but "complete" must be labelled.
+    """
+    current = [view for view in views if view["is_current"]]
+    last_known = bool(views) and not current
+    basis = current or views
+    known = [view["known_status"] for view in basis]
+    total, security = _known_sum(basis, "total_updates"), _known_sum(basis, "security_updates")
+    every_count_known = all(
+        view["total_updates"] is not None and view["security_updates"] is not None for view in basis
+    )
+    coverage = _coverage(views, integrations_healthy)
+    return {
+        "coverage": coverage,
+        "coverage_label": COVERAGE_LABELS[coverage],
+        "is_last_known": last_known,
+        "total_hosts": len(views),
+        "current_hosts": len(current),
+        "not_current_hosts": len(views) - len(current),
+        "up_to_date_hosts": known.count("ok"),
+        "security_hosts": known.count("security"),
+        "other_hosts": known.count("other"),
+        "unclassified_hosts": known.count("unknown"),
+        "outstanding_updates": total,
+        "security_updates": security,
+        "hosts_missing_counts": sum(
+            view["total_updates"] is None or view["security_updates"] is None for view in basis
+        ),
+        "up_to_date_percent": _percent(known.count("ok"), len(views)),
+        "security_hosts_percent": _percent(known.count("security"), len(views)),
+        # A share is only meaningful when both totals cover the same hosts.
+        "security_share_percent": _percent(security, total) if every_count_known and total else None,
+    }
+
+
+def status_distribution(views: list[dict]) -> list[dict[str, object]]:
+    counts = [view["status"] for view in views]
+    return [
+        {"key": key, **PATCH_STATUS_DISPLAY[key], "count": counts.count(key),
+         "percent": counts.count(key) / len(views) * 100 if views else 0}
+        for key in PATCH_STATUSES
+    ]
+
+
+def freshness_distribution(views: list[dict]) -> list[dict[str, object]]:
+    counts = [view["freshness"] for view in views]
+    return [{"key": key, **FRESHNESS_DISPLAY[key], "count": counts.count(key)} for key in FRESHNESS_STATES]
+
+
+def os_distribution(views: list[dict]) -> list[dict[str, object]]:
+    """One row per reported operating system, largest first."""
+    groups: dict[str, list[dict]] = {}
+    for view in views:
+        groups.setdefault(view["os_label"], []).append(view)
+    rows = []
+    for label, members in groups.items():
+        current = [view for view in members if view["is_current"]]
+        basis = current or members
+        rows.append({
+            "label": label,
+            "hosts": len(members),
+            "segments": status_distribution(members),
+            "is_last_known": not current,
+            "security_hosts": sum(view["known_status"] == "security" for view in basis),
+            "outstanding_updates": _known_sum(basis, "total_updates"),
+        })
+    return sorted(rows, key=lambda row: (-row["hosts"], row["label"].casefold()))

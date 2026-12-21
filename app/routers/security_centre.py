@@ -29,6 +29,15 @@ from app.services.security_centre import (
     update_configuration,
 )
 from app.services.modules import has_module_access
+from app.services.security_centre_views import (
+    attention_list,
+    coverage_summary,
+    freshness_distribution,
+    host_view,
+    os_distribution,
+    priority_key,
+    status_distribution,
+)
 from app.services.patchmon import PatchMonClient, PatchMonError, sync_patchmon_source, validate_patchmon_endpoint
 
 class SecurityCentreRoute(APIRoute):
@@ -113,6 +122,11 @@ def _host_views(db: Session, hosts: list[SecurityCentrePatchMonHost], configurat
     return stats_by_host, freshness
 
 
+def _host_rows(hosts: list[SecurityCentrePatchMonHost], freshness: dict[int, dict[str, object]]) -> list[dict[str, object]]:
+    now = datetime.utcnow()
+    return [host_view(host, str(freshness[host.id]["state"]), now) for host in hosts]
+
+
 def _configuration_context(
     request: Request,
     db: Session,
@@ -160,6 +174,7 @@ def overview(
         "outstanding": total("updates_count"),
         "security": total("security_updates_count"),
     }
+    rows = _host_rows(hosts, host_freshness)
     return templates.TemplateResponse(
         request,
         "security_centre/overview.html",
@@ -171,6 +186,11 @@ def overview(
             "host_stats": host_stats,
             "host_freshness": host_freshness,
             "summary": summary,
+            "coverage": coverage_summary(rows, integrations_healthy=complete),
+            "by_status": status_distribution(rows),
+            "by_os": os_distribution(rows),
+            "by_freshness": freshness_distribution(rows),
+            "attention": attention_list(rows),
             **csrf_context(request),
         },
     )
@@ -211,6 +231,7 @@ def patch_compliance(
             "hosts": hosts,
             "host_stats": host_stats,
             "host_freshness": host_freshness,
+            "host_rows": sorted(_host_rows(hosts, host_freshness), key=priority_key),
             "filters": {"q": q, "status": status, "update_state": update_state},
             **csrf_context(request),
         },
@@ -242,11 +263,12 @@ def host_detail(
     configuration = get_or_create_configuration(db)
     _, freshness = _host_views(db, [host], configuration)
     freshness_state = freshness[host.id]["state"]
+    host_row = _host_rows([host], freshness)[0]
     assets = db.query(HardwareAsset).order_by(HardwareAsset.name, HardwareAsset.id).limit(1000).all() if can_asset_manager else []
     return templates.TemplateResponse(
         request,
         "security_centre/host_detail.html",
-        {"user": user, "host": host, "packages": packages, "assets": assets, "can_asset_manager": can_asset_manager, "freshness_state": freshness_state, **csrf_context(request)},
+        {"user": user, "host": host, "host_row": host_row, "packages": packages, "assets": assets, "can_asset_manager": can_asset_manager, "freshness_state": freshness_state, **csrf_context(request)},
     )
 
 
