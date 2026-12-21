@@ -32,7 +32,8 @@
 <div class="page-stack">
   <div class="page-header">
     <div class="min-w-0">
-      <h1 class="page-title">Security Centre</h1>
+      {# Not an <h1>: the shared breadcrumb script would append its text after "Overview". #}
+      <div class="page-title" role="heading" aria-level="1">Security Centre</div>
       <p class="page-desc">Patch compliance and reporting health across your monitored hosts.</p>
     </div>
     {% if single %}

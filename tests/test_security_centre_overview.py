@@ -167,3 +167,9 @@ def test_overview_links_filter_patch_compliance(site):
 def test_sync_message_is_allow_listed(site):
     assert "Synchronisation did not start." in _page(site, "/security-centre?sync=not_claimed")
     assert "injected" not in _page(site, "/security-centre?sync=injected")
+
+
+def test_breadcrumb_heading_is_not_repeated(site):
+    page = _page(site)
+    assert "<h1" not in page.split("<main", 1)[1].split("</main>", 1)[0]
+    assert 'role="heading" aria-level="1">Security Centre<' in page

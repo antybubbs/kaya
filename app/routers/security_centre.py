@@ -16,12 +16,13 @@ from app.core.csrf import csrf_context, validate_csrf_token
 from app.core.templating import templates
 from app.db.session import get_db
 from app.models.models import HardwareAsset, SecurityCentreConfiguration, SecurityCentrePatchMonHost, SecurityCentrePatchMonPackage, SecurityCentrePatchMonSnapshot, SecurityCentreSource, SecurityCentreSyncState
-from app.routers.auth import require_admin, require_module_access
+from app.routers.auth import require_admin, require_module_access, require_user
 from app.services.audit import write_audit
 from app.services.client_ip import client_ip
 from app.services.security_centre import (
     MODULE_KEY,
     get_or_create_configuration,
+    lifecycle_state,
     locked_configuration,
     normalise_provider_key,
     redacted_source,
@@ -29,7 +30,7 @@ from app.services.security_centre import (
     set_source_enabled,
     update_configuration,
 )
-from app.services.modules import has_module_access
+from app.services.modules import enabled_module_keys, has_module_access
 from app.services.security_centre_views import (
     FRESHNESS_STATES,
     PATCH_STATUSES,
@@ -47,6 +48,33 @@ from app.services.security_centre_views import (
 )
 from app.services.patchmon import PatchMonClient, PatchMonError, sync_patchmon_source, validate_patchmon_endpoint
 
+class SecurityCentreInactive(Exception):
+    """An administrator opened a module page while Security Centre is switched off."""
+
+    def __init__(self, user, lifecycle_state: str):
+        super().__init__("Security Centre is inactive")
+        self.user = user
+        self.lifecycle_state = lifecycle_state
+
+
+def require_module_page(module_key: str):
+    """The standard module gate, except that administrators see setup guidance while inactive.
+
+    The guidance holds no module data. Once active, administrators still need the
+    module permission, and everyone else is always refused by the standard gate.
+    """
+    gate = require_module_access(module_key)
+
+    def dependency(request: Request, db: Session = Depends(get_db)):
+        if module_key not in enabled_module_keys(db):
+            user = require_user(request, db)
+            if user.role == "admin":
+                raise SecurityCentreInactive(user, lifecycle_state(db))
+        return gate(request, db)
+
+    return dependency
+
+
 class SecurityCentreRoute(APIRoute):
     def get_route_handler(self):
         handler = super().get_route_handler()
@@ -54,6 +82,11 @@ class SecurityCentreRoute(APIRoute):
         async def safe_handler(request):
             try:
                 return await handler(request)
+            except SecurityCentreInactive as inactive:
+                return templates.TemplateResponse(request, "security_centre/inactive.html", {
+                    "user": inactive.user, "title": "Security Centre", "lifecycle_state": inactive.lifecycle_state,
+                    **csrf_context(request),
+                })
             except RequestValidationError:
                 # Framework errors can include raw form fields, including credentials.
                 return JSONResponse({"detail": "Invalid Security Centre input."}, status_code=422)
@@ -169,7 +202,7 @@ def overview(
     request: Request,
     sync: str = "",
     db: Session = Depends(get_db),
-    user=Depends(require_module_access(MODULE_KEY)),
+    user=Depends(require_module_page(MODULE_KEY)),
 ):
     configuration = get_or_create_configuration(db)
     hosts = db.query(SecurityCentrePatchMonHost).join(SecurityCentreSource).filter(
@@ -221,7 +254,7 @@ def patch_compliance(
     patch: str = "",
     freshness: str = "",
     db: Session = Depends(get_db),
-    user=Depends(require_module_access(MODULE_KEY)),
+    user=Depends(require_module_page(MODULE_KEY)),
 ):
     q = q.strip()[:120]
     status = status.strip().lower()[:40]
@@ -268,7 +301,7 @@ def host_detail(
     request: Request,
     host_id: int,
     db: Session = Depends(get_db),
-    user=Depends(require_module_access(MODULE_KEY)),
+    user=Depends(require_module_page(MODULE_KEY)),
 ):
     host = db.query(SecurityCentrePatchMonHost).join(SecurityCentreSource).filter(
         SecurityCentrePatchMonHost.id == host_id,
