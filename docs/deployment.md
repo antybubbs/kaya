@@ -289,6 +289,7 @@ database. Otherwise use a verified database restore and a compatible image.
 
 - For a routine container upgrade, run `docker compose pull` followed by `docker compose up -d`; Kaya performs any required backup and Alembic upgrade automatically.
 - Back up `data`, `uploads`, and recordings before upgrading.
+- The first start after upgrading to the release that records Security Centre's database pauses a configured Security Centre once with **Needs revalidation**: test each integration's connection again, then activate it. A disabled Security Centre stays disabled, and an installation where it was never set up isn't affected. Later restarts don't pause it again. See [Security Centre after a restore](#postgresql-backups-and-restore).
 - Preserve `.runtime.env`; losing the encryption key can make encrypted secrets unrecoverable.
 - Normal startup runs the Alembic lifecycle automatically before application services.
 - Pre-Alembic installations use the retained compatibility bridge and are stamped only after full validation.
@@ -372,6 +373,18 @@ same disposable service with `backup`, `verify`, `diagnostics`, or
 `restore-drill`. A restore drill always targets a named disposable database;
 never point it at the production database.
 
+**What the backup leaves out.** The worker keeps the structure of seven tables
+but not their rows: `security_vulnerabilities`, `security_vulnerability_aliases`,
+`security_advisories`, `security_package_sources`, `security_packages`,
+`security_subject_packages` and `security_package_matches`. They hold public
+vulnerability data and what Kaya works out from it and the PatchMon evidence, all
+of which Kaya downloads or works out again after a restore. Each backup's
+metadata lists them as `excluded_table_data`. Everything else is backed up,
+including users, permissions, settings, encrypted credentials, asset mappings,
+PatchMon package evidence and History, vulnerability findings with their
+first-seen and resolved times, and the audit log. See
+[Vulnerability intelligence: backup and restore](modules/vulnerability-intelligence.md#backup-and-restore).
+
 The admin-only About page reports PostgreSQL version, database size, active
 connections, deadlocks, SQLAlchemy pool status, and the latest verified backup.
 It deliberately excludes connection strings, usernames, passwords, backup
@@ -447,6 +460,47 @@ the password in command arguments or logs. `pg_restore` targets the explicitly
 created disposable database; it never drops or cleans a live target
 automatically. Validate the restored Alembic revision and start Kaya against
 the disposable target before accepting the backup.
+
+**Security Centre after a restore.** Every supported restore ends with one more
+step, before Kaya starts against the restored database. Stop every Kaya process
+that uses the database, including other high-availability nodes, then run:
+
+```bash
+docker compose -f docker-compose.yml run --rm kaya \
+  python -m app.db.cli --require-security-centre-revalidation
+```
+
+The command brings the database to the current schema with Kaya's own database
+role, then marks it so that Security Centre pauses with **Needs revalidation** when
+Kaya next starts. Restored leases and queued work are discarded, every integration
+must be tested again (credentials stay stored, encrypted), and an administrator
+must activate the module before anything is polled or downloaded. A disabled
+Security Centre stays disabled. Existing findings and their history are kept. If
+Security Centre was never set up, the command says so and changes nothing.
+
+Kaya also checks by itself, but the check can't see every restore. It records
+the PostgreSQL cluster's system identifier and the database's OID, and compares
+them at startup and before each Security Centre background cycle:
+
+| What happened | Noticed without the command |
+|---|---|
+| `pg_restore` into a newly created database, as above | Yes: the database has a new OID |
+| A database copied to another PostgreSQL server | Yes: the server has another system identifier |
+| A backup made before Kaya recorded its database | Yes: there is no record, so it is treated like the first start after upgrading |
+| `pg_restore --clean` into the database Kaya last used, which keeps its OID | No (not a supported procedure) |
+| Physical recovery of the same cluster, such as a volume snapshot or point-in-time recovery | No: both values are unchanged |
+| A SQLite database file put back in place | No: SQLite has no equivalent identity |
+
+Ordinary restarts, PostgreSQL patch upgrades and failover to the same database keep
+both values, so they don't pause anything. A future PostgreSQL major upgrade, which
+restores into a new cluster, will count as a restore. If the check itself can't run,
+Security Centre's background work waits and Kaya logs
+`security_centre.identity_check_failed`; the rest of Kaya keeps working. The
+check needs no extra database privileges.
+
+The manual `pg_dump` above makes a complete backup. To leave out the same data as
+the worker, add `--exclude-table-data=public.<table>` for each of the seven
+tables.
 
 Do not point an existing SQLite installation at an empty PostgreSQL database
 outside the controlled Phase 6 path. Do not begin Phase 6 follow-on retirement

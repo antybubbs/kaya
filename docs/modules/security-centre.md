@@ -20,7 +20,8 @@ detail for vulnerabilities is in [Vulnerability Intelligence](vulnerability-inte
 | Background synchronisation with progress | Built |
 | Native CVE intelligence for Ubuntu and Debian | Built (Phase 1C), awaiting review |
 | Storing each unchanged package list once | Built (Phase 1C), awaiting review |
-| Leaving public data out of PostgreSQL backups | Proposed, not built: needs approval to change the backup job |
+| Leaving public data out of PostgreSQL backups | Built (separate change), awaiting review |
+| Pausing Security Centre after a restore or upgrade | Built (separate change) |
 | Wazuh, Graylog and other detectors | Planned (Phase 1D and later), not built |
 
 ## Access
@@ -82,17 +83,38 @@ hides the results, keeping the data. An administrator can then remove the
 downloaded data, after confirming. Settings, hosts and the history of every
 result are kept, and turning it on again downloads everything again.
 
-**Restore.** A restore fence stops jobs, marks sources as needing validation and
-requires Security Centre to be activated again, but the documented restore steps
-don't run it yet; that is part of a separate backup change. If downloaded data is
-missing while intelligence is on, Kaya downloads it again by itself and keeps
-existing results unchanged until it has.
+**Restore.** Kaya records which PostgreSQL database it last ran in (the cluster
+identifier and the database's OID). At startup, and before each PatchMon and
+intelligence cycle, it compares them with the database it is connected to. The
+restore fence runs before any background work when they differ (a restore into a
+newly created database, or a copy on another server), when nothing was recorded
+yet and Security Centre is configured (once, on the first start after upgrading,
+or after restoring an older backup), or when a restore procedure ran
+`python -m app.db.cli --require-security-centre-revalidation`. Every supported
+restore procedure runs that command, because the identity can't show SQLite file
+restores, restores over the same database or physical recovery. The fence
+discards restored leases and queued work, marks every source as needing
+validation (stored credentials stay encrypted) and, unless the module was
+disabled, sets **Needs revalidation**, so an administrator must test each
+integration and activate Security Centre again. It is audited
+(`security_centre_restore_fence`, with the reason). A fresh installation is never
+fenced, and restarts, PostgreSQL patch upgrades and failover to the same database
+change nothing. If the check can't run, Security Centre's background work waits
+and the rest of Kaya carries on. See
+[Deployment](../deployment.md#postgresql-backups-and-restore).
+
+At the same point Kaya checks whether any feed claims to be ready while its data
+is missing, as after restoring a PostgreSQL backup made by the backup worker,
+which leaves public data out. Such feeds stop claiming to be ready at once, even
+while Security Centre is paused, so no page treats missing data as "nothing
+found". Once Security Centre is active again, the data is downloaded again and
+existing results are kept unchanged until hosts are checked again.
 
 ## Data
 
 | Table | Holds | Replaceable from public sources |
 |---|---|---|
-| `security_centre_configurations` | Lifecycle, schedule, retention, intelligence choices | No |
+| `security_centre_configurations` | Lifecycle, schedule, retention, intelligence choices, and the database it last ran in | No |
 | `security_centre_sources` | Integrations, with the encrypted credential | No |
 | `security_centre_sync_states` | Import leases, progress and retry timing | No |
 | `security_centre_patchmon_hosts` | Hosts, with any asset mapping | No |
@@ -102,7 +124,7 @@ existing results unchanged until it has.
 | `security_intelligence_feeds` | Each public source's settings and state | No (settings) |
 | `security_inventory_subjects` | Hosts as checked for vulnerabilities | Worked out again |
 | `security_findings` | Each result, with when it was first seen and resolved | No (history) |
-| `security_vulnerabilities`, `security_vulnerability_aliases`, `security_advisories`, `security_package_sources`, `security_packages`, `security_subject_packages`, `security_package_matches` | Public data and results worked out from it | Yes |
+| `security_vulnerabilities`, `security_vulnerability_aliases`, `security_advisories`, `security_package_sources`, `security_packages`, `security_subject_packages`, `security_package_matches` | Public data and results worked out from it | Yes; their rows are left out of PostgreSQL backups |
 
 ## Limits
 

@@ -71,7 +71,7 @@ Things to know:
 - **Ubuntu Pro and Livepatch** aren't visible to Kaya. Fixes that need Ubuntu Pro are marked **Fix needs Ubuntu Pro**, whether or not the host has it. A kernel patched by Livepatch still shows as behind until a newer kernel package is installed and the host restarts.
 
 Supported systems are Ubuntu 22.04, 24.04, 26.04 and 26.10, and Debian 12 and 13. Others are shown as unsupported. Results for Ubuntu 22.04 and 24.04 and Debian 12 have been checked against official data on real systems; the newer releases use the same data and rules but haven't been checked that way yet.
-- **While data is downloading again,** after it was removed or a backup was restored, hosts show as waiting and existing results stay as they were. Nothing is marked fixed because data is missing.
+- **While data is downloading again,** after it was removed or a backup was restored, pages say your hosts are being checked again and how many earlier results are kept. Nothing is marked fixed because data is missing, and nothing is shown as safe.
 
 ### If something goes wrong
 
@@ -80,9 +80,9 @@ Supported systems are Ubuntu 22.04, 24.04, 26.04 and 26.10, and Debian 12 and 13
 - **Waiting for the background worker.** Check Kaya's service logs.
 - **"Kaya can't check this source's signature on this system".** Debian's package index is used only after Debian's signature is verified, which needs the `gpgv` program and Debian's archive keyring. Both are in Kaya's container image. On other installations, install the `gpgv` and `debian-archive-keyring` packages.
 - **"The source's signed index has expired" or "an older signed index than before".** A Debian mirror or proxy sent out-of-date files. Kaya keeps the last good copy and retries. If it persists, check the server's clock and any proxy in between.
-- **After restoring a backup,** activate Security Centre again. Kaya then checks every source. If the backup left out the downloaded data, Kaya downloads it again by itself within ten minutes of activation and keeps your results' history.
+- **After restoring a backup, and once after upgrading,** Security Centre pauses with **Needs revalidation**. Kaya can't always tell a restore from the database alone, so restore procedures also run a command that requires it (see [Deployment](../deployment.md#postgresql-backups-and-restore)). Open Site Administration › Security Centre, test each integration's connection again, then activate Security Centre. Until then nothing is downloaded or polled. A disabled Security Centre stays disabled. PostgreSQL backups made by Kaya's backup worker leave out public vulnerability data, so Kaya downloads it again after activation (a few minutes) and keeps your results and their history. Without internet access, the sources show as failing and your earlier results are kept.
 
-Turning vulnerability intelligence off stops updates and hides the results. Data already downloaded is kept, and is included in database backups.
+Turning vulnerability intelligence off stops updates and hides the results. Data already downloaded is kept. PostgreSQL backups made by Kaya's backup worker leave it out, because it can be downloaded again; SQLite backups include it.
 
 ### Remove downloaded data
 

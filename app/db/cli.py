@@ -41,6 +41,12 @@ def main(argv: Sequence[str] = ()) -> None:
             default=QUICK_CHECK_TIMEOUT_SECONDS,
             metavar="SECONDS",
         )
+        parser.add_argument(
+            "--require-security-centre-revalidation",
+            action="store_true",
+            help="after preparing the database, make Security Centre require revalidation on its next start "
+            "(part of every supported restore procedure)",
+        )
         arguments = parser.parse_args(argv)
         if arguments.quick_check_timeout <= 0:
             parser.error("--quick-check-timeout must be greater than zero")
@@ -64,6 +70,18 @@ def main(argv: Sequence[str] = ()) -> None:
             return
 
         prepare_database(engine, settings)
+        if arguments.require_security_centre_revalidation:
+            from sqlalchemy.orm import Session
+
+            from app.services.security_centre_restore import require_revalidation
+
+            with Session(engine) as db:
+                marked = require_revalidation(db)
+                db.commit()
+            if marked:
+                logger.info("Security Centre will require revalidation when Kaya next starts")
+            else:
+                logger.info("Security Centre was never set up in this database; nothing to revalidate")
     except Exception:
         logger.exception("Fatal database migration failure")
         # The traceback has one owner. Avoid the interpreter printing it again.

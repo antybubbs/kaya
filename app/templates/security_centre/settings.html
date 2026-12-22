@@ -30,6 +30,8 @@
     </div>
   </div>
 
+  {% if configuration.lifecycle_state == "revalidation_required" %}<div class="alert-warn" role="status">{{ icon("triangle-alert", "size-4 shrink-0") }}<div><strong>Kaya couldn't confirm this is the database Security Centre last ran in.</strong> This happens after restoring a backup, copying Kaya to another server, or once after the upgrade that added this check. Security Centre has paused, so nothing is downloaded or polled. Test each integration's connection again, then activate Security Centre. Existing findings and their history are kept as they were.</div></div>{% endif %}
+
   {% if focused is none and not add_open %}
   {% if message %}<div class="alert-good" role="status">{{ icon("circle-check", "size-4 shrink-0") }}<div>{{ message }}</div></div>{% endif %}
   {% if error %}<div class="alert-bad" role="alert">{{ icon("circle-x", "size-4 shrink-0") }}<div>{{ error }}</div></div>{% endif %}

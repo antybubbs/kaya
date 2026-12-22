@@ -189,6 +189,8 @@
       {% set found = vulnerabilities %}
       {% if not intelligence.enabled %}
       <div class="empty">{{ icon("shield-alert", "size-6") }}<span class="empty-title">Vulnerability intelligence is off</span><p>An administrator can turn it on in Site Administration.</p></div>
+      {% elif (not intelligence.results_ready or found.coverage == "waiting") and found and found.counts.confirmed + found.counts.potential %}
+      <div class="empty">{{ icon("clock", "size-6") }}<span class="empty-title">This host is being checked again</span><p class="max-w-lg">Public vulnerability data is being downloaded again. The {{ found.counts.confirmed + found.counts.potential }} result{{ "" if found.counts.confirmed + found.counts.potential == 1 else "s" }} found earlier {{ "is" if found.counts.confirmed + found.counts.potential == 1 else "are" }} kept and none is treated as fixed meanwhile.</p></div>
       {% elif not intelligence.results_ready or not found or found.coverage == "waiting" %}
       <div class="empty">{{ icon("clock", "size-6") }}<span class="empty-title">This host hasn't been checked yet</span><p>Results appear once the advisories for its system are imported and matched.</p></div>
       {% elif found.coverage == "unsupported" %}

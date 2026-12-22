@@ -1004,6 +1004,8 @@ class SecurityCentreConfiguration(Base):
     retention_days: Mapped[int] = mapped_column(Integer, default=90)
     intelligence_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     catalogue_scope: Mapped[str] = mapped_column(String(10), default="focused", server_default="focused")
+    # The PostgreSQL cluster and database this row was last running in. A restore or copy changes it.
+    database_identity: Mapped[str | None] = mapped_column(String(100), nullable=True)
     updated_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

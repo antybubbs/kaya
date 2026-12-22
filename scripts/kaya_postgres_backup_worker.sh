@@ -15,6 +15,14 @@ KAYA_VERSION="${KAYA_VERSION:-unknown}"
 KAYA_BUILD_SHA="${KAYA_BUILD_SHA:-unknown}"
 BACKUP_PURPOSE="${KAYA_POSTGRES_BACKUP_PURPOSE:-manual}"
 
+# Public vulnerability data, and what Kaya works out from it and the backed-up PatchMon
+# evidence. Kaya downloads and rebuilds it after a restore, so only the table structure is
+# kept. Findings, their history, settings and credentials are always backed up. The list
+# must match DOWNLOADED in app/services/vulnerability/cleanup.py; a test checks it.
+REBUILDABLE_TABLES=(
+  security_package_matches security_subject_packages security_packages security_package_sources
+  security_advisories security_vulnerability_aliases security_vulnerabilities
+)
 die() { echo "kaya-postgres-backup: $*" >&2; exit 1; }
 admin_psql() {
   [[ -n "$ADMIN_USER" ]] || die "KAYA_POSTGRES_ADMIN_USER is required for database lifecycle operations"
@@ -64,7 +72,9 @@ backup() {
   tmp="$archive.tmp"
   tmp_cleanup="$tmp"
   trap cleanup_backup_tmp EXIT
-  (umask 077; pg_dump --format=custom --no-owner --no-privileges --file="$tmp" --username="$DB_USER" --dbname="$DB_NAME")
+  local exclusions=() table
+  for table in "${REBUILDABLE_TABLES[@]}"; do exclusions+=("--exclude-table-data=public.$table"); done
+  (umask 077; pg_dump --format=custom --no-owner --no-privileges "${exclusions[@]}" --file="$tmp" --username="$DB_USER" --dbname="$DB_NAME")
   if psql --username="$DB_USER" --dbname="$DB_NAME" --tuples-only --no-align --command="SELECT to_regclass('public.alembic_version') IS NOT NULL;" | tr -d '[:space:]' | grep -qx t; then
     revision="$(psql --username="$DB_USER" --dbname="$DB_NAME" --tuples-only --no-align --command="SELECT COALESCE((SELECT version_num FROM public.alembic_version LIMIT 1), 'unknown');" | tr -d '[:space:]')"
   else
@@ -77,7 +87,7 @@ backup() {
   archive_bytes="$(stat -c '%s' "$archive")"
   (umask 077
     json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
-    printf '{\n  "archive_bytes": %s,\n  "archive_format": "custom",\n  "created_at": "%s",\n  "postgresql_version": "%s",\n  "kaya_version": "%s",\n  "kaya_build_sha": "%s",\n  "backup_purpose": "%s",\n  "verification_state": "pending",\n  "sha256": "%s",\n  "alembic_revision": "%s"\n}\n' "$archive_bytes" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(json_escape "$postgres_version")" "$(json_escape "$KAYA_VERSION")" "$(json_escape "$KAYA_BUILD_SHA")" "$(json_escape "$BACKUP_PURPOSE")" "$digest" "$revision" > "$metadata"
+    printf '{\n  "archive_bytes": %s,\n  "archive_format": "custom",\n  "created_at": "%s",\n  "postgresql_version": "%s",\n  "kaya_version": "%s",\n  "kaya_build_sha": "%s",\n  "backup_purpose": "%s",\n  "verification_state": "pending",\n  "sha256": "%s",\n  "alembic_revision": "%s",\n  "excluded_table_data": [%s]\n}\n' "$archive_bytes" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(json_escape "$postgres_version")" "$(json_escape "$KAYA_VERSION")" "$(json_escape "$KAYA_BUILD_SHA")" "$(json_escape "$BACKUP_PURPOSE")" "$digest" "$revision" "$(printf '"%s", ' "${REBUILDABLE_TABLES[@]}" | sed 's/, $//')" > "$metadata"
     printf '%s  %s\n' "$digest" "$archive" > "$archive.sha256"
   )
   verify "$archive"

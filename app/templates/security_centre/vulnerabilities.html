@@ -18,7 +18,8 @@
 
   {% if not intelligence.results_ready %}
   <section class="card"><div class="empty">
-    {% if intelligence.inventory %}{{ icon("clock", "size-6") }}<span class="empty-title">Your hosts haven't been checked yet</span><p class="max-w-lg">Results appear once the advisories for your systems are imported and matched. Until then, Kaya can't say whether anything is affected.</p>
+    {% if intelligence.kept_findings %}{{ icon("clock", "size-6") }}<span class="empty-title">Your hosts are being checked again</span><p class="max-w-lg">Public vulnerability data is being downloaded again, so current results can't be shown yet. The {{ "{:,}".format(intelligence.kept_findings) }} CVE{{ "" if intelligence.kept_findings == 1 else "s" }} found earlier {{ "is" if intelligence.kept_findings == 1 else "are" }} kept and none is treated as fixed meanwhile.</p>
+    {% elif intelligence.inventory %}{{ icon("clock", "size-6") }}<span class="empty-title">Your hosts haven't been checked yet</span><p class="max-w-lg">Results appear once the advisories for your systems are imported and matched. Until then, Kaya can't say whether anything is affected.</p>
     {% else %}{{ icon("server", "size-6") }}<span class="empty-title">No inventory is connected</span><p class="max-w-lg">Kaya needs a list of installed packages to tell which CVEs affect you. PatchMon is the supported source. Until then you can still browse published CVEs.</p>
     <div class="flex flex-wrap justify-center gap-2">{% if user.role == "admin" %}<a class="btn-primary btn-sm" href="/system/site-administration/security-centre">Connect PatchMon</a>{% endif %}<a class="btn-secondary btn-sm" href="/security-centre/threat-intelligence">Browse CVEs</a></div>{% endif %}
   </div></section>

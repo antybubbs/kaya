@@ -42,7 +42,9 @@ class Lease:
 def get_or_create_configuration(db: Session) -> SecurityCentreConfiguration:
     configuration = db.get(SecurityCentreConfiguration, 1)
     if configuration is None:
-        configuration = SecurityCentreConfiguration(id=1)
+        from app.services.security_centre_restore import identity_for_new_configuration
+
+        configuration = SecurityCentreConfiguration(id=1, database_identity=identity_for_new_configuration(db))
         db.add(configuration)
         db.flush()
     return configuration
@@ -432,7 +434,9 @@ def mark_restored_requires_revalidation(db: Session) -> SecurityCentreConfigurat
 
     configuration = locked_configuration(db)
     fence_all(db, forget_versions=True)
-    configuration.lifecycle_state = "revalidation_required"
+    if configuration.lifecycle_state not in {"disabled", "setup_required"}:
+        # A module that was switched off stays off; it needs no revalidation to remain inactive.
+        configuration.lifecycle_state = "revalidation_required"
     configuration.configuration_generation += 1
     db.query(SecurityCentreSyncState).update(
         {

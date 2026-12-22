@@ -397,6 +397,19 @@ def bootstrap():
             from app.services.backup_agent_protocol import allow_legacy_inventory
             allow_legacy_inventory(db)
             db.commit()
+        stage = "Checking for a restored database"
+        with SessionLocal() as db:
+            # Before any background worker starts, so nothing restored can resume on its own.
+            from app.services.security_centre_restore import check_database_identity
+            from app.services.vulnerability.cleanup import repair_missing_data
+            try:
+                # On failure Security Centre fails closed: its workers check again before every cycle.
+                check_database_identity(db)
+                repair_missing_data(db, force=True)  # feeds whose data a backup left out stop claiming to be ready
+                db.commit()
+            except Exception:
+                db.rollback()
+                logger.warning("Security Centre database check failed at startup; its background work waits")
         stage = "Warming security settings cache"
         with SessionLocal() as db:
             cached_security_context(db, max_age_seconds=0)

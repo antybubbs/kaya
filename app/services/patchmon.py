@@ -769,6 +769,7 @@ async def patchmon_poll_loop() -> None:
     """Poll only active, validated PatchMon sources; lease ownership fences duplicates."""
     from app.db.session import SessionLocal
     from app.models.models import SecurityCentreConfiguration
+    from app.services.security_centre_restore import check_database_identity
 
     def run_one(source_id: int, worker_id: str) -> dict[str, object]:
         with SessionLocal() as session:
@@ -776,6 +777,11 @@ async def patchmon_poll_loop() -> None:
 
     def due_sources() -> list[int]:
         with SessionLocal() as db:
+            checked = check_database_identity(db)  # a restored database is fenced before anything is polled
+            if checked == "failed":
+                return []  # fail closed until the database can be verified
+            if checked != "unchanged":
+                db.commit()
             record_interrupted_syncs(db)
             configuration = db.get(SecurityCentreConfiguration, 1)
             if not configuration or configuration.lifecycle_state != "active":
