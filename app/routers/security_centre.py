@@ -37,6 +37,17 @@ from app.services.security_centre import (
     update_configuration,
 )
 from app.services.table_export import table_export_response
+from app.services.vulnerability.feeds import DISTRIBUTION_LABELS, INTERVALS, RELEASES, releases_in_use
+from app.services.vulnerability.cleanup import intelligence_has_data
+from app.services.vulnerability.storage import storage_usage
+from app.services.vulnerability.views import (
+    coverage_summary as vulnerability_coverage,
+    feed_views,
+    host_affected_count,
+    host_findings,
+    intelligence_state,
+    vulnerability_overview,
+)
 from app.services.modules import enabled_module_keys, has_module_access
 from app.services.security_centre_evidence import (
     PACKAGES_PER_PAGE,
@@ -245,6 +256,11 @@ def _configuration_context(
         item["provider_key"] == "patchmon" and item["is_enabled"] and item["is_validated"]
         and item["validation_method"] == "production_provider" for item in sources
     )
+    intelligence = {
+        "enabled": configuration.intelligence_enabled, "scope": configuration.catalogue_scope, "feeds": feed_views(db),
+        "releases": releases_in_use(db), "labels": DISTRIBUTION_LABELS, "names": RELEASES, "storage": storage_usage(db),
+        "has_data": intelligence_has_data(db), "intervals": [(value, interval_label(value)) for value in INTERVALS], "coverage": vulnerability_coverage(db),
+    }
     active = configuration.lifecycle_state == "active"
     granted = {
         user_id for (user_id,) in
@@ -263,9 +279,11 @@ def _configuration_context(
         "configuration": configuration,
         "lifecycle": LIFECYCLE_DISPLAY.get(configuration.lifecycle_state, LIFECYCLE_DISPLAY["disabled"]),
         "is_active": active,
-        "can_activate": ready,
+        "can_activate": ready or configuration.intelligence_enabled,
+        "intelligence": intelligence,
         "sources": sources,
-        "steps": setup_steps(sources, ready=ready, active=active, member_count=member_count),
+        "steps": setup_steps(
+            sources, ready=ready, active=active, member_count=member_count, intelligence=configuration.intelligence_enabled),
         "members": members,
         "member_count": member_count,
         "intervals": [(value, interval_label(value)) for value in intervals],
@@ -376,6 +394,7 @@ def overview(
             "attention_total": len(attention),
             "not_reporting": [row for row in attention if not row["is_current"]][:NOT_REPORTING_LIMIT],
             "sync_message": SYNC_MESSAGES.get(sync),
+            **vulnerability_overview(db),
             **csrf_context(request),
         },
     )
@@ -524,6 +543,7 @@ def host_detail(
     tab: str = Query("", max_length=1000),
     q: str = Query("", max_length=1000),
     updates: str = Query("", max_length=1000),
+    show: str = Query("", max_length=1000),
     page: str = Query("", max_length=1000),
     db: Session = Depends(get_db),
     user=Depends(require_module_page(MODULE_KEY)),
@@ -559,6 +579,13 @@ def host_detail(
             db, host.id, snapshot.id, kind=kind, q=search, limit=PACKAGES_PER_PAGE, offset=start)
         context.update(package_total=total, page=number, pages=pages, first=start + 1,
                        filters={"q": search, "updates": "1" if kind else ""})
+    elif tab == "vulnerabilities":
+        show = show if show in {"affected", "potential", "remediated"} else "affected"
+        context["show"] = show
+        context["vulnerabilities"] = host_findings(db, host.id, show, int(page) if page.isascii() and page.isdigit() and len(page) < 7 else 1)
+        context["intelligence"] = intelligence_state(db)
+        if context["vulnerabilities"]:
+            context.update(page=context["vulnerabilities"]["page"], pages=context["vulnerabilities"]["pages"])
     elif tab == "history":
         context["history"] = import_history(db, host)
         context["chart"] = history_chart(context["history"])
@@ -571,7 +598,7 @@ def host_detail(
     live_sync = _live_sync(db, sources, _sync_statuses(db, sources, datetime.utcnow()))
 
     def link(**changes) -> str:
-        values = {"tab": tab, **context["filters"], **changes}
+        values = {"tab": tab, "show": context.get("show"), **context["filters"], **changes}
         return f"/security-centre/hosts/{host.id}?" + urlencode({key: value for key, value in values.items() if value})
 
     return templates.TemplateResponse(
@@ -587,6 +614,7 @@ def host_detail(
             "provider_host_id": host.provider_host_id,
             "has_evidence": snapshot is not None,
             "counts": counts,
+            "vulnerability_count": host_affected_count(db, host.id),
             "tab": tab,
             **context,
             "page_numbers": page_numbers(context["page"], context["pages"]),
@@ -839,7 +867,7 @@ def change_source_enabled(
     try:
         set_source_enabled(db, source_id, enabled)
         configuration = get_or_create_configuration(db)
-        if not enabled and configuration.lifecycle_state == "active":
+        if not enabled and configuration.lifecycle_state == "active" and not configuration.intelligence_enabled:
             has_enabled_source = db.query(SecurityCentreSource).filter(SecurityCentreSource.is_enabled.is_(True)).count() > 0
             if not has_enabled_source:
                 configuration.lifecycle_state = "paused"
@@ -913,7 +941,9 @@ def remove_source(
         configuration = get_or_create_configuration(db)
         configuration.configuration_generation += 1
         remaining_sources = db.query(SecurityCentreSource).filter(SecurityCentreSource.id != source_id).count()
-        if not remaining_sources:
+        if configuration.intelligence_enabled:
+            pass  # vulnerability intelligence keeps the module useful without an inventory
+        elif not remaining_sources:
             configuration.lifecycle_state = "disabled"
         elif configuration.lifecycle_state == "active" and not db.query(SecurityCentreSource).filter_by(
             provider_key="patchmon", is_enabled=True, validation_state="validated",

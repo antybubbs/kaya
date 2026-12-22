@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app.models.models import (
     SecurityCentrePatchMonHost,
+    SecurityCentrePatchMonHostImport as HostImport,
     SecurityCentrePatchMonPackage as Package,
     SecurityCentrePatchMonSnapshot as Snapshot,
     SecurityCentreSyncState,
@@ -40,9 +41,16 @@ def evidence_snapshot(db: Session, host: SecurityCentrePatchMonHost) -> Snapshot
     ).order_by(Snapshot.id.desc()).first()
 
 
+def packages_snapshot_id(db: Session, host_id: int, snapshot_id: int) -> int:
+    """The import that holds this host's package rows for an import. An unchanged list is stored only once."""
+    holder = db.query(HostImport.packages_snapshot_id).filter(
+        HostImport.snapshot_id == snapshot_id, HostImport.host_id == host_id).scalar()
+    return snapshot_id if holder is None else holder
+
+
 def package_counts(db: Session, host_id: int, snapshot_id: int) -> dict[str, int]:
     installed, updates, security = db.query(*_counts()).filter(
-        Package.host_id == host_id, Package.snapshot_id == snapshot_id,
+        Package.host_id == host_id, Package.snapshot_id == packages_snapshot_id(db, host_id, snapshot_id),
     ).one()
     return {"installed": installed, "updates": updates, "security": security, "other": updates - security}
 
@@ -62,7 +70,8 @@ def list_packages(
     db: Session, host_id: int, snapshot_id: int, *, kind: str = "", q: str = "", limit: int | None = None, offset: int = 0,
 ) -> tuple[list[dict[str, object]], int]:
     """Packages and the number matching, security updates first, then other updates, then by name."""
-    query = db.query(Package, _NEEDS_UPDATE).filter(Package.host_id == host_id, Package.snapshot_id == snapshot_id)
+    query = db.query(Package, _NEEDS_UPDATE).filter(
+        Package.host_id == host_id, Package.snapshot_id == packages_snapshot_id(db, host_id, snapshot_id))
     if kind == "security":
         query = query.filter(_SECURITY)
     elif kind == "other":
@@ -115,12 +124,19 @@ def import_history(db: Session, host: SecurityCentrePatchMonHost) -> list[dict[s
     snapshots = db.query(Snapshot.id, Snapshot.completed_at).filter(
         Snapshot.source_id == host.source_id, Snapshot.status == "complete", Snapshot.completed_at.isnot(None),
     ).order_by(Snapshot.completed_at.desc(), Snapshot.id.desc()).limit(HISTORY_LIMIT).all()
+    shown = [row.id for row in snapshots]
     counts = {
         snapshot_id: (updates, security)
-        for snapshot_id, _, updates, security in db.query(Package.snapshot_id, *_counts()).filter(
-            Package.host_id == host.id, Package.snapshot_id.in_([row.id for row in snapshots]),
-        ).group_by(Package.snapshot_id)
+        for snapshot_id, updates, security in db.query(HostImport.snapshot_id, HostImport.update_count, HostImport.security_count).filter(
+            HostImport.host_id == host.id, HostImport.snapshot_id.in_(shown))
     }
+    # Imports recorded without a summary are counted from their own rows.
+    counts.update({
+        snapshot_id: (updates, security)
+        for snapshot_id, _, updates, security in db.query(Package.snapshot_id, *_counts()).filter(
+            Package.host_id == host.id, Package.snapshot_id.in_([item for item in shown if item not in counts]),
+        ).group_by(Package.snapshot_id)
+    })
     rows: list[dict[str, object]] = []
     older = None
     first_shown = 0

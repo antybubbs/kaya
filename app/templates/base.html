@@ -97,7 +97,7 @@
     </details>
     {% endif %}
     {% if 'security_centre' in module_access %}
-    <details class="nav-group" data-sidebar-menu="security-centre"><summary><span class="nav-icon">{{ icon("shield-alert", "size-[18px]") }}</span><span class="nav-label">Security Centre</span></summary><div class="nav-children"><a class="nav-link" href="/security-centre"><span class="nav-label">Overview</span></a><a class="nav-link" href="/security-centre/patch-compliance"><span class="nav-label">Patch Compliance</span></a></div></details>
+    <details class="nav-group" data-sidebar-menu="security-centre"><summary><span class="nav-icon">{{ icon("shield-alert", "size-[18px]") }}</span><span class="nav-label">Security Centre</span></summary><div class="nav-children"><a class="nav-link" href="/security-centre"><span class="nav-label">Overview</span></a><a class="nav-link" href="/security-centre/patch-compliance"><span class="nav-label">Patch Compliance</span></a><a class="nav-link" href="/security-centre/vulnerabilities"><span class="nav-label">Vulnerabilities</span></a><a class="nav-link" href="/security-centre/threat-intelligence"><span class="nav-label">Threat Intelligence</span></a></div></details>
     {% endif %}
     {% if 'network_monitor' in module_access %}
     <details class="nav-group" data-sidebar-menu="monitoring">

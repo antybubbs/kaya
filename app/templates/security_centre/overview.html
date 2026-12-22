@@ -35,7 +35,9 @@
 
   {% if sync_message %}<div class="alert-info" role="status" data-sync-message>{{ icon("info", "size-4 shrink-0") }}<div>{{ sync_message }}</div></div>{% endif %}
 
-  {% if not integrations %}
+  {% if not integrations and intelligence.enabled %}
+  {% include "security_centre/_vulnerability_overview.html" %}
+  {% elif not integrations %}
   {{ guided_empty_state('shield-alert', 'Security Centre', 'No security sources configured', 'An administrator must configure and validate an approved source before Security Centre can display visibility data.', 'Security visibility is intentionally unavailable until an approved source is validated.', primary_url='/system/site-administration/security-centre' if user.role == 'admin' else none, primary_label='Open configuration' if user.role == 'admin' else none, guide_url='https://github.com/antybubbs/kaya/blob/main/docs/guides/security-centre.md') }}
   {% else %}
 
@@ -138,6 +140,8 @@
     </section>
   </div>
 
+  {% if intelligence.enabled %}{% include "security_centre/_vulnerability_overview.html" %}{% endif %}
+
   {% if total %}
   <div class="panel-split">
     <section class="card" aria-labelledby="sc-attention">
@@ -205,4 +209,4 @@
 </div>
 {% endblock %}
 
-{% block extra_scripts %}<script src="/static/js/security_centre_sync.js?v={{ asset_version }}" defer></script><script src="/static/js/security_centre.js?v={{ asset_version }}" defer></script>{% endblock %}
+{% block extra_scripts %}<script src="/static/js/security_centre_sync.js?v={{ asset_version }}" defer></script><script src="/static/js/security_centre_intelligence.js?v={{ asset_version }}" defer></script><script src="/static/js/security_centre.js?v={{ asset_version }}" defer></script>{% endblock %}

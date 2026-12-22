@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "security_centre/_macros.html" import chip %}
+{% from "security_centre/_vulnerabilities.html" import severity, exploited, fix_chip, versions, pager %}
 
 {% macro tile(icon_name, tone) %}<span class="grid size-8 shrink-0 place-items-center rounded-lg {{ tone }}">{{ icon(icon_name, "size-4") }}</span>{% endmacro %}
 {% macro known(value) %}{% if value is none or value == "" %}<span class="text-muted">Unknown</span>{% else %}{{ value }}{% endif %}{% endmacro %}
@@ -57,6 +58,7 @@
         ("security", "Security updates", counts.security if counts else none, host.is_current),
         ("other", "Other updates", counts.other if counts else none, false),
         ("installed", "Installed packages", counts.installed if counts else none, false),
+        ("vulnerabilities", "Vulnerabilities", vulnerability_count, host.is_current),
         ("history", "History", none, false),
       ] %}
       <a class="tab" id="sc-tab-{{ key }}" role="tab" aria-selected="{{ 'true' if tab == key else 'false' }}"{% if tab == key %} aria-controls="sc-panel"{% endif %} href="/security-centre/hosts/{{ host.id }}?tab={{ key }}">{{ label }}{% if badge is not none %}<span class="badge{% if alert and badge %} badge-bad{% endif %}">{{ badge }}</span>{% endif %}</a>
@@ -182,6 +184,36 @@
       {% endif %}
       {{ read_only() }}
       {% endif %}
+
+      {% elif tab == "vulnerabilities" %}
+      {% set found = vulnerabilities %}
+      {% if not intelligence.enabled %}
+      <div class="empty">{{ icon("shield-alert", "size-6") }}<span class="empty-title">Vulnerability intelligence is off</span><p>An administrator can turn it on in Site Administration.</p></div>
+      {% elif not intelligence.results_ready or not found or found.coverage == "waiting" %}
+      <div class="empty">{{ icon("clock", "size-6") }}<span class="empty-title">This host hasn't been checked yet</span><p>Results appear once the advisories for its system are imported and matched.</p></div>
+      {% elif found.coverage == "unsupported" %}
+      <div class="empty">{{ icon("circle-x", "size-6") }}<span class="empty-title">This system isn't supported</span><p class="max-w-lg">Kaya has no advisories for {{ host.os_label if host.os_known else "this system" }}, so it can't say whether this host is affected.</p></div>
+      {% elif found.coverage == "no_packages" %}{{ no_evidence() }}
+      {% else %}
+      <div class="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line px-5 py-4 text-sm text-muted max-sm:px-4"><span><strong class="text-strong">{{ "{:,}".format(found.identified) }}</strong> of {{ "{:,}".format(found.packages) }} packages are covered by {{ found.system }} advisories</span><span>Checked {{ local_time(found.matched_at, "short") }}</span>{% if not host.is_current %}<strong class="text-strong">Last known evidence.</strong>{% endif %}</div>
+      <p class="border-b border-line px-5 py-3 text-xs text-muted max-sm:px-4">{% if found.distribution == "ubuntu" %}Kaya can't see whether this host uses Ubuntu Pro or Livepatch. Fixes that need Ubuntu Pro are marked as such, whether or not the host has it, and a kernel patched by Livepatch still shows as behind until a newer kernel package is installed. {% endif %}PatchMon doesn't report which repository a package came from. Builds that are recognisably from another repository are only ever shown as potential, but one that uses the same package name and version numbering as {{ found.system }} is compared as if it came from {{ found.system }}.</p>
+      {% if found.kernel and found.kernel.fixed_version %}
+      <div class="border-b border-line px-5 py-4 max-sm:px-4"><div class="alert-warn">{{ icon("triangle-alert", "size-4 shrink-0") }}<div class="min-w-0 flex-1"><strong>The newest installed kernel is behind.</strong> {{ "{:,}".format(found.kernel.fixed_cves) }} CVEs have been fixed since: {{ versions(found.kernel.version, found.kernel.fixed_version) }}. They're counted here once, not listed one by one. Kaya can't see which installed kernel is running{% if found.distribution == "ubuntu" %}, or whether Livepatch has patched it{% endif %}.</div></div></div>
+      {% endif %}
+      <div class="flex flex-wrap items-center gap-3 px-5 pt-4 max-sm:px-4"><nav class="segmented" aria-label="Result">{% for key, label, count in [("affected", "Affected", found.counts.confirmed), ("potential", "Potential", found.counts.potential + found.counts.unknown), ("remediated", "Remediated", found.counts.remediated)] %}<a href="/security-centre/hosts/{{ host.id }}?tab=vulnerabilities&amp;show={{ key }}"{% if show == key %} class="active" aria-current="page"{% endif %}>{{ label }} ({{ count }})</a>{% endfor %}</nav></div>
+      {% if found.rows %}
+      <ul class="sc-vulns">{% for row in found.rows %}
+        <li class="sc-vuln">
+          <div class="sc-vuln-main"><div class="flex flex-wrap items-center gap-2"><a class="font-semibold" href="/security-centre/cves/{{ row.cve_id }}">{{ row.cve_id }}</a>{{ chip(row.display) }}{% if row.vulnerability and row.vulnerability.kev_added_on %}{{ exploited() }}{% endif %}</div>
+            {% if row.vulnerability %}<p class="text-sm">{{ row.vulnerability.title }}</p>{% endif %}
+            <dl class="sc-vuln-facts"><div><dt>Package</dt><dd><strong class="mono font-medium">{{ row.package }}</strong> {{ versions(row.installed, row.fixed) }}</dd></div><div><dt>Why</dt><dd class="text-muted">{{ row.reason }}</dd></div><div><dt>{{ "Resolved" if row.resolved_at else "First seen" }}</dt><dd class="text-muted">{{ local_time(row.resolved_at or row.first_seen_at, "short") }}</dd></div></dl></div>
+          <div class="sc-vuln-side">{% if row.vulnerability %}{{ severity(row.vulnerability.severity) }}{% endif %}{% if row.state in ["confirmed", "potential"] %}{{ fix_chip(row.fixed, row.needs_subscription) }}{% endif %}</div>
+        </li>{% endfor %}
+      </ul>
+      {{ pager(found.first, found.rows|length, found.total, found.page, found.pages, page_numbers, link) }}
+      {% else %}<div class="empty">{{ icon("shield-check" if show == "affected" else "list-checks", "size-6") }}<span class="empty-title">{{ {"affected": "No confirmed vulnerabilities", "potential": "No potential matches", "remediated": "Nothing remediated yet"}[show] }}</span><p class="max-w-lg">{% if show == "affected" %}Nothing is confirmed in the packages Kaya could check. {% if found.counts.potential %}See the potential matches too.{% endif %}{% elif show == "remediated" %}CVEs move here when a package is updated or removed.{% endif %}</p></div>{% endif %}
+      {% endif %}
+      {{ read_only() }}
 
       {% else %}
       {% if not history %}

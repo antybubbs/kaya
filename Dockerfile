@@ -20,8 +20,10 @@ RUN addgroup --system kaya \
     && adduser --system --ingroup kaya kaya \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
+        debian-archive-keyring \
         ffmpeg \
         gosu \
+        gpgv \
         iputils-ping \
         openssh-client \
         libpam-modules \

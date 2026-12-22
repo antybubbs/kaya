@@ -1,0 +1,73 @@
+{# Shared pieces for vulnerability pages. Every coloured mark also has text. #}
+{% from "security_centre/_macros.html" import chip %}
+
+{% macro severity(value, large=false) -%}
+<span class="sc-severity is-{{ value.key }}{% if large %} is-large{% endif %}">{% if value.score %}<strong>{{ value.score }}</strong> {% endif %}{{ value.label }}</span>
+{%- endmacro %}
+
+{% macro exploited() -%}<span class="chip chip-bad">{{ icon("flame", "size-3") }}Known exploited</span>{%- endmacro %}
+
+{% macro attribution() -%}
+<p class="text-xs text-muted">CVE records © The MITRE Corporation, used under the <a href="https://www.cve.org/Legal/TermsOfUse" target="_blank" rel="noopener noreferrer">CVE Terms of Use</a>. Ubuntu data © Canonical Ltd., under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>, changed into Kaya's format. Debian data from the <a href="https://security-tracker.debian.org/tracker/" target="_blank" rel="noopener noreferrer">Debian Security Tracker</a>. Known exploited data from <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener noreferrer">CISA</a>. All of it is provided without warranty.</p>
+{%- endmacro %}
+
+{% macro fix_chip(fixed, needs_subscription) -%}
+{% if fixed and needs_subscription %}<span class="chip chip-muted">{{ icon("lock", "size-3") }}Fix needs Ubuntu Pro</span>
+{%- elif fixed %}<span class="chip chip-good">{{ icon("package-check", "size-3") }}Fix available</span>
+{%- else %}<span class="chip chip-muted">{{ icon("clock", "size-3") }}No fix yet</span>{% endif %}
+{%- endmacro %}
+
+{% macro versions(installed, fixed) -%}
+<span class="mono wrap-anywhere">{{ installed or "Unknown" }}</span>{% if fixed %} <span class="text-muted" aria-hidden="true">→</span><span class="sr-only">, fixed in </span> <span class="mono wrap-anywhere">{{ fixed }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro stat(label, icon_name, tone, value, unit="", note="", href="", active=false) %}
+{% set tag = "a" if href else "div" %}
+<{{ tag }} class="stat{% if href %} sc-quick no-underline{% if active %} is-active{% endif %}{% endif %}"{% if href %} href="{{ href }}"{% if active %} aria-current="true"{% endif %}{% endif %}>
+  <span class="flex items-center gap-2.5"><span class="grid size-8 shrink-0 place-items-center rounded-lg {{ tone }}">{{ icon(icon_name, "size-4") }}</span><span class="stat-label">{{ label }}</span></span>
+  <span class="stat-value">{{ "{:,}".format(value) if value is number else value }}{% if unit %} <span class="text-sm font-medium text-muted">{{ unit }}</span>{% endif %}</span>
+  <span class="stat-note block">{{ note }}</span>
+</{{ tag }}>
+{% endmacro %}
+
+{% macro severity_chart(summary) %}
+{% if summary.affected %}
+<div class="sc-bar" role="img" aria-label="{% for item in summary.severities %}{{ item.label }}: {{ item.count }}{{ '' if loop.last else ', ' }}{% endfor %}">{% for item in summary.severities if item.count %}<span class="sc-bar-{{ item.key }}" style="width: {{ "%.1f"|format(item.percent) }}%"></span>{% endfor %}</div>
+<div class="sc-legend">{% for item in summary.severities %}<a href="/security-centre/vulnerabilities?severity={{ item.key }}"><span class="sc-dot sc-bar-{{ item.key }}"></span><span>{{ item.label }}</span><span class="sc-legend-count">{{ "{:,}".format(item.count) }}</span>{{ icon("chevron-right", "size-3.5 text-faint") }}</a>{% endfor %}</div>
+{% else %}<p class="text-sm text-muted">No confirmed vulnerabilities to chart.</p>{% endif %}
+{% endmacro %}
+
+{# Progress of background updates. security_centre_intelligence.js keeps it current; without it, refresh the page. #}
+{% macro progress(state, url) %}
+{% set active = state.active %}
+<div class="well grid gap-2 px-4 py-3.5 text-sm" data-intelligence-progress="{{ url }}" role="group" aria-label="Background update"{% if not active and not state.waiting %} hidden{% endif %}>
+  <div class="flex flex-wrap items-center gap-2 font-medium text-strong">{{ icon("loader-circle", "size-4 shrink-0 animate-spin text-accent motion-reduce:animate-none") }}<span data-progress-title>{% if active %}{{ active.label }}: {{ active.phase|lower }}{% else %}An update is queued{% endif %}</span></div>
+  <div class="sc-progress{% if active and active.total %} is-measured{% endif %}" data-progress-bar><span{% if active and active.total %} style="width: {{ "%.1f"|format(100 * active.done / active.total) }}%"{% endif %}></span></div>
+  <span class="text-xs text-muted"><span data-progress-detail>{% if active %}Started {{ active.started }}.{% else %}It normally starts within a few seconds.{% endif %}</span> You can keep using Kaya.<noscript> Refresh this page to check progress.</noscript></span>
+</div>
+{% endmacro %}
+
+{% macro problems(state) %}
+{% for item in state.problems %}
+<div class="alert-warn" role="status">{{ icon("triangle-alert", "size-4 shrink-0") }}<div class="min-w-0 flex-1"><strong>{{ item.label }} {{ "couldn't be updated" if item.state == "failing" else "is out of date" }}.</strong> {% if item.error %}{{ item.error }}. {% endif %}{% if item.is_ready %}The last complete copy, from {{ local_time(item.last_success_at, "short", "earlier") }}, is still in use.{% else %}It hasn't been imported yet.{% endif %}{% if item.next_due_at and item.state == "failing" %} Kaya will retry {{ local_time(item.next_due_at, "short") }}.{% endif %}</div></div>
+{% endfor %}
+{% endmacro %}
+
+{% macro local_time(value, format='datetime', fallback='-') -%}
+{% if value %}<time data-utc-time="{{ value.isoformat() }}Z" data-time-format="{{ format }}">{{ value.strftime('%Y-%m-%d %H:%M') }}</time>{% else %}{{ fallback }}{% endif %}
+{%- endmacro %}
+
+{% macro turned_off(is_admin) %}
+<section class="card"><div class="empty">{{ icon("shield-alert", "size-6") }}<span class="empty-title">Vulnerability intelligence is off</span><p class="max-w-lg">When it's on, Kaya downloads public advisories and checks your packages against them locally. {% if is_admin %}Turn it on in Site Administration.{% else %}An administrator can turn it on in Site Administration.{% endif %}</p>{% if is_admin %}<a class="btn-primary btn-sm" href="/system/site-administration/security-centre#vulnerability-intelligence">Open settings</a>{% endif %}</div></section>
+{% endmacro %}
+
+{% macro pager(first, shown, total, page, pages, numbers, link) %}
+<div class="sc-pager">
+  <span>{{ first }}–{{ first + shown - 1 }} of {{ "{:,}".format(total) }}</span>
+  <nav class="sc-pages" aria-label="Pages">
+    {% if page > 1 %}<a href="{{ link(page=page - 1) }}" aria-label="Previous page" rel="prev">{{ icon("chevron-left", "size-4") }}</a>{% endif %}
+    {% for value in numbers %}{% if value is none %}<span aria-hidden="true">…</span>{% else %}<a href="{{ link(page=value) }}" aria-label="Page {{ value }}"{% if value == page %} aria-current="page"{% endif %}>{{ value }}</a>{% endif %}{% endfor %}
+    {% if page < pages %}<a href="{{ link(page=page + 1) }}" aria-label="Next page" rel="next">{{ icon("chevron-right", "size-4") }}</a>{% endif %}
+  </nav>
+</div>
+{% endmacro %}

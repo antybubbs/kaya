@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 from datetime import datetime, timedelta
 import http.client
 import ipaddress
@@ -17,12 +18,13 @@ import time
 from urllib.parse import urlencode, urlsplit
 from uuid import UUID
 
-from sqlalchemy import case, exists, select, update
+from sqlalchemy import case, exists, func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.security import decrypt_secret, encrypt_secret
 from app.models.models import (
     SecurityCentrePatchMonHost,
+    SecurityCentrePatchMonHostImport,
     SecurityCentrePatchMonPackage,
     SecurityCentrePatchMonSnapshot,
     SecurityCentreConfiguration,
@@ -303,6 +305,69 @@ def _parse_datetime(value: object) -> datetime | None:
         return datetime.fromisoformat(value.replace("Z", "+00:00")).replace(tzinfo=None)
     except ValueError:
         return None
+
+
+def _package_rows(provider_id: str, packages: list[dict]) -> list[dict]:
+    rows = []
+    for package in packages:
+        name = _text(package, "name", "package_name", limit=255)
+        if not name:
+            continue
+        rows.append({
+            "package_name": name,
+            "installed_version": _text(package, "installed_version", "current_version", limit=255),
+            "available_version": _text(package, "available_version", "new_version", limit=255),
+            "package_type": _text(package, "type", "package_type", limit=80),
+            "is_security_update": _security_update(package),
+            # PatchMon's per-package check time isn't kept: it changes on every report, and the host's own time says the same.
+            "evidence_json": _json_document({
+                "source": "patchmon",
+                "provider_host_id": provider_id,
+                "needs_update": _needs_update(package),
+                "is_security_update": _security_update(package),
+            }, limit=1000, label="package evidence"),
+        })
+    rows.sort(key=lambda row: json.dumps(row, sort_keys=True))
+    return rows
+
+
+def _save_packages(db: Session, snapshot_id: int, host_id: int, provider_id: str, packages: list[dict]) -> None:
+    """Store a host's packages, or point to the previous import's copy when nothing about them changed."""
+    rows = _package_rows(provider_id, packages)
+    if not rows:
+        return  # no package evidence for this host in this import, as before
+    digest = hashlib.sha256(json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    previous = db.query(SecurityCentrePatchMonHostImport).filter_by(host_id=host_id).order_by(
+        SecurityCentrePatchMonHostImport.snapshot_id.desc()).first()
+    updates = sum('"needs_update":true' in row["evidence_json"] for row in rows)
+    security = sum('"needs_update":true' in row["evidence_json"] and row["is_security_update"] for row in rows)
+    holder = snapshot_id
+    if previous is not None and previous.inventory_digest == digest:
+        holder = previous.packages_snapshot_id
+    else:
+        db.add_all(SecurityCentrePatchMonPackage(snapshot_id=snapshot_id, host_id=host_id, **row) for row in rows)
+    db.add(SecurityCentrePatchMonHostImport(
+        snapshot_id=snapshot_id, host_id=host_id, packages_snapshot_id=holder, inventory_digest=digest,
+        package_count=len(rows), update_count=updates, security_count=security,
+    ))
+
+
+def keep_shared_packages(db: Session, expiring: list[int]) -> None:
+    """Before imports are deleted, move package rows that newer imports still use to the oldest of those imports."""
+    if not expiring:
+        return
+    link = SecurityCentrePatchMonHostImport
+    shared = db.query(link.packages_snapshot_id, link.host_id, func.min(link.snapshot_id)).filter(
+        link.packages_snapshot_id.in_(expiring), link.snapshot_id.notin_(expiring),
+    ).group_by(link.packages_snapshot_id, link.host_id).all()
+    for old, host_id, heir in shared:
+        db.execute(update(SecurityCentrePatchMonPackage).where(
+            SecurityCentrePatchMonPackage.snapshot_id == old, SecurityCentrePatchMonPackage.host_id == host_id,
+        ).values(snapshot_id=heir))
+        db.execute(update(link).where(
+            link.packages_snapshot_id == old, link.host_id == host_id, link.snapshot_id.notin_(expiring),
+        ).values(packages_snapshot_id=heir))
+    db.flush()
 
 
 def _security_update(row: dict) -> bool:
@@ -662,26 +727,7 @@ def sync_patchmon_source(db: Session, source_id: int, worker_id: str) -> dict[st
             host.last_seen_at = row.get("last_update")
             host.last_synced_at = now
             db.flush()
-            for package in packages:
-                name = _text(package, "name", "package_name", limit=255)
-                if not name:
-                    continue
-                db.add(SecurityCentrePatchMonPackage(
-                    snapshot_id=snapshot.id,
-                    host_id=host.id,
-                    package_name=name,
-                    installed_version=_text(package, "installed_version", "current_version", limit=255),
-                    available_version=_text(package, "available_version", "new_version", limit=255),
-                    package_type=_text(package, "type", "package_type", limit=80),
-                    is_security_update=_security_update(package),
-                    evidence_json=_json_document({
-                        "source": "patchmon",
-                        "provider_host_id": provider_id,
-                        "needs_update": _needs_update(package),
-                        "is_security_update": _security_update(package),
-                        "last_checked": package.get("last_checked").isoformat() if package.get("last_checked") else None,
-                    }, limit=1000, label="package evidence"),
-                ))
+            _save_packages(db, snapshot.id, host.id, provider_id, packages)
         snapshot.host_count = len(rows)
         snapshot.outdated_count = sum(update_counts) if all(value is not None for value in update_counts) else None
         snapshot.security_update_count = sum(security_counts) if all(value is not None for value in security_counts) else None
@@ -697,10 +743,12 @@ def sync_patchmon_source(db: Session, source_id: int, worker_id: str) -> dict[st
             missing.reporting_state = "stale"
             missing.effective_status = "inactive"
         cutoff = _retention_cutoff(db, now)
-        for old in db.query(SecurityCentrePatchMonSnapshot).filter(
+        expired = db.query(SecurityCentrePatchMonSnapshot).filter(
             SecurityCentrePatchMonSnapshot.source_id == source_id,
             SecurityCentrePatchMonSnapshot.completed_at < cutoff,
-        ).all():
+        ).all()
+        keep_shared_packages(db, [old.id for old in expired])
+        for old in expired:
             db.delete(old)
         if not complete_lease(db, lease, checkpoint_cursor=str(snapshot.id)):
             return _fenced(db, lease)

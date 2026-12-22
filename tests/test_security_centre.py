@@ -299,6 +299,7 @@ def test_security_centre_configuration_is_reachable_from_site_administration():
     assert "/system/site-administration/security-centre" not in admin
     assert "{% if 'security_centre' in module_access %}" in sidebar
     assert 'href="/security-centre"><span class="nav-label">Overview</span></a>' in sidebar
-    for path in ("/security-centre/threats-events", "/security-centre/vulnerabilities", "/security-centre/asset-security"):
+    assert "/security-centre/vulnerabilities" in sidebar and "/security-centre/threat-intelligence" in sidebar
+    for path in ("/security-centre/threats-events", "/security-centre/asset-security"):
         assert path not in sidebar
     assert "/security-centre/patch-compliance" in sidebar

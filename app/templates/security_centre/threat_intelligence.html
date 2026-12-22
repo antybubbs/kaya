@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "security_centre/_macros.html" import chip %}
+{% from "security_centre/_vulnerabilities.html" import attribution, severity, exploited, stat, progress, problems, turned_off, pager %}
+
+{% block content %}
+<div class="page-stack">
+  <div class="page-header"><div class="min-w-0 flex-1 basis-80"><h1 class="page-title">Threat Intelligence</h1><p class="page-desc">Newly published CVEs, and those known to be exploited anywhere in the world. Being listed here doesn't mean that you're affected or were attacked.</p></div>
+    {% if intelligence.main.last_success %}<div class="page-actions"><span class="text-sm text-muted">Updated {{ intelligence.main.last_success }}</span></div>{% endif %}</div>
+
+  {% if not intelligence.enabled %}{{ turned_off(user.role == "admin") }}
+  {% else %}
+  {{ problems(intelligence) }}
+  {% if intelligence.active or not intelligence.catalogue_ready %}{{ progress(intelligence, "/security-centre/intelligence/status") }}{% endif %}
+
+  {% if not intelligence.catalogue_ready %}
+  <section class="card"><div class="empty">{{ icon("clock", "size-6") }}<span class="empty-title">The catalogue is being built</span><p class="max-w-lg">Published CVEs appear when the first import is complete. It's a large download, so allow up to half an hour on a slow connection or a small server.</p></div></section>
+  {% else %}
+  {% if not intelligence.inventory %}<div class="alert-info" role="status">{{ icon("info", "size-4 shrink-0") }}<div class="min-w-0 flex-1"><strong>No inventory is connected.</strong> Kaya can't tell which of these affect you.</div>{% if user.role == "admin" %}<a class="btn-secondary btn-sm" href="/system/site-administration/security-centre">Connect PatchMon</a>{% endif %}</div>{% endif %}
+
+  <div class="panel-split">
+    <section class="card" aria-labelledby="ti-chart"><div class="card-header"><div><h2 class="card-title" id="ti-chart">Published in the last 14 days</h2><p class="card-desc">All products, whether or not you use them.</p></div><div class="ml-auto flex gap-4 text-xs text-muted"><span class="inline-flex items-center gap-1.5"><span class="sc-dot sc-bar-high"></span>Critical or high</span><span class="inline-flex items-center gap-1.5"><span class="sc-dot sc-bar-unscored"></span>Other</span></div></div>
+      <div class="card-body"><ol class="sc-days">{% for item in daily %}<li><span class="sr-only">{{ item.day.strftime("%d %B") }}: {{ item.total }} published, {{ item.severe }} critical or high</span><span class="sc-day-bar" aria-hidden="true" title="{{ item.total }} published, {{ item.severe }} critical or high" style="height: {{ "%.1f"|format(item.height) }}%"><span style="height: {{ "%.1f"|format(100 * item.severe / item.total if item.total else 0) }}%"></span></span><span class="sc-day-label" aria-hidden="true">{{ item.day.day }}</span></li>{% endfor %}</ol></div></section>
+    <section class="card" aria-labelledby="ti-you"><div class="card-header"><div><h2 class="card-title" id="ti-you">How this relates to you</h2><p class="card-desc">Compared with your hosts, inside Kaya.</p></div></div>
+      <div class="card-body">{% if summary %}<div class="sc-legend">
+        <a href="/security-centre/vulnerabilities"><span class="dot dot-bad"></span><span>Affect your hosts</span><span class="sc-legend-count">{{ "{:,}".format(summary.affected) }}</span>{{ icon("chevron-right", "size-3.5 text-faint") }}</a>
+        <a href="/security-centre/vulnerabilities?show=potential"><span class="dot dot-warn"></span><span>Potential matches</span><span class="sc-legend-count">{{ "{:,}".format(summary.potential) }}</span>{{ icon("chevron-right", "size-3.5 text-faint") }}</a>
+        <a href="/security-centre/vulnerabilities?show=open&amp;exploited=1"><span class="dot dot-bad"></span><span>Known exploited, affecting or potentially affecting you</span><span class="sc-legend-count">{{ summary.exploited + summary.exploited_potential }}</span>{{ icon("chevron-right", "size-3.5 text-faint") }}</a>
+        <a href="/security-centre/threat-intelligence?list=exploited"><span class="dot"></span><span>Known exploited, worldwide</span><span class="sc-legend-count">{{ "{:,}".format(exploited_total) }}</span>{{ icon("chevron-right", "size-3.5 text-faint") }}</a>
+      </div>{% else %}<p class="text-sm text-muted">{% if intelligence.inventory %}Your hosts are still being checked.{% else %}Connect an inventory to see which CVEs match your hosts.{% endif %} {{ "{:,}".format(exploited_total) }} CVEs are known to be exploited worldwide.</p>{% endif %}</div></section>
+  </div>
+
+  <section class="card" aria-label="CVEs">
+    <div class="tabs sc-tabs" role="tablist" aria-label="CVE lists">{% for key, label in [("recent", "Recently published"), ("exploited", "Known exploited")] %}<a class="tab" role="tab" aria-selected="{{ 'true' if filters.list == key else 'false' }}" href="/security-centre/threat-intelligence{{ '' if key == 'recent' else '?list=exploited' }}">{{ label }}</a>{% endfor %}</div>
+    <form class="sc-toolbar" method="get" action="/security-centre/threat-intelligence">
+      {% if filters.list != "recent" %}<input type="hidden" name="list" value="{{ filters.list }}">{% endif %}
+      <div class="field sc-toolbar-search"><label class="field-label" for="ti-q">Search</label><input id="ti-q" type="search" name="q" maxlength="120" value="{{ filters.q }}" placeholder="CVE, notice or words in the description" autocomplete="off"></div>
+      <div class="field"><label class="field-label" for="ti-relation">Your hosts</label><select id="ti-relation" name="relation" data-auto-submit{% if not intelligence.results_ready %} disabled title="Needs a checked inventory"{% endif %}><option value="">Any relation</option>{% for key, label in [("affected", "Affects you"), ("potential", "Potential match"), ("none", "No local match found")] %}<option value="{{ key }}"{% if filters.relation == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="field"><label class="field-label" for="ti-severity">Severity</label><select id="ti-severity" name="severity" data-auto-submit><option value="">Any severity</option>{% for key, item in severities.items() %}<option value="{{ key }}"{% if filters.severity == key %} selected{% endif %}>{{ item.label }}</option>{% endfor %}</select></div>
+      <div class="field"><label class="field-label" for="ti-days">{{ "Added" if filters.list == "exploited" else "Published" }}</label><select id="ti-days" name="days" data-auto-submit><option value="">Any time</option>{% for value in days %}<option value="{{ value }}"{% if filters.days == value %} selected{% endif %}>Last {{ value }} days</option>{% endfor %}</select></div>
+      <div class="field"><label class="field-label" for="ti-sort">Sort by</label><select id="ti-sort" name="sort" data-auto-submit><option value="published">Newest first</option><option value="severity"{% if filters.sort == "severity" %} selected{% endif %}>Severity</option></select></div>
+      <noscript><button class="btn-secondary btn-sm" type="submit">Apply</button></noscript>
+    </form>
+    <div class="sc-result-line"><span role="status"><strong class="text-strong">{{ "{:,}".format(total) }}</strong> CVE{{ "" if total == 1 else "s" }}</span>{% if has_filters %}<a class="btn-ghost btn-sm ml-auto" href="/security-centre/threat-intelligence{{ '' if filters.list == 'recent' else '?list=exploited' }}">{{ icon("x", "size-4") }}Clear filters</a>{% endif %}</div>
+    {% if rows %}
+    <ul class="sc-vulns">{% for row in rows %}
+      <li class="sc-vuln">
+        <div class="sc-vuln-main">
+          <div class="flex flex-wrap items-center gap-2"><a class="font-semibold" href="/security-centre/cves/{{ row.cve_id }}">{{ row.cve_id }}</a>{{ chip(row.relation_display) }}{% if row.kev_added_on %}{{ exploited() }}{% endif %}{% if row.is_rejected %}<span class="chip chip-muted">{{ icon("circle-x", "size-3") }}Rejected</span>{% endif %}</div>
+          <p class="text-sm">{{ row.title }}</p>
+          <p class="text-xs text-muted">{% if row.kev_added_on and filters.list == "exploited" %}Added by CISA {{ row.kev_added_on.strftime("%d %b %Y") }}{% if row.published_at %} · {% endif %}{% endif %}{% if row.published_at %}Published {{ local_time(row.published_at, "short") }}{% endif %}{% if row.affected_hosts %} · affects {{ row.affected_hosts }} host{{ "" if row.affected_hosts == 1 else "s" }}{% elif row.kernel_hosts %} · in the kernel of {{ row.kernel_hosts }} host{{ "" if row.kernel_hosts == 1 else "s" }}{% endif %}</p>
+        </div>
+        <div class="sc-vuln-side">{{ severity(row.severity) }}{% if row.severity.source %}<span class="text-xs text-muted">{{ row.severity.source }}</span>{% endif %}</div>
+      </li>{% endfor %}
+    </ul>
+    {{ pager(first, rows|length, total, page, pages, page_numbers, link) }}
+    {% else %}<div class="empty">{{ icon("search", "size-6") }}<span class="empty-title">No CVEs match</span><p class="max-w-lg">Try fewer words or clear the filters.{% if intelligence.main.key == "cve_list" %} The catalogue may not include older CVEs for products outside your distributions.{% endif %}</p><a class="btn-secondary btn-sm" href="/security-centre/threat-intelligence">Clear filters</a></div>{% endif %}
+  </section>
+  {{ attribution() }}
+  {% endif %}{% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}<script src="/static/js/security_centre.js?v={{ asset_version }}" defer></script><script src="/static/js/security_centre_intelligence.js?v={{ asset_version }}" defer></script>{% endblock %}

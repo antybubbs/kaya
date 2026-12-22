@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.db.session import Base
-from app.models.models import SecurityCentrePatchMonHost, SecurityCentrePatchMonPackage, SecurityCentreSource
+from app.models.models import SecurityCentrePatchMonHost, SecurityCentrePatchMonHostImport, SecurityCentrePatchMonPackage, SecurityCentreSource
 from app.core.security import encrypt_secret
 from app.services.patchmon import (
     PatchMonClient,
@@ -196,7 +196,9 @@ def test_patchmon_sync_is_idempotent_and_persists_bounded_evidence(db, monkeypat
     second = sync_patchmon_source(db, source.id, "test-worker-2")
     assert second["status"] == "complete"
     assert db.query(SecurityCentrePatchMonHost).filter_by(provider_host_id="550e8400-e29b-41d4-a716-446655440000").count() == 1
-    assert db.query(SecurityCentrePatchMonPackage).count() == 2
+    # The package list didn't change, so the second import refers to the first one's rows instead of copying them.
+    assert db.query(SecurityCentrePatchMonPackage).count() == 1
+    assert db.query(SecurityCentrePatchMonHostImport).count() == 2
     assert db.get(SecurityCentreSource, source.id).last_success_at is not None
 
 

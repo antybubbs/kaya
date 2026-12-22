@@ -74,6 +74,8 @@ Major tables:
 - `backup_records`
 - `backup_jobs`
 - `audit_logs`
+- Security Centre tables, listed with what each holds and which can be downloaded
+  again in [Security Centre](modules/security-centre.md#data)
 
 ## Key Relationships
 

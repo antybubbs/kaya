@@ -20,3 +20,76 @@ Credentials are encrypted at rest and are never shown again. **Replace credentia
 The integration consumes the documented PatchMon host and package response shape: host update and reboot fields and counts are top-level host properties, while package evidence uses explicit `needs_update` and `is_security_update` booleans. Unsupported or incomplete responses fail closed and are recorded as redacted integration errors; a missing count is shown as unknown rather than zero. Polling remains disabled until Security Centre is active and the source has been successfully validated. A restored database requires revalidation before polling resumes. Each PatchMon request is limited to 30 seconds and a whole import to two minutes. After a failure Kaya retries by itself, waiting 1, 2, 4, 8 and then 16 minutes between attempts; **Synchronise now** skips the wait. Failed attempts are deleted after the same retention period as other evidence. Module pages show only a short summary, such as **Couldn't reach PatchMon** or **Credential rejected**; the detail is in Site Administration. The UI also shows the last successful synchronisation and integration health.
 
 Security Centre access is a separate per-user module permission; administrator status alone does not grant module access. While the module is inactive, administrators who open it see setup guidance and other users are refused. PatchMon hosts are retained as read-only evidence. The **Overview** lists up to eight hosts that need attention: security updates first, then hosts without current evidence, then other updates. Its charts and **View all** link open the matching **Patch Compliance** filter. **Patch Compliance** lists every host in the same priority order. Search by name, hostname or IP address; filter by host group, operating system, patch status, reporting state or reboot required; and select a column heading to sort. Filters and sorting stay in place as you change page. **Export CSV** downloads every host that matches the current filters, not just the page on screen, and each export is recorded in the audit log. Asset names appear only for users with Asset Manager access; other users see **Mapped** or **Not mapped**. Unknown or stale provider data is shown as unknown or stale, not as a clean result. A host page shows its summary, security updates, other updates, installed packages and import history in separate tabs. **History** covers up to 20 recent imports that Kaya still retains. Failed imports in a row share one entry, which gives the number of attempts and a short reason. A failed import never changes the last successful evidence, and Kaya keeps only its times and reason. PatchMon supplies a package category but not the repository an update comes from. Asset Manager associations are never automatic: an administrator with Asset Manager permission must explicitly select an existing asset from the host detail page. Kaya does not install agents, change PatchMon state, or execute package updates.
+
+## Vulnerabilities and threat intelligence
+
+Security Centre can download public security advisories and check your packages against them. This happens inside Kaya: it downloads public files and sends nothing about your hosts or packages. Kaya reports problems but never installs updates or scans hosts.
+
+### Turn it on
+
+1. Open **System Settings → Site Administration → Module Settings → Security Centre** and find **Vulnerability intelligence**.
+2. Read the note about downloads and disk space, then turn on the switch.
+3. If Security Centre isn't active yet, choose **Activate Security Centre**. Updates start within a few seconds.
+4. Give users the Security Centre permission in **Team → Users**.
+
+PatchMon isn't required. Without it you can browse published CVEs, but Kaya can't tell which ones affect you. To check your own hosts, connect PatchMon as described above. Do that first if you can: when a new Ubuntu or Debian release appears in your inventory, Kaya repeats the large CVE download once, to add older CVEs for that release.
+
+The first update downloads up to 800 MB and can take from a few minutes to half an hour. Results for your hosts appear first; descriptions and severity scores follow. You can keep using Kaya, and an interrupted import continues where it stopped.
+
+### Choose what to download
+
+Under **Sources and schedule** you can turn individual sources off, set how often they are checked, and choose which CVEs to keep:
+
+- **Recent and relevant** (recommended) keeps the last two years, everything known to be exploited, and every CVE that your distributions track.
+- **Every CVE** keeps about 450,000 records.
+- **Last month onwards** skips the large first download. Choose it before activating Security Centre. Older CVEs still get results, but may have no severity score.
+
+Kaya picks Ubuntu or Debian advisories by itself, for the releases in your inventory.
+
+### Read the results
+
+**Vulnerabilities** lists CVEs in your own hosts' packages, with those you should deal with first at the top. **Threat Intelligence** lists newly published and known exploited CVEs, whether or not they affect you. Select a CVE to see each host's result and the evidence for it.
+
+| Result | Meaning |
+|---|---|
+| **Affected** | The installed version is affected, and Kaya can tell that the package is installed |
+| **Potentially affected** | The version is affected, but something can't be proved. The reason is shown |
+| **Remediated** | It was affected, and the package has since been updated or removed |
+| **Not affected** | The installed version has the fix, or the distribution says it isn't affected |
+| **Not enough evidence** | Kaya can't check this host any more, for example after an upgrade to an unsupported release |
+
+Things to know:
+
+- **Fix available** is separate from the result. A CVE can affect you before a fix exists.
+- **Potentially affected** often means that PatchMon can't show whether a package is still installed. It also lists packages that were removed but left configuration behind. To clear these on a host, run `sudo apt purge '~c'` after checking what it would remove.
+- **Known exploited** means attackers have used the CVE somewhere. It isn't evidence that you were attacked.
+- **Not scored** means that nobody has published a severity score. It doesn't mean low severity.
+- **Kernels** appear once per host, because an older kernel can lack thousands of fixes. Restart after a kernel update: Kaya can't see which one is running.
+- These numbers are different CVEs. The update counts on Overview and Patch Compliance are packages, so the two don't match.
+- **No local match found** isn't proof that you're safe. Kaya checks packages from supported Ubuntu and Debian releases, not containers, Snap packages, appliances or software installed another way.
+- **Packages from other repositories,** such as a PPA or a vendor's own repository, are compared with Ubuntu's or Debian's advisories. PatchMon doesn't say where a package came from. When the version shows it was built elsewhere, an older one is only ever **Potentially affected**, never confirmed, and a newer one shows nothing even if the vendor has its own fix to install. A vendor package that uses Ubuntu's or Debian's own name and numbering can't be told apart.
+- **Ubuntu Pro and Livepatch** aren't visible to Kaya. Fixes that need Ubuntu Pro are marked **Fix needs Ubuntu Pro**, whether or not the host has it. A kernel patched by Livepatch still shows as behind until a newer kernel package is installed and the host restarts.
+
+Supported systems are Ubuntu 22.04, 24.04, 26.04 and 26.10, and Debian 12 and 13. Others are shown as unsupported. Results for Ubuntu 22.04 and 24.04 and Debian 12 have been checked against official data on real systems; the newer releases use the same data and rules but haven't been checked that way yet.
+- **While data is downloading again,** after it was removed or a backup was restored, hosts show as waiting and existing results stay as they were. Nothing is marked fixed because data is missing.
+
+### If something goes wrong
+
+- **A source is failing.** The settings page shows why. Kaya keeps using the last complete copy and retries by itself, waiting from 5 minutes up to 4 hours. **Update now** skips the wait.
+- **Not enough free disk space.** The first import needs about 1 GB free in Kaya's data folder while it runs.
+- **Waiting for the background worker.** Check Kaya's service logs.
+- **"Kaya can't check this source's signature on this system".** Debian's package index is used only after Debian's signature is verified, which needs the `gpgv` program and Debian's archive keyring. Both are in Kaya's container image. On other installations, install the `gpgv` and `debian-archive-keyring` packages.
+- **"The source's signed index has expired" or "an older signed index than before".** A Debian mirror or proxy sent out-of-date files. Kaya keeps the last good copy and retries. If it persists, check the server's clock and any proxy in between.
+- **After restoring a backup,** activate Security Centre again. Kaya then checks every source. If the backup left out the downloaded data, Kaya downloads it again by itself within ten minutes of activation and keeps your results' history.
+
+Turning vulnerability intelligence off stops updates and hides the results. Data already downloaded is kept, and is included in database backups.
+
+### Remove downloaded data
+
+To free the space, turn vulnerability intelligence off, then choose **Remove downloaded data** in the same panel and confirm. Kaya deletes the CVE catalogue, the distribution advisories and the results worked out from them. Your settings, each source's schedule, your hosts and the history of every result are kept. Turning intelligence on again downloads everything again, up to 800 MB.
+
+### Package history
+
+Kaya stores a host's package list again only when it changes, so hourly imports no longer fill the database. History and compliance figures are unchanged. Older history saved before this change is removed by the normal retention setting; your administrator can remove it sooner with `scripts/compact_patchmon_history.py`, after taking a backup.
+
+Data comes from the CVE Program, CISA, Canonical (CC BY-SA 4.0) and the Debian Security Team. See [sources and licences](../modules/vulnerability-intelligence.md#sources-and-licences).

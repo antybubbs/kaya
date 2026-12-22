@@ -27,6 +27,12 @@
   .sc-bar-other { @apply bg-warn; }
   .sc-bar-ok { @apply bg-good; }
   .sc-bar-unknown { @apply bg-faint; }
+  .sc-bar-critical { @apply bg-bad-strong; }
+  .sc-bar-high { @apply bg-bad; }
+  .sc-bar-medium { @apply bg-warn; }
+  .sc-bar-low { @apply bg-info; }
+  .sc-bar-unscored { @apply bg-faint; }
+  .sc-dot { @apply inline-block size-2.5 shrink-0 rounded-sm; }
 
   /* freshness strip, shown only while evidence is current */
   .sc-freshness { @apply flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line bg-panel px-4 py-2.5 text-sm text-muted; }
@@ -122,6 +128,42 @@
   .sc-step-mark { @apply grid size-7 shrink-0 place-items-center rounded-full border border-line text-xs font-semibold text-muted; }
   .sc-step-mark.is-done { @apply border-good-line bg-good-soft text-good-text; }
   @media (min-width: 1180px) { .sc-checklist { @apply sticky top-20; } }
+
+  /* vulnerability lists: one stacked item per CVE at every width */
+  .sc-vulns { @apply divide-y divide-divider; }
+  .sc-vuln { @apply grid gap-3 px-5 py-4 max-sm:px-4 sm:grid-cols-[minmax(0,1fr)_auto]; }
+  .sc-vuln-main { @apply grid min-w-0 content-start gap-1.5; }
+  .sc-vuln-side { @apply flex flex-wrap items-center gap-2 sm:max-w-44 sm:flex-col sm:items-end sm:text-right; }
+  .sc-vuln-facts { @apply mt-1 grid gap-1 text-xs; }
+  .sc-vuln-facts > div { @apply grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2; }
+  .sc-vuln-facts dt { @apply text-muted; }
+  .sc-vuln-facts dd { @apply min-w-0 wrap-anywhere; }
+  .sc-severity { @apply inline-flex items-baseline gap-1 rounded-md border border-line bg-raised px-2 py-0.5 text-xs font-medium text-muted; }
+  .sc-severity strong { @apply text-sm font-semibold tabular-nums; }
+  .sc-severity:is(.is-critical, .is-high) { @apply border-bad-line bg-bad-soft text-bad-text; }
+  .sc-severity.is-medium { @apply border-warn-line bg-warn-soft text-warn-text; }
+  .sc-host-rank { @apply -mx-2 grid gap-1.5 rounded-lg px-2 py-1.5 text-fg no-underline hover:bg-raised hover:text-fg; }
+  .sc-coverage > div { @apply grid-cols-[minmax(0,1fr)_auto] items-start gap-4 py-2 sm:grid-cols-[minmax(0,1fr)_auto]; }
+  .sc-coverage dd { @apply text-right; }
+
+  /* new CVEs per day */
+  .sc-days { @apply flex h-36 items-end gap-1.5; }
+  .sc-days > li { @apply flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5; }
+  .sc-day-bar { @apply flex w-full max-w-8 flex-col justify-end overflow-hidden rounded-sm bg-faint; min-height: 2px; }
+  .sc-day-bar > span { @apply block w-full bg-bad; }
+  .sc-day-label { @apply text-xs text-muted tabular-nums; }
+
+  /* intelligence sources in Site Administration */
+  .sc-feed { @apply flex flex-wrap items-start gap-3 border-b border-line px-5 py-4 last:border-b-0 max-sm:px-4; }
+  .sc-choice { @apply flex items-start gap-3 rounded-lg border border-line p-3; }
+  .sc-choice:has(input:checked) { @apply border-accent; }
+  .sc-choice input { @apply mt-1; }
+  .sc-interval { @apply w-44; }
+  .sc-toolbar.is-narrow { @apply grid-cols-2; }
+  .sc-toolbar.is-narrow > .sc-toolbar-search { @apply col-span-full; }
+  @media (min-width: 1500px) {
+    .sc-toolbar.is-narrow { @apply grid-cols-4; }
+  }
 
   /* host lists: a table on wide screens, stacked row cards on phones */
   .sc-host-cards { @apply hidden; }

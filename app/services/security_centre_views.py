@@ -404,9 +404,22 @@ def quick_filters(views: list[dict]) -> list[dict[str, object]]:
     ]
 
 
-def setup_steps(sources: list[dict], *, ready: bool, active: bool, member_count: int) -> list[dict[str, object]]:
+def setup_steps(
+    sources: list[dict], *, ready: bool, active: bool, member_count: int, intelligence: bool = False,
+) -> list[dict[str, object]]:
     """The setup checklist, ticked from what is actually stored. The first open step is the next one."""
     patchmon = [source for source in sources if source["provider_key"] == "patchmon"]
+    if intelligence and not patchmon:
+        # Vulnerability intelligence works by itself. An inventory is a useful next step, not a requirement.
+        steps = [
+            ("Turn on vulnerability intelligence", "Downloads public advisories", True),
+            ("Activate Security Centre", "Adds it to navigation and starts the first update", active),
+            ("Assign module permissions", "Choose who can see it", active and member_count > 0),
+            ("Add an inventory", "Connect PatchMon to check your own hosts", False),
+        ]
+        following = next(index for index, step in enumerate(steps) if not step[2])
+        return [{"title": title, "description": description, "done": done, "is_next": index == following}
+                for index, (title, description, done) in enumerate(steps)]
     steps = [
         ("Add an integration", "Choose PatchMon as the source", bool(patchmon)),
         ("Enter connection details", "Server URL and API credential",
@@ -551,7 +564,7 @@ def overview_notice(summary: dict, integrations: list[dict]) -> dict[str, object
     return {"kind": kind, "reasons": reasons, "failing": failing}
 
 
-HOST_TABS = ("overview", "security", "other", "installed", "history")
+HOST_TABS = ("overview", "security", "other", "installed", "vulnerabilities", "history")
 
 
 def evidence_warning(view: dict) -> dict[str, str] | None:

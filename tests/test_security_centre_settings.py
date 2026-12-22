@@ -63,7 +63,7 @@ def test_empty_page_explains_setup_and_why_activation_is_unavailable(admin):
     page = _page(admin)
     assert "No integrations yet" in page and "0 of 6 complete" in page and _next_step(page) == "Add an integration"
     assert re.search(r'disabled aria-describedby="sc-activate-why">Activate', page)
-    assert "Available once an enabled integration has passed its connection test." in page
+    assert "Available once an enabled integration has passed its connection test, or vulnerability intelligence is on." in page
     assert '<details class="card-body sc-disclosure" id="add-integration" open>' in page
     assert "Wazuh" not in page and "Graylog" not in page
 

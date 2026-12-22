@@ -73,6 +73,10 @@ The shared public evaluation deployment and its cross-cutting application mode w
 - Agents receive decrypted backup credentials and backup keys when jobs are dispatched.
 - Background jobs run in the web process.
 - Multi-replica deployments could duplicate polling and job processing.
+- Security Centre's public vulnerability sources other than Debian's package
+  indexes aren't signed by their publishers and rely on verified HTTPS. Debian's
+  indexes are checked against Debian's archive keys. See
+  [Vulnerability Intelligence](modules/vulnerability-intelligence.md#security).
 
 ## Runtime maintenance residual risks
 

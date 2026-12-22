@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import make_url
 
+from app.db.session import Base
 from app.models.models import SecurityCentreSyncState
 from scripts.kaya_test_migrations import run_migration
 
@@ -83,3 +84,72 @@ def test_upgrade_and_downgrade_keep_existing_state(database):
 
     run_migration(database, "upgrade", AFTER)
     assert set(_shape(database)[0]) - set(original[0]) == ADDED
+
+
+def _tables(url):
+    engine = create_engine(url)
+    try:
+        return {name for name in inspect(engine).get_table_names() if name.startswith("security_") and not name.startswith("security_centre")}
+    finally:
+        engine.dispose()
+
+
+def test_vulnerability_intelligence_only_adds_and_can_be_removed(database):
+    """Existing settings and evidence survive an upgrade, a downgrade and another upgrade."""
+    run_migration(database, "upgrade", AFTER)
+    assert _tables(database) == set()
+    _execute(database, "UPDATE security_centre_configurations SET lifecycle_state = 'active', retention_days = 45, configuration_generation = 9")
+    _execute(database, "INSERT INTO security_centre_sources (id, source_key, provider_key, display_name, is_enabled, validation_state, capabilities_json, "
+                       "network_scope_json, created_at, updated_at) VALUES (1, 'fixture', 'patchmon', 'Fixture', true, 'validated', '[]', '[]', '2026-01-01', '2026-01-01')")
+
+    run_migration(database, "upgrade", "20261221_02")
+    expected = {name for name in Base.metadata.tables if name.startswith("security_") and not name.startswith("security_centre")}
+    assert _tables(database) == expected and len(expected) == 10
+    row = _execute(database, "SELECT lifecycle_state, retention_days, configuration_generation, intelligence_enabled, catalogue_scope FROM security_centre_configurations")
+    assert tuple(row)[:3] == ("active", 45, 9) and not row[3] and row[4] == "focused"  # off until an administrator turns it on
+    engine = create_engine(database)
+    try:
+        inspector = inspect(engine)
+        for name in expected:
+            model = Base.metadata.tables[name]
+            assert {column["name"]: column["nullable"] for column in inspector.get_columns(name)} == {column.name: bool(column.nullable) for column in model.columns}
+            assert {index["name"] for index in inspector.get_indexes(name)} >= {index.name for index in model.indexes}
+    finally:
+        engine.dispose()
+
+    run_migration(database, "downgrade", AFTER)
+    assert _tables(database) == set()
+    assert tuple(_execute(database, "SELECT lifecycle_state, retention_days FROM security_centre_configurations")) == ("active", 45)
+    assert tuple(_execute(database, "SELECT source_key FROM security_centre_sources")) == ("fixture",)
+    run_migration(database, "upgrade", "20261221_02")
+    assert _tables(database) == expected
+
+
+def test_host_import_summaries_are_added_without_changing_stored_packages(database):
+    """Existing imports get summaries from their own rows. A downgrade gives shared lists back to each import."""
+    run_migration(database, "upgrade", "20261221_02")
+    _execute(database, "INSERT INTO security_centre_sources (id, source_key, provider_key, display_name, is_enabled, validation_state, capabilities_json, "
+                       "network_scope_json, created_at, updated_at) VALUES (1, 'fixture', 'patchmon', 'Fixture', true, 'validated', '[]', '[]', '2026-01-01', '2026-01-01')")
+    _execute(database, "INSERT INTO security_centre_patchmon_hosts (id, source_id, provider_host_id, host_groups_json, system_info_json, stats_json, mapping_state, "
+                       "created_at, updated_at) VALUES (1, 1, 'host-1', '[]', '{}', '{}', 'unmatched', '2026-01-01', '2026-01-01')")
+    for snapshot in (1, 2, 3):
+        _execute(database, "INSERT INTO security_centre_patchmon_snapshots (id, source_id, started_at, completed_at, status, host_count) "
+                           f"VALUES ({snapshot}, 1, '2026-01-0{snapshot}', '2026-01-0{snapshot}', 'complete', 1)")
+    rows = [(1, "openssl", True, '{"needs_update":true}'), (1, "bash", False, '{"needs_update":false}'), (2, "bash", False, '{"needs_update":false}')]
+    for snapshot, name, security, evidence in rows:
+        _execute(database, "INSERT INTO security_centre_patchmon_packages (snapshot_id, host_id, package_name, is_security_update, evidence_json, observed_at) "
+                           f"VALUES ({snapshot}, 1, '{name}', {str(security).lower()}, '{evidence.replace(':', chr(92) + ':')}', '2026-01-01')")  # text() would read :true as a parameter
+
+    run_migration(database, "upgrade", "20261221_03")
+    summary = "SELECT COUNT(*), SUM(package_count), SUM(update_count), SUM(security_count), SUM(packages_snapshot_id) FROM security_centre_patchmon_host_imports"
+    assert tuple(_execute(database, summary)) == (2, 3, 1, 1, 3)  # snapshot 3 had no packages: no evidence, as before
+    assert tuple(_execute(database, "SELECT COUNT(*) FROM security_centre_patchmon_packages")) == (3,)
+    # Kaya then records import 3 as reusing import 2's list.
+    _execute(database, "INSERT INTO security_centre_patchmon_host_imports (snapshot_id, host_id, packages_snapshot_id, package_count, update_count, security_count) "
+                       "VALUES (3, 1, 2, 1, 0, 0)")
+
+    run_migration(database, "downgrade", "20261221_02")
+    assert tuple(_execute(database, "SELECT COUNT(*) FROM security_centre_patchmon_packages WHERE snapshot_id = 3 AND package_name = 'bash'")) == (1,)
+    assert tuple(_execute(database, "SELECT COUNT(*) FROM security_centre_patchmon_packages")) == (4,)
+    run_migration(database, "upgrade", "20261221_03")
+    assert tuple(_execute(database, "SELECT COUNT(*) FROM security_centre_patchmon_host_imports")) == (3,)

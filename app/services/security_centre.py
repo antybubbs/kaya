@@ -238,7 +238,8 @@ def update_configuration(
         for source in sources
     )
     if enabled is True:
-        if not validated:
+        # Public vulnerability intelligence needs no inventory, so it's enough by itself.
+        if not validated and not configuration.intelligence_enabled:
             raise ValueError("Security Centre cannot activate until a supported source has been validated.")
         configuration.lifecycle_state = "active"
     elif enabled is False:
@@ -419,9 +420,18 @@ def complete_lease(db: Session, lease: Lease, *, checkpoint_cursor: str | None =
     return result.rowcount == 1
 
 
+def has_validated_source(db: Session, *, excluding: int | None = None) -> bool:
+    query = db.query(SecurityCentreSource.id).filter_by(
+        provider_key="patchmon", is_enabled=True, validation_state="validated", validation_method="production_provider")
+    return query.filter(SecurityCentreSource.id != excluding).first() is not None if excluding else query.first() is not None
+
+
 def mark_restored_requires_revalidation(db: Session) -> SecurityCentreConfiguration:
     """Fence all future polling after a database restore until revalidated."""
+    from app.services.vulnerability.feeds import fence_all
+
     configuration = locked_configuration(db)
+    fence_all(db, forget_versions=True)
     configuration.lifecycle_state = "revalidation_required"
     configuration.configuration_generation += 1
     db.query(SecurityCentreSyncState).update(

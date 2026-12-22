@@ -40,7 +40,7 @@
       <section class="card" aria-labelledby="sc-integrations">
         <div class="card-header"><div class="min-w-0 flex-1"><h2 class="card-title" id="sc-integrations">Integrations</h2><p class="card-desc">Sources Security Centre reads from. Credentials are encrypted and never shown again.</p></div></div>
         {% if not sources %}
-        <div class="empty">{{ icon("plug", "size-6") }}<span class="empty-title">No integrations yet</span><p class="max-w-md">Add a PatchMon integration to start importing patch status. Nothing is contacted until you test the connection.</p></div>
+        <div class="empty">{{ icon("plug", "size-6") }}<span class="empty-title">No integrations yet</span><p class="max-w-md">Add a PatchMon integration to import patch status and check your hosts for vulnerabilities. Nothing is contacted until you test the connection.</p></div>
         {% endif %}
 
         {% for source in sources %}
@@ -96,7 +96,7 @@
               <summary class="btn-danger-soft btn-sm">{{ icon("trash-2", "size-4") }}Remove</summary>
               <div class="alert-bad">{{ icon("triangle-alert", "size-4 shrink-0") }}
                 <div class="grid min-w-0 flex-1 gap-3">
-                  <p><strong>Remove {{ source.display_name }}?</strong> Kaya deletes its stored credential, imported hosts, package evidence, history and asset links. This can't be undone.{% if is_active and source.is_enabled and sources|selectattr("is_enabled")|list|length == 1 %} Security Centre is switched off too, because no other enabled integration remains.{% endif %} To stop polling but keep the evidence, turn polling off instead.</p>
+                  <p><strong>Remove {{ source.display_name }}?</strong> Kaya deletes its stored credential, imported hosts, package evidence, history and asset links. This can't be undone.{% if is_active and not intelligence.enabled and source.is_enabled and sources|selectattr("is_enabled")|list|length == 1 %} Security Centre is switched off too, because no other enabled integration remains.{% endif %} To stop polling but keep the evidence, turn polling off instead.</p>
                   <form method="post" action="{{ action }}/sources/{{ source.id }}/remove">{{ csrf() }}<button class="btn-danger btn-sm" type="submit">Remove integration</button></form>
                 </div>
               </div>
@@ -105,7 +105,7 @@
         </article>
         {% endfor %}
 
-        <details class="card-body sc-disclosure" id="add-integration"{% if add_open or not sources %} open{% endif %}>
+        <details class="card-body sc-disclosure" id="add-integration"{% if add_open or not sources and not intelligence.enabled %} open{% endif %}>
           <summary>{{ icon("plus", "size-4") }}<span class="flex-1">Add integration</span>{{ icon("chevron-down", "size-4 text-muted") }}</summary>
           <form class="form-grid mt-4" method="post" action="{{ action }}/test">
             {{ csrf() }}<input type="hidden" name="provider_key" value="patchmon"><input type="hidden" name="new_source" value="true">
@@ -122,6 +122,8 @@
         </details>
       </section>
 
+      {% include "security_centre/_intelligence_settings.html" %}
+
       <section class="card" aria-labelledby="sc-status">
         <div class="card-header"><div class="min-w-0 flex-1"><h2 class="card-title" id="sc-status">Module status</h2><p class="card-desc">Security Centre appears in navigation only while active, and only for users with access.</p></div></div>
         <div class="card-body flex flex-wrap items-center gap-4">
@@ -132,7 +134,7 @@
             {% else %}<input type="hidden" name="operation" value="activate"><button class="btn-primary" type="submit"{% if not can_activate %} disabled aria-describedby="sc-activate-why"{% endif %}>Activate Security Centre</button>{% endif %}
           </form>
         </div>
-        {% if not is_active and not can_activate %}<div class="card-footer" id="sc-activate-why">{{ icon("info", "size-3.5") }}Available once an enabled integration has passed its connection test.</div>{% endif %}
+        {% if not is_active and not can_activate %}<div class="card-footer" id="sc-activate-why">{{ icon("info", "size-3.5") }}Available once an enabled integration has passed its connection test, or vulnerability intelligence is on.</div>{% endif %}
       </section>
 
       <section class="card" aria-labelledby="sc-members">
@@ -174,4 +176,4 @@
 </div>
 {% endblock %}
 
-{% block extra_scripts %}<script src="/static/js/security_centre.js?v={{ asset_version }}" defer></script>{% endblock %}
+{% block extra_scripts %}<script src="/static/js/security_centre.js?v={{ asset_version }}" defer></script><script src="/static/js/security_centre_intelligence.js?v={{ asset_version }}" defer></script>{% endblock %}
