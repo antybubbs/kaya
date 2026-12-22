@@ -1,0 +1,194 @@
+
+
+<!doctype html>
+<html lang="en" data-kaya-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Vulnerability Intelligence</title>
+  <meta name="application-name" content="Kaya">
+  <meta name="theme-color" content="#0f1012">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta property="og:title" content="Vulnerability Intelligence">
+  <meta property="og:description" content="">
+  
+  
+  
+  
+  
+  <link rel="stylesheet" href="kaya-mock.css">
+  
+  
+  
+  
+  
+  
+  
+</head>
+<body class="app-body" data-app-root="" data-csrf-token="">
+
+<aside class="sidebar" id="app-navigation" aria-label="Primary navigation">
+  <div class="sidebar-brand">
+    <a class="app-brand-link" href="#" data-reset-sidebar>
+      <img class="brand-logo" src="kaya.svg" alt="" width="32" height="32">
+      <span class="app-brand-name">Kaya</span>
+    </a>
+    
+  </div>
+  
+  <nav class="nav-tree">
+    
+    <a class="nav-link" href="/dashboard" data-reset-sidebar><span class="nav-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-[18px]" aria-hidden="true" focusable="false"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg></span><span class="nav-label">Dashboard</span></a>
+    
+    
+    <details class="nav-group" data-sidebar-menu="infrastructure">
+      <summary><span class="nav-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-[18px]" aria-hidden="true" focusable="false"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg></span><span class="nav-label">Infrastructure</span></summary>
+      <div class="nav-children">
+        
+        
+        <a class="nav-link" href="/infrastructure/asset-manager"><span class="nav-label">Asset Manager</span></a>
+        
+      </div>
+    </details>
+    
+    
+    
+    
+    
+    
+    <details open class="nav-group" data-sidebar-menu="security-centre"><summary><span class="nav-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-[18px]" aria-hidden="true" focusable="false"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg></span><span class="nav-label">Security Centre</span></summary><div class="nav-children"><a class="nav-link" href="/security-centre"><span class="nav-label">Overview</span></a><a class="nav-link active" href="/security-centre/patch-compliance"><span class="nav-label">Patch Compliance</span></a><a class="nav-link" href="/security-centre/vulnerabilities"><span class="nav-label">Vulnerability Intelligence</span></a></div></details>
+    
+    
+    <details class="nav-group" data-sidebar-menu="monitoring">
+      <summary><span class="nav-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-[18px]" aria-hidden="true" focusable="false"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg></span><span class="nav-label">Monitoring</span></summary>
+      <div class="nav-children">
+        <a class="nav-link" href="/networking/ip-wan-monitor"><span class="nav-label">Uptime</span></a>
+        <a class="nav-link" href="/networking/ip-wan-monitor/traffic"><span class="nav-label">Network Traffic</span></a>
+      </div>
+    </details>
+    
+    
+    
+    
+    
+    <div class="nav-section-label">Administration</div>
+    <details class="nav-group admin-group" data-sidebar-menu="team">
+      <summary><span class="nav-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-[18px]" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span class="nav-label">Team</span></summary>
+      <div class="nav-children">
+        <a class="nav-link" href="/team/users"><span class="nav-label">Users</span></a>
+      </div>
+    </details>
+    <details class="nav-group" data-sidebar-menu="data-management">
+      <summary><span class="nav-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-[18px]" aria-hidden="true" focusable="false"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg></span><span class="nav-label">Data Management</span></summary>
+      <div class="nav-children">
+        <a class="nav-link" href="/data/data-integrity"><span class="nav-label">Data Integrity</span></a>
+        
+      </div>
+    </details>
+    <details class="nav-group" data-sidebar-menu="system-settings">
+      <summary><span class="nav-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-[18px]" aria-hidden="true" focusable="false"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="nav-label">System Settings</span></summary>
+      <div class="nav-children">
+        <a class="nav-link" href="/system/site-administration"><span class="nav-label">Site Administration</span></a>
+        <a class="nav-link" href="/system/audit-logs"><span class="nav-label">Audit Logs</span></a>
+        <a class="nav-link" href="/system/about"><span class="nav-label">About Kaya</span></a>
+      </div>
+    </details>
+    
+  </nav>
+  
+  <div class="sidebar-footer"><button class="sidebar-collapse-button" type="button" data-sidebar-collapse title="Collapse sidebar" aria-label="Collapse sidebar" aria-expanded="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4 collapse-icon-close" aria-hidden="true" focusable="false"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4 collapse-icon-open" aria-hidden="true" focusable="false"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></svg></button></div>
+  
+</aside>
+<div class="app-main">
+<header class="app-topbar">
+  <button class="mobile-menu-button icon-btn" type="button" data-mobile-nav-toggle aria-label="Open navigation" aria-controls="app-navigation" aria-expanded="false"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-[18px]" aria-hidden="true" focusable="false"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></button>
+  <nav class="breadcrumbs" aria-label="Breadcrumb" data-breadcrumbs><span class="breadcrumb-item">Security Centre</span><span class="breadcrumb-sep">/</span><span class="breadcrumb-item">Patch Compliance</span><span class="breadcrumb-sep">/</span><span class="breadcrumb-current">example-web-01</span></nav>
+  <div class="topbar-session-tabs"></div>
+  <div class="topbar-actions">
+    <button class="icon-btn" type="button" data-theme-toggle aria-label="Switch to light theme" title="Switch theme"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-[18px] theme-icon-sun" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-[18px] theme-icon-moon" aria-hidden="true" focusable="false"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
+    <details class="notification-menu" data-notification-menu data-csrf-token="">
+      <summary class="icon-btn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-[18px]" aria-hidden="true" focusable="false"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg>
+        <span class="notification-badge" data-notification-badge hidden></span>
+      </summary>
+      <section class="notification-popover popover" aria-label="Recent notifications">
+        <header><div><strong>Notifications</strong><span data-notification-summary aria-live="polite"></span></div><button class="btn-ghost btn-xs" type="button" data-notification-mark-all>Mark all as read</button></header>
+        <div class="notification-recent" data-notification-list aria-live="polite"><p class="muted">Loading notifications…</p></div>
+        <footer><a href="/notifications">View all notifications</a><a href="/profile/notifications">Preferences</a></footer>
+      </section>
+    </details>
+    <details class="account-menu">
+      <summary aria-label="Account menu">
+        <span class="avatar">EA</span>
+      </summary>
+      <div class="account-popover popover">
+        <div class="account-heading">
+          <strong>Example Admin</strong>
+          <span>admin@example.invalid</span>
+        </div>
+        <a class="account-link menu-item" href="/profile"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4" aria-hidden="true" focusable="false"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Profile Settings</a>
+        <a class="account-link menu-item" href="/profile/notifications"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4" aria-hidden="true" focusable="false"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg>Notification Settings</a>
+        <button class="account-link menu-item" type="button" data-install-kaya hidden><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>Install Kaya</button>
+        <form method="post" action="/logout">
+          <input type="hidden" name="csrf_token" value="">
+          <button class="account-link menu-item logout-link" type="submit"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4" aria-hidden="true" focusable="false"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>Log out</button>
+        </form>
+      </div>
+    </details>
+  </div>
+</header>
+<main class="content ">
+
+<div class="page-stack">
+  <div class="grid gap-3"><a class="inline-flex items-center gap-1.5 justify-self-start text-sm" href="#"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4" aria-hidden="true" focusable="false"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>Patch Compliance</a>
+    <div class="flex flex-wrap items-start gap-x-4 gap-y-2"><div class="min-w-0 flex-1 basis-80"><div class="flex flex-wrap items-center gap-x-3 gap-y-2"><h1 class="page-title" data-nav-parent="/security-centre/patch-compliance">example-web-01</h1><span class="chip chip-bad"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3" aria-hidden="true" focusable="false"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>Security updates</span><span class="chip chip-good"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3" aria-hidden="true" focusable="false"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>Current</span></div><p class="page-desc"><span class="mono">web-01.example.invalid</span> · <span class="mono">192.0.2.10</span> · Ubuntu 24.04 LTS</p></div><span class="chip chip-muted"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3" aria-hidden="true" focusable="false"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Read-only evidence</span></div></div>
+  <section class="stat-grid">
+<div class="stat"><div class="flex items-center gap-2.5"><span class="grid size-8 shrink-0 place-items-center rounded-lg bg-bad-soft text-bad-text"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4" aria-hidden="true" focusable="false"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg></span><span class="stat-label">Security updates</span></div>
+<div class="stat-value">5</div><div class="stat-note">Package updates flagged as security fixes</div></div>
+
+<div class="stat"><div class="flex items-center gap-2.5"><span class="grid size-8 shrink-0 place-items-center rounded-lg bg-warn-soft text-warn-text"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4" aria-hidden="true" focusable="false"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"/><path d="m7.5 4.27 9 5.15"/></svg></span><span class="stat-label">Other updates</span></div>
+<div class="stat-value">3</div><div class="stat-note">8 outstanding in total</div></div>
+
+<div class="stat"><div class="flex items-center gap-2.5"><span class="grid size-8 shrink-0 place-items-center rounded-lg bg-raised text-muted"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4" aria-hidden="true" focusable="false"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></span><span class="stat-label">Reboot</span></div>
+<div class="stat-value">Not required</div><div class="stat-note">Reported by the PatchMon agent</div></div>
+
+<div class="stat"><div class="flex items-center gap-2.5"><span class="grid size-8 shrink-0 place-items-center rounded-lg bg-good-soft text-good-text"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4" aria-hidden="true" focusable="false"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg></span><span class="stat-label">Last agent check-in</span></div>
+<div class="stat-value">3 min ago</div><div class="stat-note">21 Dec, 19:58 · synced 21 Dec, 19:52</div></div>
+</section>
+  <section class="card"><div class="tabs sc-tabs" role="tablist"><a class="tab" role="tab" href="#" aria-selected="false">Overview</a><a class="tab" role="tab" href="#" aria-selected="false">Security updates<span class="badge badge-bad">5</span></a><a class="tab" role="tab" href="#" aria-selected="false">Other updates<span class="badge">3</span></a><a class="tab" role="tab" href="#" aria-selected="false">Installed packages<span class="badge">612</span></a><a class="tab" role="tab" href="#" aria-selected="true">Vulnerabilities<span class="badge badge-bad">5</span></a><a class="tab" role="tab" href="#" aria-selected="false">History</a></div>
+    <div class="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line px-5 py-4 text-sm text-muted max-sm:px-4"><span><strong class="text-strong">3</strong> affected</span><span><strong class="text-strong">2</strong> potentially affected</span><span><strong class="text-strong">588</strong> of 612 packages checked</span><span>Ubuntu advisories from 21 Dec, 18:47</span></div>
+    <div class="table-wrap sc-host-table"><table class="table" data-table-enhance="off"><thead><tr><th>CVE</th><th>Result</th><th>Severity</th><th>Package</th><th>Installed</th><th>Fixed in</th></tr></thead><tbody><tr><td class="whitespace-normal"><a class="sc-host-link" href="detail.html">CVE-2099-0001</a> <span class="chip chip-bad"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3" aria-hidden="true" focusable="false"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>Known exploited</span><span class="block whitespace-normal text-xs text-muted">Example library mishandles certificate names</span></td><td><span class="chip chip-bad"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3" aria-hidden="true" focusable="false"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>Affected</span></td><td><span class="inline-flex items-baseline gap-1.5"><strong class="font-semibold tabular-nums text-bad-text">9.8</strong><span class="text-xs text-muted">Critical</span></span><span class="block whitespace-normal text-xs text-muted">CISA-ADP</span></td><td class="mono text-xs">libexample3</td><td><span class="mono block whitespace-normal text-xs wrap-anywhere">3.0.13-0ubuntu3.4</span></td><td><span class="mono block whitespace-normal text-xs wrap-anywhere">3.0.13-0ubuntu3.7</span></td></tr><tr><td class="whitespace-normal"><a class="sc-host-link" href="detail.html">CVE-2099-0002</a> <span class="chip chip-bad"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3" aria-hidden="true" focusable="false"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>Known exploited</span><span class="block whitespace-normal text-xs text-muted">Example web server request smuggling</span></td><td><span class="chip chip-bad"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3" aria-hidden="true" focusable="false"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>Affected</span></td><td><span class="inline-flex items-baseline gap-1.5"><strong class="font-semibold tabular-nums text-bad-text">8.1</strong><span class="text-xs text-muted">High</span></span><span class="block whitespace-normal text-xs text-muted">Assigning organisation</span></td><td class="mono text-xs">example-httpd</td><td><span class="mono block whitespace-normal text-xs wrap-anywhere">2.4.58-1ubuntu8.4</span></td><td><span class="mono block whitespace-normal text-xs wrap-anywhere">2.4.58-1ubuntu8.8</span></td></tr><tr><td class="whitespace-normal"><a class="sc-host-link" href="detail.html">CVE-2099-0006</a><span class="block whitespace-normal text-xs text-muted">Example DNS client cache poisoning</span></td><td><span class="chip chip-bad"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3" aria-hidden="true" focusable="false"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>Affected</span></td><td><span class="inline-flex items-baseline gap-1.5"><strong class="font-semibold tabular-nums text-warn-text">6.8</strong><span class="text-xs text-muted">Medium</span></span><span class="block whitespace-normal text-xs text-muted">Assigning organisation</span></td><td class="mono text-xs">example-resolved</td><td><span class="mono block whitespace-normal text-xs wrap-anywhere">255.4-1ubuntu8.4</span></td><td><span class="mono block whitespace-normal text-xs wrap-anywhere">255.4-1ubuntu8.10</span></td></tr><tr><td class="whitespace-normal"><a class="sc-host-link" href="detail.html">CVE-2099-0009</a><span class="block whitespace-normal text-xs text-muted">Example archive tool follows unsafe links</span></td><td><span class="chip chip-warn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>Potentially affected</span></td><td><span class="text-muted">Not scored</span></td><td class="mono text-xs">example-tar</td><td><span class="mono block whitespace-normal text-xs wrap-anywhere">1.35+dfsg-3build1</span></td><td><span class="text-xs text-muted">No fix yet</span></td></tr><tr><td class="whitespace-normal"><a class="sc-host-link" href="detail.html">CVE-2099-0005</a><span class="block whitespace-normal text-xs text-muted">Example shell completes untrusted file names</span></td><td><span class="chip chip-warn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>Potentially affected</span></td><td><span class="inline-flex items-baseline gap-1.5"><strong class="font-semibold tabular-nums text-warn-text">5.5</strong><span class="text-xs text-muted">Medium</span></span><span class="block whitespace-normal text-xs text-muted">CISA-ADP</span></td><td class="mono text-xs">example-sh</td><td><span class="mono block whitespace-normal text-xs wrap-anywhere">5.2.21-2ubuntu4</span></td><td><span class="text-xs text-muted">No fix yet</span></td></tr></tbody></table></div>
+    <div class="sc-host-cards"><a class="sc-host-card" href="detail.html"><span class="sc-host-card-title"><span>CVE-2099-0001</span><span class="chip chip-bad"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3" aria-hidden="true" focusable="false"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>Affected</span></span><span class="text-sm text-muted">Example library mishandles certificate names</span><span class="sc-host-card-meta"><span><strong class="text-strong">9.8</strong> Critical</span><span class="mono">libexample3</span><span class="chip chip-bad"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3" aria-hidden="true" focusable="false"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>Known exploited</span></span><span class="text-xs text-muted">Fixed in 3.0.13-0ubuntu3.7</span></a><a class="sc-host-card" href="detail.html"><span class="sc-host-card-title"><span>CVE-2099-0002</span><span class="chip chip-bad"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3" aria-hidden="true" focusable="false"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>Affected</span></span><span class="text-sm text-muted">Example web server request smuggling</span><span class="sc-host-card-meta"><span><strong class="text-strong">8.1</strong> High</span><span class="mono">example-httpd</span><span class="chip chip-bad"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3" aria-hidden="true" focusable="false"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>Known exploited</span></span><span class="text-xs text-muted">Fixed in 2.4.58-1ubuntu8.8</span></a><a class="sc-host-card" href="detail.html"><span class="sc-host-card-title"><span>CVE-2099-0006</span><span class="chip chip-bad"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3" aria-hidden="true" focusable="false"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>Affected</span></span><span class="text-sm text-muted">Example DNS client cache poisoning</span><span class="sc-host-card-meta"><span><strong class="text-strong">6.8</strong> Medium</span><span class="mono">example-resolved</span></span><span class="text-xs text-muted">Fixed in 255.4-1ubuntu8.10</span></a><a class="sc-host-card" href="detail.html"><span class="sc-host-card-title"><span>CVE-2099-0009</span><span class="chip chip-warn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>Potentially affected</span></span><span class="text-sm text-muted">Example archive tool follows unsafe links</span><span class="sc-host-card-meta"><span>Not scored</span><span class="mono">example-tar</span></span><span class="text-xs text-muted">No fix yet</span></a><a class="sc-host-card" href="detail.html"><span class="sc-host-card-title"><span>CVE-2099-0005</span><span class="chip chip-warn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>Potentially affected</span></span><span class="text-sm text-muted">Example shell completes untrusted file names</span><span class="sc-host-card-meta"><span><strong class="text-strong">5.5</strong> Medium</span><span class="mono">example-sh</span></span><span class="text-xs text-muted">No fix yet</span></a></div>
+    <div class="card-footer">24 packages couldn't be checked because Ubuntu publishes no advisories for them. That doesn't mean they're safe.</div></section>
+</div>
+
+</main>
+</div>
+<button class="mobile-nav-overlay" type="button" data-mobile-nav-overlay aria-label="Close navigation" tabindex="-1"></button>
+
+
+
+
+<div class="connection-banner" data-connection-banner role="status" aria-live="polite" hidden></div>
+<div class="pwa-update-toast" data-pwa-update role="status" aria-live="polite" hidden>
+  <span>A new version of Kaya is available.</span>
+  <button class="btn-primary btn-sm" type="button" data-pwa-refresh>Refresh</button>
+</div>
+<dialog class="pwa-install-dialog" data-ios-install-guide aria-labelledby="pwa-install-title">
+  <form method="dialog">
+    <header>
+      <div><h2 id="pwa-install-title">Install Kaya on iPhone</h2><p>Add Kaya to your Home Screen for an app-like experience.</p></div>
+      <button class="icon-btn" type="submit" aria-label="Close install instructions"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+    </header>
+    <ol>
+      <li>Open Kaya in <strong>Safari</strong>.</li>
+      <li>Tap the <strong>Share</strong> button in Safari.</li>
+      <li>Choose <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.</li>
+    </ol>
+    <footer><button class="btn-primary" type="submit">Got it</button></footer>
+  </form>
+</dialog>
+<script>/* mockup only */(()=>{const r=document.documentElement,k="kaya-mock-theme";r.dataset.kayaTheme=localStorage.getItem(k)||"dark";document.querySelector("[data-theme-toggle]").onclick=()=>{r.dataset.kayaTheme=r.dataset.kayaTheme==="dark"?"light":"dark";localStorage.setItem(k,r.dataset.kayaTheme)}})()</script></body>
+</html>
