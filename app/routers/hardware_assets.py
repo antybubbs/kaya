@@ -89,6 +89,9 @@ ALLOWED_PHOTO_TYPES = {
     ".png": ("image/png", (b"\x89PNG\r\n\x1a\n",)),
     ".webp": ("image/webp", (b"RIFF",)),
 }
+# Pillow decodes a photo only with the decoder for its validated type, so other
+# image formats (TIFF, for example) are never parsed, whatever their content.
+PHOTO_DECODERS = {"image/gif": ("GIF",), "image/jpeg": ("JPEG",), "image/png": ("PNG",), "image/webp": ("WEBP",)}
 MAX_PHOTO_DIMENSION = 1800
 MAX_PHOTO_COUNT = 5
 PHOTO_THUMB_DIMENSION = 320
@@ -106,7 +109,7 @@ def validate_photo_upload(filename: str, data: bytes) -> str:
     elif not any(data.startswith(signature) for signature in signatures):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Photo file content does not match its image type.")
     try:
-        with Image.open(BytesIO(data)) as image:
+        with Image.open(BytesIO(data), formats=PHOTO_DECODERS[content_type]) as image:
             image.verify()
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Photo file is not a valid image.") from exc
@@ -115,8 +118,11 @@ def validate_photo_upload(filename: str, data: bytes) -> str:
 
 def process_photo(data: bytes, content_type: str) -> tuple[bytes, bytes]:
     """Normalize a photo to WebP and generate a compact thumbnail."""
+    decoders = PHOTO_DECODERS.get(content_type)
+    if decoders is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Photo must be a PNG, JPEG, GIF, or WebP image.")
     try:
-        with Image.open(BytesIO(data)) as source:
+        with Image.open(BytesIO(data), formats=decoders) as source:
             image = ImageOps.exif_transpose(source)
             if max(image.size) > MAX_PHOTO_DIMENSION:
                 image.thumbnail((MAX_PHOTO_DIMENSION, MAX_PHOTO_DIMENSION), Image.Resampling.LANCZOS)

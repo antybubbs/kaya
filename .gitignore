@@ -43,3 +43,8 @@ stage4a-artifacts/
 stage4b-artifacts/
 stage5-artifacts/
 node_modules/
+
+# Local design work and browser logs. Design artefacts live outside the
+# repository (kaya-design-archive); publish finished guidance under docs/.
+/docs/design/
+/debug.log

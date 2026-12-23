@@ -104,7 +104,22 @@ jobs:
           KAYA_TEST_POSTGRES_URL: postgresql+psycopg://kaya_test:kaya_test_only@127.0.0.1:55432/kaya_test
         run: python -m pytest -q tests/test_postgresql_schema_validation.py tests/test_database_engine_compatibility.py
       - name: Install Debian's archive keyring for the signature tests
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends debian-archive-keyring gpgv
+        # Ubuntu's copy of debian-archive-keyring lacks the Debian 13 signing key,
+        # so Debian's own release files fail to verify on this runner. Install the
+        # exact Debian 12 keyring that Kaya's image ships, from Debian's snapshot
+        # archive, pinned by hash. Signature checking itself is unchanged.
+        env:
+          KEYRING_DEB_URL: https://snapshot.debian.org/archive/debian/20250416T024450Z/pool/main/d/debian-archive-keyring/debian-archive-keyring_2023.3%2Bdeb12u2_all.deb
+          KEYRING_DEB_SHA256: f699e2f88dca05212f2a452b58475f2993cb6993dfbafb1d0205a3291eb8b4b8
+          KEYRING_SHA256: 506b815cbb32d9b6066b4a2aa524071e071761e7e7f68c3ac74f3061ba852017
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gpgv
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/debian-archive-keyring.deb" "$KEYRING_DEB_URL"
+          echo "$KEYRING_DEB_SHA256  $RUNNER_TEMP/debian-archive-keyring.deb" | sha256sum -c -
+          dpkg-deb -x "$RUNNER_TEMP/debian-archive-keyring.deb" "$RUNNER_TEMP/debian-archive-keyring"
+          echo "$KEYRING_SHA256  $RUNNER_TEMP/debian-archive-keyring/usr/share/keyrings/debian-archive-keyring.gpg" | sha256sum -c -
+          sudo install -D -m 0644 "$RUNNER_TEMP/debian-archive-keyring/usr/share/keyrings/debian-archive-keyring.gpg" /usr/share/keyrings/debian-archive-keyring.gpg
       - name: Security Centre and vulnerability intelligence tests on PostgreSQL
         env:
           KAYA_TEST_POSTGRES_URL: postgresql+psycopg://kaya_test:kaya_test_only@127.0.0.1:55432/kaya_test

@@ -38,6 +38,9 @@
 @source "../app/static/js";
 @source "../app/routers";
 @source "../app/services";
+/* Tailwind also scans the rest of the repository automatically. Documents and
+   design mockups must never add classes to the application stylesheet. */
+@source not "../docs";
 
 @custom-variant dark (&:where([data-kaya-theme=dark], [data-kaya-theme=dark] *));
 

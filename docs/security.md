@@ -119,6 +119,15 @@ Debian OpenSSL/zstd findings. These are genuine upstream results, not
 suppressed scanner records. A custom PostgreSQL image or unsupported package
 replacement is not an approved mitigation.
 
+### Python dependencies
+
+`pip-audit` reports one open advisory. It is not suppressed, so the Security
+checks workflow fails until a fixed release is installed.
+
+| CVE | Component | Remediation status | Practical exposure and mitigation | Review trigger |
+|---|---|---|---|---|
+| CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9) | Pillow 13.0.0, installed through `qrcode[pil]` | Open. Fixed upstream (Pillow pull request 10641) but not yet released: no Pillow release after 13.0.0 existed on 22 December 2026 | The flaw is in `ImageMath` integer division and modulo, which can crash on a crafted 32-bit integer TIFF. Kaya never calls `ImageMath`. Pillow is used only to draw TOTP QR codes and to read hardware asset photos. Photos must be PNG, JPEG, GIF or WebP with matching file signatures, and each photo is decoded only by its own format's decoder, so a TIFF is never parsed. This restriction reduces exposure; it does not fix the flaw. | A Pillow release containing the fix: pin it directly in `requirements.txt` |
+
 ### Dependency locking improvement
 
 The Python requirements file remains version-pinned but does not use pip hash
