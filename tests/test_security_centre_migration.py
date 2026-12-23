@@ -104,9 +104,12 @@ def test_vulnerability_intelligence_only_adds_and_can_be_removed(database):
 
     run_migration(database, "upgrade", "20261221_02")
     expected = {name for name in Base.metadata.tables if name.startswith("security_") and not name.startswith("security_centre")}
-    assert _tables(database) == expected and len(expected) == 10
+    later = {"security_vendor_notices"}  # added by 20261223_01
+    assert _tables(database) == expected - later and len(expected - later) == 10
     row = _execute(database, "SELECT lifecycle_state, retention_days, configuration_generation, intelligence_enabled, catalogue_scope FROM security_centre_configurations")
     assert tuple(row)[:3] == ("active", 45, 9) and not row[3] and row[4] == "focused"  # off until an administrator turns it on
+    run_migration(database, "upgrade", "head")  # the shape every later migration leaves must match the models
+    assert _tables(database) == expected
     engine = create_engine(database)
     try:
         inspector = inspect(engine)
@@ -122,7 +125,7 @@ def test_vulnerability_intelligence_only_adds_and_can_be_removed(database):
     assert tuple(_execute(database, "SELECT lifecycle_state, retention_days FROM security_centre_configurations")) == ("active", 45)
     assert tuple(_execute(database, "SELECT source_key FROM security_centre_sources")) == ("fixture",)
     run_migration(database, "upgrade", "20261221_02")
-    assert _tables(database) == expected
+    assert _tables(database) == expected - later
 
 
 def test_host_import_summaries_are_added_without_changing_stored_packages(database):
@@ -153,3 +156,34 @@ def test_host_import_summaries_are_added_without_changing_stored_packages(databa
     assert tuple(_execute(database, "SELECT COUNT(*) FROM security_centre_patchmon_packages")) == (4,)
     run_migration(database, "upgrade", "20261221_03")
     assert tuple(_execute(database, "SELECT COUNT(*) FROM security_centre_patchmon_host_imports")) == (3,)
+
+
+def test_remediation_columns_keep_every_finding_and_its_history(database):
+    """20261223_01 only adds. Existing findings read as source-level matches until matching runs again."""
+    run_migration(database, "upgrade", "20261222_01")
+    _execute(database, "INSERT INTO security_centre_sources (id, source_key, provider_key, display_name, is_enabled, validation_state, capabilities_json, "
+                       "network_scope_json, created_at, updated_at) VALUES (1, 'fixture', 'patchmon', 'Fixture', true, 'validated', '[]', '[]', '2026-01-01', '2026-01-01')")
+    _execute(database, "INSERT INTO security_inventory_subjects (id, source_id, external_id, coverage, package_count, identified_count, kernel_fixed_cves, "
+                       "kernel_open_cves) VALUES (1, 1, 'minimal', 'checked', 1, 1, 0, 0)")
+    _execute(database, "INSERT INTO security_findings (id, subject_id, cve_id, detector, component, package_name, needs_subscription, state, reason, "
+                       "first_seen_at, last_seen_at) VALUES (5, 1, 'CVE-2026-151128', 'kaya', 'perl', 'perl-base', false, 'confirmed', 'essential', "
+                       "'2026-12-01', '2026-12-20')")
+    _execute(database, "INSERT INTO security_advisories (feed_key, generation, release, source_name, cve_id, status, needs_subscription) "
+                       "VALUES ('debian_security', 1, '12', 'perl', 'CVE-2026-151128', 'open', false)")
+
+    run_migration(database, "upgrade", "20261223_01")
+    row = _execute(database, "SELECT id, state, exposure, package_name, first_seen_at, resolved_at FROM security_findings")
+    assert tuple(row)[:4] == (5, "confirmed", "source", "perl-base") and str(row[4]).startswith("2026-12-01") and row[5] is None
+    assert tuple(_execute(database, "SELECT deferral, vendor_bug FROM security_advisories")) == (None, None)
+    assert "security_vendor_notices" in _tables(database)
+
+    run_migration(database, "downgrade", "20261222_01")
+    assert "security_vendor_notices" not in _tables(database)
+    assert tuple(_execute(database, "SELECT id, state, package_name FROM security_findings")) == (5, "confirmed", "perl-base")
+    engine = create_engine(database)
+    try:
+        assert "exposure" not in {column["name"] for column in inspect(engine).get_columns("security_findings")}
+    finally:
+        engine.dispose()
+    run_migration(database, "upgrade", "20261223_01")
+    assert tuple(_execute(database, "SELECT exposure FROM security_findings")) == ("source",)

@@ -21,7 +21,7 @@ BACKUP_PURPOSE="${KAYA_POSTGRES_BACKUP_PURPOSE:-manual}"
 # must match DOWNLOADED in app/services/vulnerability/cleanup.py; a test checks it.
 REBUILDABLE_TABLES=(
   security_package_matches security_subject_packages security_packages security_package_sources
-  security_advisories security_vulnerability_aliases security_vulnerabilities
+  security_advisories security_vendor_notices security_vulnerability_aliases security_vulnerabilities
 )
 die() { echo "kaya-postgres-backup: $*" >&2; exit 1; }
 admin_psql() {

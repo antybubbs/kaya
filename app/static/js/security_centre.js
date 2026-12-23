@@ -54,4 +54,25 @@
       else window.location.assign(link.href);
     });
   });
+
+  // Copy a command shown on the page. Kaya never runs it: the text is only put on the clipboard.
+  document.querySelectorAll("[data-copy-command]").forEach((button) => {
+    const code = button.closest("[data-command]")?.querySelector("code");
+    const label = button.querySelector("[data-copy-label]");
+    if (!code || !label) return;
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        label.textContent = "Copied";
+      } catch {
+        // Without clipboard access, select the text so it can be copied by hand.
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        window.getSelection().removeAllRanges();
+        window.getSelection().addRange(range);
+        label.textContent = "Selected";
+      }
+      setTimeout(() => { label.textContent = "Copy"; }, 2000);
+    });
+  });
 })();

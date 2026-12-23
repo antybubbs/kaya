@@ -43,8 +43,9 @@ from app.services.vulnerability.storage import storage_usage
 from app.services.vulnerability.views import (
     coverage_summary as vulnerability_coverage,
     feed_views,
+    HOST_VIEWS,
     host_affected_count,
-    host_findings,
+    host_remediation,
     intelligence_state,
     vulnerability_overview,
 )
@@ -580,12 +581,15 @@ def host_detail(
         context.update(package_total=total, page=number, pages=pages, first=start + 1,
                        filters={"q": search, "updates": "1" if kind else ""})
     elif tab == "vulnerabilities":
-        show = show if show in {"affected", "potential", "remediated"} else "affected"
+        show = {"affected": "fix", "potential": "verify"}.get(show, show)  # earlier links
+        show = show if show in HOST_VIEWS else "fix"
         context["show"] = show
-        context["vulnerabilities"] = host_findings(db, host.id, show, int(page) if page.isascii() and page.isdigit() and len(page) < 7 else 1)
+        found = host_remediation(db, host.id, show, int(page) if page.isascii() and page.isdigit() and len(page) < 7 else 1)
+        context["vulnerabilities"] = found
         context["intelligence"] = intelligence_state(db)
-        if context["vulnerabilities"]:
-            context.update(page=context["vulnerabilities"]["page"], pages=context["vulnerabilities"]["pages"])
+        if found:
+            paged = found["remediated"] if show == "remediated" and found["remediated"] else found
+            context.update(page=paged["page"], pages=paged["pages"])
     elif tab == "history":
         context["history"] = import_history(db, host)
         context["chart"] = history_chart(context["history"])

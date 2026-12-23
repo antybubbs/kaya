@@ -373,9 +373,9 @@ same disposable service with `backup`, `verify`, `diagnostics`, or
 `restore-drill`. A restore drill always targets a named disposable database;
 never point it at the production database.
 
-**What the backup leaves out.** The worker keeps the structure of seven tables
+**What the backup leaves out.** The worker keeps the structure of eight tables
 but not their rows: `security_vulnerabilities`, `security_vulnerability_aliases`,
-`security_advisories`, `security_package_sources`, `security_packages`,
+`security_advisories`, `security_vendor_notices`, `security_package_sources`, `security_packages`,
 `security_subject_packages` and `security_package_matches`. They hold public
 vulnerability data and what Kaya works out from it and the PatchMon evidence, all
 of which Kaya downloads or works out again after a restore. Each backup's

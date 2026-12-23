@@ -1,78 +1,154 @@
 {% extends "base.html" %}
 {% from "security_centre/_macros.html" import chip %}
-{% from "security_centre/_vulnerabilities.html" import attribution, severity, exploited, fix_chip, versions, stat %}
+{% from "security_centre/_vulnerabilities.html" import attribution, severity, exploited, fix_chip, versions, commands, installed_from %}
 {% set v = vulnerability %}
 {% macro external(url, label) %}<a class="inline-flex max-w-full items-center gap-1.5" href="{{ url }}" target="_blank" rel="noopener noreferrer nofollow"><span class="wrap-anywhere">{{ label }}</span>{{ icon("external-link", "size-3.5 shrink-0") }}</a>{% endmacro %}
+{% macro steps(block, keys) %}{% if block %}{{ commands({"steps": block.steps|selectattr("key", "in", keys)|list, "skipped": block.skipped}) }}{% endif %}{% endmacro %}
 
 {% block content %}
-{% set affected = hosts|selectattr("state", "equalto", "confirmed")|map(attribute="host_id")|unique|list %}
-{% set potential = hosts|selectattr("state", "equalto", "potential")|map(attribute="host_id")|unique|list %}
+{% set open_hosts = hosts|selectattr("state", "in", ["confirmed", "potential", "unknown"])|list %}
+{% set other_hosts = hosts|rejectattr("state", "in", ["confirmed", "potential", "unknown"])|list %}
+{% set local = intelligence.results_ready and not v.is_rejected %}
+{% set back = "vulnerabilities" if open_hosts else "threat-intelligence" %}
+{% set listed_hosts = open_hosts[:listed] %}
+{% set fixable = listed_hosts|selectattr("commands")|selectattr("category", "in", ["offered", "not_offered"])|list %}
+{% set checkable = listed_hosts|selectattr("commands")|list %}
 <div class="page-stack">
   <div class="grid gap-3">
-    <a class="inline-flex items-center gap-1.5 justify-self-start text-sm" href="/security-centre/{{ 'vulnerabilities' if affected or potential else 'threat-intelligence' }}">{{ icon("arrow-left", "size-4") }}{{ "Vulnerabilities" if affected or potential else "Threat Intelligence" }}</a>
-    <div><div class="flex flex-wrap items-center gap-x-3 gap-y-2"><h1 class="page-title" data-nav-parent="/security-centre/{{ 'vulnerabilities' if affected or potential else 'threat-intelligence' }}">{{ v.cve_id }}</h1>{% if v.is_rejected %}<span class="chip chip-muted">{{ icon("circle-x", "size-3") }}Rejected</span>{% elif intelligence.results_ready %}{{ chip(v.relation_display) }}{% endif %}{% if v.kev_added_on %}{{ exploited() }}{% endif %}</div>
-    <p class="page-desc">{{ v.title }}</p></div>
+    <a class="inline-flex items-center gap-1.5 justify-self-start text-sm" href="/security-centre/{{ back }}">{{ icon("arrow-left", "size-4") }}{{ "Vulnerabilities" if open_hosts else "Threat Intelligence" }}</a>
+    <div><div class="flex flex-wrap items-center gap-x-3 gap-y-2"><h1 class="page-title" data-nav-parent="/security-centre/{{ back }}">{{ v.cve_id }}</h1>{% if v.is_rejected %}<span class="chip chip-muted">{{ icon("circle-x", "size-3") }}Rejected</span>{% elif intelligence.results_ready %}{{ chip(v.relation_display) }}{% endif %}{% if v.kev_added_on %}{{ exploited() }}{% endif %}{{ severity(v.severity) }}</div>
+    <p class="page-desc">{{ v.title }}</p>
+    <p class="mt-1 text-xs text-muted">{% if v.published_at %}Published {{ v.published_at.strftime("%d %b %Y") }}{% endif %}{% if v.modified_at %} · changed {{ v.modified_at.strftime("%d %b %Y") }}{% endif %}{% if v.severity.source %} · {{ v.severity.source }}{% endif %}</p></div>
   </div>
 
   {% if v.is_rejected %}<div class="alert-neutral">{{ icon("info", "size-4 shrink-0") }}<div><strong>This CVE was rejected.</strong> Its number shouldn't be used, and Kaya doesn't report it against your hosts.</div></div>{% endif %}
 
-  <section class="stat-grid" aria-label="Summary">
-    {% if intelligence.results_ready %}{{ stat("Affected hosts", "server", "bg-bad-soft text-bad-text" if affected else "bg-raised text-muted", affected|length, "", (potential|length ~ " more potentially affected") if potential else "Confirmed by evidence") }}
-    {% else %}{{ stat("Affected hosts", "server", "bg-raised text-muted", "Unknown", "", "Your hosts haven't been checked") }}{% endif %}
-    {{ stat("Severity", "gauge", "bg-bad-soft text-bad-text" if v.severity.tone == "bad" else ("bg-warn-soft text-warn-text" if v.severity.tone == "warn" else "bg-raised text-muted"), v.severity.score or v.severity.label, v.severity.label if v.severity.score else "", v.severity.source or "No score has been published") }}
-    {{ stat("Known exploited", "flame", "bg-bad-soft text-bad-text" if v.kev_added_on else "bg-raised text-muted", "Yes" if v.kev_added_on else "Not listed", "", "Added by CISA " ~ v.kev_added_on.strftime("%d %b %Y") if v.kev_added_on else "Not in CISA's catalogue") }}
-    {{ stat("Published", "calendar", "bg-raised text-muted", v.published_at.strftime("%d %b %Y") if v.published_at else "Unknown", "", ("Changed " ~ v.modified_at.strftime("%d %b %Y")) if v.modified_at else "") }}
+  {# 1 and 2: what it is, and what could happen #}
+  <section class="card" aria-labelledby="cve-meaning">
+    <div class="card-header"><div class="min-w-0 flex-1"><h2 class="card-title" id="cve-meaning">What it is</h2><p class="card-desc">In plain terms, from the published record. Nothing here is Kaya's own judgement.</p></div></div>
+    <div class="card-body grid gap-5">
+      <div class="grid gap-2 text-sm">
+        <p>{{ v.title }}</p>
+        {% for item in weaknesses %}<p class="text-muted">Type of weakness: {% if item.text %}{{ item.text }} {% endif %}{{ external("https://cwe.mitre.org/data/definitions/" ~ item.id[4:] ~ ".html", item.id) }}</p>{% endfor %}
+        {% if advisories %}<p class="text-muted">Found through {{ advisories|map(attribute="distribution")|unique|join(" and ") }} advisories for the {{ advisories|map(attribute="source")|unique|list|join(", ") }} source package{{ "" if advisories|map(attribute="source")|unique|list|length == 1 else "s" }}.</p>{% endif %}
+      </div>
+      <div class="grid gap-3 border-t border-line pt-5">
+        <h3 class="text-sm font-semibold text-strong">What could happen</h3>
+        {% if impact %}
+        <div class="panel-pair">
+          <dl class="kv">{% for label, value in impact %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
+          <div class="grid content-start gap-3 text-sm">
+            {% if v.kev_added_on %}<div class="alert-warn">{{ icon("flame", "size-4 shrink-0") }}<div><strong>Attackers have used this somewhere.</strong> CISA added it to its Known Exploited Vulnerabilities catalogue on {{ v.kev_added_on.strftime("%d %b %Y") }}. That doesn't show that any of your hosts were attacked.</div></div>{% endif %}
+            <p class="text-muted">From the CVSS {{ score_version }} vector published by {{ score_source }}. A score describes the flaw itself, in the worst case. Whether it can be reached on your hosts depends on how the software is used.</p>
+          </div>
+        </div>
+        {% else %}
+        <p class="text-sm text-muted">No CVSS vector has been published, so Kaya can't describe the possible impact. A missing score doesn't mean low severity.</p>
+        {% if v.kev_added_on %}<div class="alert-warn">{{ icon("flame", "size-4 shrink-0") }}<div><strong>Attackers have used this somewhere.</strong> CISA added it to its Known Exploited Vulnerabilities catalogue on {{ v.kev_added_on.strftime("%d %b %Y") }}. That doesn't show that any of your hosts were attacked.</div></div>{% endif %}
+        {% endif %}
+      </div>
+    </div>
   </section>
 
-  {% if v.kev_added_on %}<div class="alert-neutral">{{ icon("info", "size-4 shrink-0") }}<div><strong>Known exploited means attackers have used this somewhere.</strong> It doesn't show that any of your hosts were attacked.</div></div>{% endif %}
-
-  {% if intelligence.results_ready and not v.is_rejected %}
+  {# 3: why it appears against your hosts #}
+  {% if local %}
   <section class="card" aria-labelledby="cve-hosts">
-    <div class="card-header"><div class="min-w-0 flex-1"><h2 class="card-title" id="cve-hosts">Your hosts</h2><p class="card-desc">Each result is shown with its evidence.</p></div></div>
-    {% set open_hosts = hosts|selectattr("state", "in", ["confirmed", "potential", "unknown"])|list %}
-    {% set other_hosts = hosts|rejectattr("state", "in", ["confirmed", "potential", "unknown"])|list %}
+    <div class="card-header"><div class="min-w-0 flex-1"><h2 class="card-title" id="cve-hosts">Why it appears against your hosts</h2><p class="card-desc">Each result with its evidence.</p></div></div>
     {% if hosts %}
-    {% if not open_hosts %}<p class="px-5 py-4 text-sm text-muted max-sm:px-4">None of the hosts Kaya checked are affected.</p>{% endif %}
-    <ul class="sc-vulns">{% for host in open_hosts[:listed] %}
+    {% if not open_hosts %}<p class="px-5 py-4 text-sm text-muted max-sm:px-4">None of the hosts Kaya checked has a vulnerable version.</p>{% endif %}
+    <ul class="sc-vulns">{% for host in listed_hosts %}
       <li class="sc-vuln">
         <div class="sc-vuln-main">
           <div class="flex flex-wrap items-center gap-2">{% if host.host_id %}<a class="font-semibold wrap-anywhere" href="/security-centre/hosts/{{ host.host_id }}?tab=vulnerabilities">{{ host.host_name }}</a>{% else %}<strong>{{ host.host_name }}</strong>{% endif %}{{ chip(host.display) }}{% if not host.is_current %}<span class="chip chip-muted">{{ icon("clock", "size-3") }}Last known evidence</span>{% endif %}</div>
-          <dl class="sc-vuln-facts"><div><dt>System</dt><dd>{{ host.system }}</dd></div><div><dt>Package</dt><dd><strong class="mono font-medium">{{ host.package }}</strong> {{ versions(host.installed, host.fixed) }}</dd></div><div><dt>Why</dt><dd class="text-muted">{{ host.reason }}</dd></div></dl>
+          <dl class="sc-vuln-facts">
+            <div><dt>System</dt><dd>{{ host.system }}</dd></div>
+            <div><dt>Source</dt><dd><strong class="mono font-medium">{{ host.component }}</strong> {{ versions(host.installed, host.fixed) }}</dd></div>
+            {% if host.binaries %}<div><dt>Installed</dt><dd>{{ installed_from({"binaries": host.binaries, "built": host.built, "source": host.component}) }}</dd></div>{% endif %}
+            <div><dt>Why</dt><dd class="text-muted">{{ host.reason }}{% if host.state == "confirmed" %} The distribution doesn't say which of {{ host.component }}'s packages contain the affected code.{% endif %}</dd></div>
+            {% if host.category in ["offered", "verify_offer", "not_offered"] %}<div><dt>Update</dt><dd>{% if host.category == "offered" %}<span class="text-good-text">Offered</span> <span class="text-muted">· the host's package manager offers <span class="mono">{{ host.offered }}</span></span>{% elif host.category == "verify_offer" %}<span class="text-warn-text">Check the offered version</span> <span class="text-muted">· <span class="mono">{{ host.offered }}</span> is offered, but can't be related reliably to the fixed version</span>{% else %}<span class="text-warn-text">Not offered yet</span> <span class="text-muted">· {% if host.offered %}only <span class="mono">{{ host.offered }}</span> is offered{% else %}no update is offered{% endif %}</span>{% endif %}</dd></div>{% endif %}
+          </dl>
         </div>
-        <div class="sc-vuln-side">{% if host.state in ["confirmed", "potential"] %}{{ fix_chip(host.fixed, host.needs_subscription) }}{% endif %}{% if host.priority %}<span class="text-xs text-muted">Vendor priority: {{ host.priority }}</span>{% endif %}</div>
+        <div class="sc-vuln-side">{% if host.category_display %}{{ chip(host.category_display) }}{% elif host.state in ["confirmed", "potential"] %}{{ fix_chip(host.fixed, host.needs_subscription) }}{% endif %}{% if host.priority %}<span class="text-xs text-muted">Vendor priority: {{ host.priority }}</span>{% endif %}</div>
       </li>{% endfor %}
     </ul>
     {% for title, items in [("More hosts", open_hosts[listed:]), ("Not affected or already fixed", other_hosts)] if items %}
     <details class="card-body sc-disclosure border-t border-line"><summary><span class="flex-1">{{ title }} ({{ items|length }})</span>{{ icon("chevron-down", "size-4 text-muted") }}</summary>
-      <ul class="mt-3 divide-y divide-divider text-sm">{% for host in items %}<li class="grid gap-1 py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"><span class="min-w-0">{% if host.host_id %}<a class="wrap-anywhere" href="/security-centre/hosts/{{ host.host_id }}?tab=vulnerabilities">{{ host.host_name }}</a>{% else %}{{ host.host_name }}{% endif %}<span class="block text-xs text-muted">{{ host.system }}</span></span><span class="min-w-0 text-xs"><strong class="mono font-medium">{{ host.package }}</strong> {{ versions(host.installed, host.fixed) }}<span class="block text-muted">{{ host.display.label }}. {{ host.reason }}</span></span></li>{% endfor %}</ul></details>{% endfor %}
-    <div class="card-footer">{% if host_total > hosts|length %}Showing {{ hosts|length }} of {{ host_total }}. {% endif %}Versions are compared by the distribution's own rules. Hosts that don't have the package aren't listed.</div>
+      <ul class="mt-3 divide-y divide-divider text-sm">{% for host in items %}<li class="grid gap-1 py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"><span class="min-w-0">{% if host.host_id %}<a class="wrap-anywhere" href="/security-centre/hosts/{{ host.host_id }}?tab=vulnerabilities">{{ host.host_name }}</a>{% else %}{{ host.host_name }}{% endif %}<span class="block text-xs text-muted">{{ host.system }}</span></span><span class="min-w-0 text-xs"><strong class="mono font-medium">{{ host.component }}</strong> {{ versions(host.installed, host.fixed) }}<span class="block text-muted">{{ host.display.label }}. {{ host.reason }}</span></span></li>{% endfor %}</ul></details>{% endfor %}
+    <div class="card-footer">{% if host_total > hosts|length %}Showing {{ hosts|length }} of {{ host_total }}. {% endif %}Versions are compared by the distribution's own rules. Hosts that don't have a package built from an affected source aren't listed.</div>
     {% else %}
     <div class="empty">{{ icon("search", "size-6") }}<span class="empty-title">No local match found</span><p class="max-w-lg">None of the packages Kaya could check are covered by an advisory for this CVE. That isn't proof that you're unaffected: Kaya checks distribution packages only, not containers, appliances or software installed another way.</p></div>
     {% endif %}
   </section>
+
+  {# 4: known and unknown conditions #}
+  <section class="card" aria-labelledby="cve-conditions">
+    <div class="card-header"><div class="min-w-0 flex-1"><h2 class="card-title" id="cve-conditions">What's known and what isn't</h2><p class="card-desc">What an attacker would need, as published, and what Kaya can't see.</p></div></div>
+    <div class="card-body panel-pair text-sm">
+      <div class="grid content-start gap-2"><h3 class="font-semibold text-strong">Known</h3>
+        <ul class="grid list-disc gap-1.5 pl-5">{% for item in known %}<li>{{ item }}</li>{% endfor %}{% if v.kev_added_on %}<li>CISA lists it as exploited somewhere.</li>{% else %}<li>CISA doesn't list it as known to be exploited.</li>{% endif %}{% for item in advisories if item.priority %}{% if loop.first %}<li>{{ item.distribution }} rates it {{ item.priority }} priority for {{ item.source }}.</li>{% endif %}{% endfor %}</ul></div>
+      <div class="grid content-start gap-2"><h3 class="font-semibold text-strong">Unknown to Kaya</h3>
+        <ul class="grid list-disc gap-1.5 pl-5">{% for item in unknown %}<li>{{ item }}</li>{% endfor %}</ul></div>
+    </div>
+  </section>
   {% endif %}
 
-  <div class="panel-split">
-    <div class="page-stack">
-      <section class="card" aria-labelledby="cve-about"><div class="card-header"><h2 class="card-title" id="cve-about">Description</h2></div><div class="card-body grid gap-3 text-sm">{% if v.summary %}<p class="whitespace-pre-line wrap-anywhere">{{ v.summary }}</p>{% else %}<p class="text-muted">No description has been published.</p>{% endif %}{% if detail.assigner %}<p class="text-xs text-muted">Published by {{ detail.assigner }} through the CVE Program.</p>{% endif %}</div></section>
-      {% if advisories or kev %}
-      <section class="card" aria-labelledby="cve-fix"><div class="card-header"><div><h2 class="card-title" id="cve-fix">Fixes and guidance</h2><p class="card-desc">From the vendors. Kaya doesn't install updates.</p></div></div>
-        {% if advisories %}<ul class="sc-vulns">{% for item in advisories %}<li class="sc-vuln"><div class="sc-vuln-main"><strong class="text-sm text-strong">{{ item.distribution }} {{ item.release }}</strong><p class="text-sm">{% if item.status == "fixed" %}Update packages built from <span class="mono">{{ item.source }}</span> to <span class="mono wrap-anywhere">{{ item.fixed }}</span> or later{{ ", which needs Ubuntu Pro" if item.needs_subscription }}.{% elif item.status == "not_affected" %}<span class="mono">{{ item.source }}</span> isn't affected in this release.{% elif item.status == "no_impact" %}{{ item.distribution }} says this has no practical effect on <span class="mono">{{ item.source }}</span>.{% elif item.status == "undetermined" %}<span class="mono">{{ item.source }}</span> is still being assessed.{% else %}<span class="mono">{{ item.source }}</span> is affected, and no fix has been published.{% endif %}</p></div><div class="sc-vuln-side">{% if item.status == "not_affected" %}<span class="chip chip-good">{{ icon("shield-check", "size-3") }}Not affected</span>{% elif item.status == "no_impact" %}<span class="chip chip-muted">{{ icon("minus", "size-3") }}No practical effect</span>{% elif item.status == "undetermined" %}<span class="chip chip-muted">{{ icon("circle-help", "size-3") }}Undecided</span>{% else %}{{ fix_chip(item.fixed, item.needs_subscription) }}{% endif %}</div></li>{% endfor %}</ul>{% endif %}
-        {% if kev %}<div class="card-body grid gap-2 border-t border-line text-sm"><strong class="text-strong">CISA's guidance</strong><p class="wrap-anywhere">{{ kev.action or "None published." }}</p><p class="text-xs text-muted">{% if kev.due %}CISA's deadline of {{ kev.due }} applies to United States federal agencies. {% endif %}{% if kev.ransomware %}Used in ransomware campaigns.{% endif %}</p></div>{% endif %}
-      </section>{% endif %}
-      {% if detail.products %}<section class="card" aria-labelledby="cve-products"><div class="card-header"><div><h2 class="card-title" id="cve-products">Affected products</h2><p class="card-desc">As listed in the CVE record. This isn't matched against your hosts.</p></div></div><ul class="card-body grid gap-1.5 text-sm sm:grid-cols-2">{% for vendor, product in detail.products %}<li class="wrap-anywhere">{{ [vendor, product]|select|join(" · ") }}</li>{% endfor %}</ul></section>{% endif %}
-    </div>
-    <div class="page-stack self-start">
-      <section class="card" aria-labelledby="cve-scores"><div class="card-header"><div><h2 class="card-title" id="cve-scores">Severity scores</h2><p class="card-desc">As published. Kaya doesn't change them.</p></div></div><div class="card-body">{% if detail.scores %}<dl class="kv sc-coverage">{% for item in detail.scores %}<div><dt>{{ item.source }}<span class="block text-xs">CVSS {{ item.version }}</span></dt><dd><strong>{{ item.score }}</strong>{% if item.severity %} {{ item.severity|capitalize }}{% endif %}</dd></div>{% endfor %}</dl>{% else %}<p class="text-sm text-muted">{{ v.severity.label }}. A missing score doesn't mean low severity.</p>{% endif %}</div></section>
-      <section class="card" aria-labelledby="cve-links"><div class="card-header"><h2 class="card-title" id="cve-links">Official pages</h2></div><div class="card-body grid gap-2.5 text-sm">
-        {{ external("https://www.cve.org/CVERecord?id=" ~ v.cve_id, "CVE record") }}
-        {% if "ubuntu" in distributions %}{{ external("https://ubuntu.com/security/" ~ v.cve_id, "Ubuntu") }}{% endif %}
-        {% if "debian" in distributions %}{{ external("https://security-tracker.debian.org/tracker/" ~ v.cve_id, "Debian Security Tracker") }}{% endif %}
-        {% if v.kev_added_on %}{{ external("https://www.cisa.gov/known-exploited-vulnerabilities-catalog", "CISA Known Exploited Vulnerabilities") }}{% endif %}
-        {% for notice in notices %}{{ external("https://ubuntu.com/security/notices/" ~ notice, notice) }}{% endfor %}</div></section>
-      {% if detail.references %}<section class="card" aria-labelledby="cve-references"><div class="card-header"><div><h2 class="card-title" id="cve-references">References</h2><p class="card-desc">Added by others to the CVE record. Kaya hasn't checked them.</p></div></div><div class="card-body grid gap-2.5 text-sm">{% for url in detail.references %}{{ external(url, url|replace("https://", "")|truncate(70, true)) }}{% endfor %}</div></section>{% endif %}
-    </div>
+  {# 5 and 6: remediation and verification #}
+  {% if advisories or kev or fixable %}
+  <div class="panel-pair">
+    <section class="card" aria-labelledby="cve-fix">
+      <div class="card-header"><div class="min-w-0 flex-1"><h2 class="card-title" id="cve-fix">How to fix it</h2><p class="card-desc">From the vendors. Kaya doesn't install updates or run commands.</p></div></div>
+      <div class="card-body grid gap-5 text-sm">
+        {% for item in advisories if item.status not in ["not_affected", "no_impact"] %}
+        <div class="grid gap-1"><strong class="text-strong">{{ item.distribution }} {{ item.release }} · <span class="mono">{{ item.source }}</span></strong>
+          <p>{% if item.status == "fixed" %}Update packages built from <span class="mono">{{ item.source }}</span> to <span class="mono wrap-anywhere">{{ item.fixed }}</span> or later{{ ", which needs Ubuntu Pro" if item.needs_subscription }}.{% if item.notices %} Published in {% for notice in item.notices %}{{ external("https://security-tracker.debian.org/tracker/" ~ notice, notice) }}{{ ", " if not loop.last }}{% endfor %}.{% endif %}{% elif item.status == "undetermined" %}{{ item.distribution }} hasn't decided whether this release is affected.{% elif item.deferral_text %}No fix. {{ item.deferral_text }}{% else %}{{ item.distribution }} lists it as affected and hasn't published a fix.{% endif %}{% if item.bug %} {{ external("https://bugs.debian.org/" ~ item.bug, "Debian bug " ~ item.bug) }}{% endif %}</p>
+        </div>
+        {% endfor %}
+        {% for item in advisories if item.status in ["not_affected", "no_impact"] %}{% if loop.first %}<p class="text-muted">Not affected, or no practical effect according to the vendor: {% endif %}<span class="mono">{{ item.source }}</span> ({{ item.distribution }} {{ item.release }}){{ ", " if not loop.last else "." }}{% if loop.last %}</p>{% endif %}{% endfor %}
+        {% for host in fixable %}
+        <details class="sc-disclosure well px-4 py-3"{% if loop.first %} open{% endif %}><summary><span class="flex-1">{{ "Install the update on " if host.category == "offered" else "Why the fix isn't offered on " }}{{ host.host_name }}</span>{{ icon("chevron-down", "size-4 text-muted") }}</summary>
+          <div class="mt-3">{{ steps(host.commands, ["inspect", "preview", "apply", "refresh"]) }}</div></details>
+        {% endfor %}
+        {% if kev %}<div class="grid gap-1 border-t border-line pt-4"><strong class="text-strong">CISA's guidance</strong><p class="wrap-anywhere">{{ kev.action or "None published." }}</p><p class="text-xs text-muted">{% if kev.due %}CISA's deadline of {{ kev.due }} applies to United States federal agencies. {% endif %}{% if kev.ransomware %}Used in ransomware campaigns.{% endif %}</p></div>{% endif %}
+      </div>
+    </section>
+    <section class="card" aria-labelledby="cve-check">
+      <div class="card-header"><div class="min-w-0 flex-1"><h2 class="card-title" id="cve-check">How to check</h2><p class="card-desc">Read-only commands to run on a host yourself.</p></div></div>
+      <div class="card-body grid gap-4 text-sm">
+        {% for host in checkable %}
+        <details class="sc-disclosure"{% if loop.first %} open{% endif %}><summary><span class="flex-1">{{ host.host_name }}</span>{{ icon("chevron-down", "size-4 text-muted") }}</summary><div class="mt-3">{{ steps(host.commands, ["verify", "inspect"] if host.category in ["not_offered", "verify_offer"] else ["verify"]) }}</div></details>
+        {% else %}<p class="text-muted">No command is shown. Kaya shows commands only for packages it knows are installed, and whose names are valid package names.</p>{% endfor %}
+        <p class="text-xs text-muted">After an update, Kaya checks again when PatchMon next reports the host's packages. A fixed CVE then moves to Remediated.</p>
+      </div>
+    </section>
   </div>
+  {% endif %}
+
+  {# 7: the published evidence, unchanged #}
+  <section class="card" aria-labelledby="cve-evidence">
+    <div class="card-header"><div class="min-w-0 flex-1"><h2 class="card-title" id="cve-evidence">Technical evidence</h2><p class="card-desc">As published. Kaya doesn't change it.</p></div></div>
+    <div class="card-body grid gap-6">
+      <div class="grid gap-2 text-sm"><h3 class="font-semibold text-strong">Description</h3>{% if v.summary %}<p class="whitespace-pre-line wrap-anywhere">{{ v.summary }}</p>{% else %}<p class="text-muted">No description has been published.</p>{% endif %}{% if detail.assigner %}<p class="text-xs text-muted">Published by {{ detail.assigner }} through the CVE Program.</p>{% endif %}</div>
+      <div class="grid gap-2"><h3 class="text-sm font-semibold text-strong">Severity scores</h3>
+        {% if detail.scores %}<ul class="divide-y divide-divider rounded-lg border border-line text-sm">{% for item in detail.scores %}<li class="grid gap-1 px-3 py-2.5"><span class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1"><span>{{ item.source }} <span class="text-xs text-muted">· CVSS {{ item.version }}</span></span><span><strong class="tabular-nums">{{ item.score }}</strong>{% if item.severity %} {{ item.severity|capitalize }}{% endif %}</span></span>{% if item.vector %}<span class="mono text-xs text-muted wrap-anywhere">{{ item.vector }}</span>{% endif %}</li>{% endfor %}</ul>
+        {% else %}<p class="text-sm text-muted">{{ v.severity.label }}. A missing score doesn't mean low severity.</p>{% endif %}
+      </div>
+      {% if advisories %}<div class="grid gap-2"><h3 class="text-sm font-semibold text-strong">Distribution advisories</h3>
+        <div class="table-wrap rounded-lg border border-line" tabindex="0" role="region" aria-label="Distribution advisories"><table class="table" data-table-enhance="off"><thead><tr><th scope="col">Release</th><th scope="col">Source package</th><th scope="col">Status</th><th scope="col">Fixed version</th></tr></thead>
+          <tbody>{% for item in advisories %}<tr><td>{{ item.distribution }} {{ item.release }}</td><td class="mono">{{ item.source }}</td><td>{{ {"fixed": "Fixed", "not_affected": "Not affected", "no_impact": "No practical effect", "undetermined": "Undecided"}.get(item.status) or {"no_dsa": "Minor issue", "postponed": "Postponed", "ignored": "Minor issue, not to be fixed", "end_of_life": "No longer supported"}.get(item.deferral) or "No fix yet" }}{{ " (Ubuntu Pro)" if item.needs_subscription }}</td><td class="mono text-xs">{{ item.fixed or "—" }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+      {% if detail.products %}<div class="grid gap-2 text-sm"><h3 class="font-semibold text-strong">Affected products</h3><p class="text-xs text-muted">As listed in the CVE record. This isn't matched against your hosts.</p><ul class="grid gap-1.5 sm:grid-cols-2">{% for vendor, product in detail.products %}<li class="wrap-anywhere">{{ [vendor, product]|select|join(" · ") }}</li>{% endfor %}</ul></div>{% endif %}
+      <div class="panel-pair">
+        <div class="grid content-start gap-2.5 text-sm"><h3 class="font-semibold text-strong">Official pages</h3>
+          {{ external("https://www.cve.org/CVERecord?id=" ~ v.cve_id, "CVE record") }}
+          {% if "ubuntu" in distributions %}{{ external("https://ubuntu.com/security/" ~ v.cve_id, "Ubuntu") }}{% endif %}
+          {% if "debian" in distributions %}{{ external("https://security-tracker.debian.org/tracker/" ~ v.cve_id, "Debian Security Tracker") }}{% endif %}
+          {% if v.kev_added_on %}{{ external("https://www.cisa.gov/known-exploited-vulnerabilities-catalog", "CISA Known Exploited Vulnerabilities") }}{% endif %}
+          {% for notice in notices %}{% if notice.startswith(("USN-", "LSN-")) %}{{ external("https://ubuntu.com/security/notices/" ~ notice, notice) }}{% else %}{{ external("https://security-tracker.debian.org/tracker/" ~ notice, notice) }}{% endif %}{% endfor %}</div>
+        {% if detail.references %}<div class="grid content-start gap-2.5 text-sm"><h3 class="font-semibold text-strong">References</h3><p class="text-xs text-muted">Added by others to the CVE record. Kaya hasn't checked them.</p>{% for url in detail.references %}{{ external(url, url|replace("https://", "")|truncate(70, true)) }}{% endfor %}</div>{% endif %}
+      </div>
+    </div>
+  </section>
   {{ attribution() }}
 </div>
 {% endblock %}
+
+{% block extra_scripts %}<script src="/static/js/security_centre.js?v={{ asset_version }}" defer></script>{% endblock %}

@@ -124,7 +124,7 @@ existing results are kept unchanged until hosts are checked again.
 | `security_intelligence_feeds` | Each public source's settings and state | No (settings) |
 | `security_inventory_subjects` | Hosts as checked for vulnerabilities | Worked out again |
 | `security_findings` | Each result, with when it was first seen and resolved | No (history) |
-| `security_vulnerabilities`, `security_vulnerability_aliases`, `security_advisories`, `security_package_sources`, `security_packages`, `security_subject_packages`, `security_package_matches` | Public data and results worked out from it | Yes; their rows are left out of PostgreSQL backups |
+| `security_vulnerabilities`, `security_vulnerability_aliases`, `security_advisories`, `security_vendor_notices`, `security_package_sources`, `security_packages`, `security_subject_packages`, `security_package_matches` | Public data and results worked out from it | Yes; their rows are left out of PostgreSQL backups |
 
 ## Limits
 

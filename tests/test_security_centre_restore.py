@@ -444,7 +444,7 @@ def _excluded() -> list[str]:
 
 def test_backups_leave_out_exactly_the_rebuildable_tables():
     excluded = set(_excluded())
-    assert excluded == {table.__tablename__ for table in DOWNLOADED} and len(excluded) == 7
+    assert excluded == {table.__tablename__ for table in DOWNLOADED} and len(excluded) == 8
     tables = Base.metadata.tables
     # Nothing that is kept points into them, so restoring without their rows can't break a reference.
     for name, table in tables.items():

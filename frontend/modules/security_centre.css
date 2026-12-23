@@ -129,6 +129,10 @@
   .sc-step-mark.is-done { @apply border-good-line bg-good-soft text-good-text; }
   @media (min-width: 1180px) { .sc-checklist { @apply sticky top-20; } }
 
+  /* result filters stay on one line and scroll sideways on narrow screens, instead of wrapping each label */
+  .sc-segmented { @apply max-w-full overflow-x-auto; scrollbar-width: thin; }
+  .sc-segmented > * { @apply shrink-0 whitespace-nowrap; }
+
   /* vulnerability lists: one stacked item per CVE at every width */
   .sc-vulns { @apply divide-y divide-divider; }
   .sc-vuln { @apply grid gap-3 px-5 py-4 max-sm:px-4 sm:grid-cols-[minmax(0,1fr)_auto]; }

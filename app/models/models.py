@@ -1238,6 +1238,26 @@ class SecurityAdvisory(Base):
     binary_versions_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     needs_subscription: Mapped[bool] = mapped_column(Boolean, default=False)
     priority: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Why the distribution hasn't fixed it, in its own terms: "postponed", "ignored" (a minor issue it doesn't
+    # plan to fix) or "end_of_life" (no more security support). Null when it gives no reason.
+    deferral: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # The distribution's bug tracking the issue, when it names one.
+    vendor_bug: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+
+class SecurityVendorNotice(Base):
+    """A distribution's security notice, such as Debian's DSA or DLA, and the version it published for one package."""
+    __tablename__ = "security_vendor_notices"
+    __table_args__ = (Index("ix_security_vendor_notices_lookup", "feed_key", "generation", "release", "source_name"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    feed_key: Mapped[str] = mapped_column(String(40))
+    generation: Mapped[int] = mapped_column(Integer)
+    notice_id: Mapped[str] = mapped_column(String(30))
+    published_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    release: Mapped[str] = mapped_column(String(20))
+    source_name: Mapped[str] = mapped_column(String(160))
+    fixed_version: Mapped[str] = mapped_column(String(160))
+    cve_count: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class SecurityPackageSource(Base):
@@ -1334,6 +1354,10 @@ class SecurityFinding(Base):
     priority: Mapped[str | None] = mapped_column(String(20), nullable=True)
     state: Mapped[str] = mapped_column(String(20))
     reason: Mapped[str] = mapped_column(String(40))
+    # "component" when the affected code must be in an installed package: the source builds only one package, or
+    # the host has every package it builds. "source" when only the source version is known to be vulnerable,
+    # because the distribution doesn't say which of the source's packages contain the affected code.
+    exposure: Mapped[str] = mapped_column(String(20), default="source", server_default="source")
     first_seen_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

@@ -8,7 +8,7 @@
 {% macro exploited() -%}<span class="chip chip-bad">{{ icon("flame", "size-3") }}Known exploited</span>{%- endmacro %}
 
 {% macro attribution() -%}
-<p class="text-xs text-muted">CVE records © The MITRE Corporation, used under the <a href="https://www.cve.org/Legal/TermsOfUse" target="_blank" rel="noopener noreferrer">CVE Terms of Use</a>. Ubuntu data © Canonical Ltd., under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>, changed into Kaya's format. Debian data from the <a href="https://security-tracker.debian.org/tracker/" target="_blank" rel="noopener noreferrer">Debian Security Tracker</a>. Known exploited data from <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener noreferrer">CISA</a>. All of it is provided without warranty.</p>
+<p class="text-xs text-muted">CVE records © The MITRE Corporation, used under the <a href="https://www.cve.org/Legal/TermsOfUse" target="_blank" rel="noopener noreferrer">CVE Terms of Use</a>. Ubuntu data © Canonical Ltd., under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>, changed into Kaya's format. Debian data and DSA and DLA notice lists from the <a href="https://security-tracker.debian.org/tracker/" target="_blank" rel="noopener noreferrer">Debian Security Tracker</a>. Known exploited data from <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener noreferrer">CISA</a>. All of it is provided without warranty.</p>
 {%- endmacro %}
 
 {% macro fix_chip(fixed, needs_subscription) -%}
@@ -71,3 +71,31 @@
   </nav>
 </div>
 {% endmacro %}
+
+{# Copyable commands. Kaya never runs them. Each says whether it only reads the system or changes it. #}
+{% macro commands(block) %}
+{% if block %}
+<div class="grid gap-4">
+  {% for step in block.steps %}
+  <div class="grid gap-1.5" data-command>
+    <div class="flex flex-wrap items-center justify-between gap-2"><span class="flex flex-wrap items-center gap-2 text-xs font-medium text-strong">{% if step.changes %}<span class="chip chip-warn">{{ icon("triangle-alert", "size-3") }}Changes the system</span>{% else %}<span class="chip chip-muted">{{ icon("eye", "size-3") }}Read-only</span>{% endif %}{{ step.label }}</span><button class="btn-secondary btn-sm" type="button" data-copy-command>{{ icon("copy", "size-3.5") }}<span data-copy-label>Copy</span></button></div>
+    <pre class="well mono overflow-x-auto px-3 py-2.5 text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere"><code>{{ step.text }}</code></pre>
+    {% if step.note %}<p class="text-xs text-muted">{{ step.note }}</p>{% endif %}
+  </div>
+  {% endfor %}
+  {% if block.skipped %}<p class="text-xs text-muted">{{ block.skipped }} package name{{ " isn't a valid package name, so it's" if block.skipped == 1 else "s aren't valid package names, so they're" }} left out of these commands.</p>{% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro severity_counts(counts) -%}
+<span class="inline-flex flex-wrap items-center gap-x-3 gap-y-1">{% for key, label in [("critical", "critical"), ("high", "high"), ("medium", "medium"), ("low", "low"), ("unscored", "not scored")] if counts[key] %}<span class="inline-flex items-center gap-1.5"><span class="sc-dot sc-bar-{{ key }}"></span><span class="tabular-nums">{{ "{:,}".format(counts[key]) }}</span> {{ label }}</span>{% else %}<span class="text-muted">None</span>{% endfor %}</span>
+{%- endmacro %}
+
+{% macro highest(counts) -%}
+{% for key, label in [("critical", "Critical"), ("high", "High"), ("medium", "Medium"), ("low", "Low")] if counts[key] %}{% if loop.first %}<span class="sc-severity is-{{ key }}">Highest: {{ label }}</span>{% endif %}{% else %}<span class="sc-severity is-unscored">Not scored</span>{% endfor %}
+{%- endmacro %}
+
+{% macro installed_from(group) -%}
+<span class="mono">{{ group.binaries[:4]|join(", ") }}</span>{% if group.binaries|length > 4 %} <span class="text-muted">and {{ group.binaries|length - 4 }} more</span>{% endif %}{% if group.built > 1 %} <span class="text-muted">· {{ group.binaries|length }} of the {{ group.built }} packages built from {{ group.source }}</span>{% endif %}
+{%- endmacro %}

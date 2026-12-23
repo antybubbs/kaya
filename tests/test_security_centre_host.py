@@ -93,7 +93,7 @@ def test_package_tabs_split_security_from_other(imported):
     assert _packages(_page(client, tab="other")) == ["tzdata"]
     for tab in ("security", "other", "installed"):
         page = _page(client, tab=tab)
-        assert "Read-only. Kaya doesn't install or schedule updates." in page
+        assert "Read-only. Kaya doesn't install or schedule updates, and never runs commands." in page
         assert f'id="sc-tab-{tab}" role="tab" aria-selected="true"' in page and page.count('aria-selected="true"') == 1
     assert _packages(_page(client, tab="bogus")) == ["curl", "openssl", "tzdata"]
 

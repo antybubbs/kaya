@@ -52,16 +52,17 @@ Kaya picks Ubuntu or Debian advisories by itself, for the releases in your inven
 
 | Result | Meaning |
 |---|---|
-| **Affected** | The installed version is affected, and Kaya can tell that the package is installed |
-| **Potentially affected** | The version is affected, but something can't be proved. The reason is shown |
-| **Remediated** | It was affected, and the package has since been updated or removed |
+| **Vulnerable version** | The distribution lists the installed version of a source package as vulnerable, and Kaya can tell that a package built from it is installed. This is applicability: it doesn't show which installed package contains the affected code, or whether that code is running or reachable |
+| **Potential match** | The version is listed, but something can't be proved, usually that the package is still installed. The reason is shown |
+| **Remediated** | It was vulnerable, and the package has since been updated or removed |
 | **Not affected** | The installed version has the fix, or the distribution says it isn't affected |
 | **Not enough evidence** | Kaya can't check this host any more, for example after an upgrade to an unsupported release |
 
 Things to know:
 
 - **Fix available** is separate from the result. A CVE can affect you before a fix exists.
-- **Potentially affected** often means that PatchMon can't show whether a package is still installed. It also lists packages that were removed but left configuration behind. To clear these on a host, run `sudo apt purge '~c'` after checking what it would remove.
+- **Why "vulnerable version" and not "affected".** Debian and Ubuntu publish advisories for source packages. One source builds several packages: Debian builds seven from `perl`, for example, and only `perl-modules-5.36` contains the `Module::Load` code behind CVE-2026-151128. A minimal host with only `perl-base` has a vulnerable version of `perl` without the affected code. Kaya lists every installed package built from the source instead of naming one, and never treats the number of installed packages as proof that the affected code is there.
+- **Potential match** often means that PatchMon can't show whether a package is still installed. It also lists packages that were removed but left configuration behind. To clear these on a host, run `sudo apt purge '~c'` after checking what it would remove.
 - **Known exploited** means attackers have used the CVE somewhere. It isn't evidence that you were attacked.
 - **Not scored** means that nobody has published a severity score. It doesn't mean low severity.
 - **Kernels** appear once per host, because an older kernel can lack thousands of fixes. Restart after a kernel update: Kaya can't see which one is running.
@@ -73,8 +74,28 @@ Things to know:
 Supported systems are Ubuntu 22.04, 24.04, 26.04 and 26.10, and Debian 12 and 13. Others are shown as unsupported. Results for Ubuntu 22.04 and 24.04 and Debian 12 have been checked against official data on real systems; the newer releases use the same data and rules but haven't been checked that way yet.
 - **While data is downloading again,** after it was removed or a backup was restored, pages say your hosts are being checked again and how many earlier results are kept. Nothing is marked fixed because data is missing, and nothing is shown as safe.
 
+### Vulnerabilities on a host
+
+A host's **Vulnerabilities** tab is arranged around what you can do. **Recommended actions** comes first, in a fixed order: updates that fix known exploited CVEs, the other updates the host is offered, fixes the host isn't offered yet, packages to check, packages without security support, and what can't be fixed yet. A restart is added when PatchMon reports that one is needed.
+
+Below it, every open CVE is in exactly one place, and the counts are of different CVEs:
+
+| Section | What it holds |
+|---|---|
+| **Fix available** | One entry per source package. **Update offered**: the host's package manager offers a version with the fix. **Check the offered version**: an update is offered, but its version can't be related reliably to the vendor's fixed version, for example a package numbered differently from its source, so check it on the host. **Fix not offered yet**: the vendor has published a fix, but the host doesn't offer it, usually because its package lists are out of date or it doesn't use the vendor's security repository |
+| **Awaiting vendor** | No fix to install. **No fix yet**; **Deferred by the vendor**, when Debian calls the issue minor, postpones it to a routine update, or doesn't plan to fix it; and **No longer supported**, when the vendor has ended security updates for the package |
+| **Needs verification** | Results Kaya can't confirm, such as a package PatchMon lists that may have been removed |
+| **Remediated** | Fixed by an update or removal. A result that changes only because the vendor's advisory or Kaya's rules changed is never counted here |
+
+Each update shows the version to install, how many CVEs it addresses, their severities, and the vendor's notice: Debian's DSA or DLA, or Ubuntu's USN. Kaya says an update addresses CVEs *listed against* the source package, not that they all affect the host.
+
+**Commands.** Kaya never runs commands and can't install anything. For an offered update it shows, in order: a read-only check of the installed and offered versions, a preview that installs nothing (`apt-get --simulate`), the command that changes the system, and a read-only check of the result. Each is marked **Read-only** or **Changes the system**. Review the preview before running anything. Commands are shown only for packages Kaya knows are installed, and only names that follow Debian's package-name rules are ever included. For packages that may have been removed, Kaya shows only a read-only `dpkg-query` check.
+
+**Each CVE's page** explains it in this order: what it is, what could happen (the published CVSS vector in plain words), why it appears against your hosts, what is known and what Kaya can't see, how to fix it, how to check, and the original description, scores and vendor data, unchanged.
+
 ### If something goes wrong
 
+- **Debian security notices are failing.** Results are complete without them. Updates just don't show their DSA or DLA numbers until the list downloads again.
 - **A source is failing.** The settings page shows why. Kaya keeps using the last complete copy and retries by itself, waiting from 5 minutes up to 4 hours. **Update now** skips the wait.
 - **Not enough free disk space.** The first import needs about 1 GB free in Kaya's data folder while it runs.
 - **Waiting for the background worker.** Check Kaya's service logs.
