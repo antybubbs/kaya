@@ -27,8 +27,8 @@ jobs:
       - name: Materialize pinned Docker agent dependency
         run: |
           git clone --no-checkout https://github.com/antybubbs/Kaya-Docker-Agent.git external/Kaya-Docker-Agent
-          git -C external/Kaya-Docker-Agent fetch --depth 1 origin 62a2352c2fbb4588652159db984fa5b6fed9d652
-          git -C external/Kaya-Docker-Agent checkout --detach 62a2352c2fbb4588652159db984fa5b6fed9d652
+          git -C external/Kaya-Docker-Agent fetch --depth 1 origin ca1f19070f94ce5c91c75819db7ba732f3230f31
+          git -C external/Kaya-Docker-Agent checkout --detach ca1f19070f94ce5c91c75819db7ba732f3230f31
       - name: Prepare disposable container path defaults
         run: |
           sudo mkdir -p /app/data/remote-recordings /app/uploads

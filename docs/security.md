@@ -80,13 +80,26 @@ The shared public evaluation deployment and its cross-cutting application mode w
 
 ## Runtime maintenance residual risks
 
-The December 2026 runtime maintenance uses Python 3.12.16, Node 24.23.0,
-PostgreSQL 16.16, `npm ci`, and supported Debian package updates. The final
-Kaya image has no fixable HIGH or CRITICAL findings when Trivy is run with
-`--ignore-unfixed`. The non-ignored scan still reports Debian vulnerabilities
-for which the current Debian 12 metadata provides no fixed version. These are
-recorded here as pending owner acceptance for production release; no blanket
-Trivy exclusion is used.
+On 27 December 2026 the Kaya build used Python 3.12.16 and Node 24.24.0.
+Trivy reported no fixable HIGH or CRITICAL findings for the local Kaya and
+updated Agent builds. Unfixed findings remain open. These scans cover image
+contents only. Recheck the exact release images before approval.
+
+Security checks retain the full Python and npm audits (including development
+dependencies), Trivy JSON and CycloneDX SBOMs. The image jobs fail for fixable
+HIGH or CRITICAL findings or an unsupported base OS. CI builds the Agent at
+Kaya's recorded submodule revision. A separate Agent change only reaches CI
+after that revision is updated.
+
+Tailwind CLI 4.1.18 removes development dependency `tar` 7.5.24. The previous
+lockfile matched 22 npm advisories (CVE-2026-140118–140119, 140229–140231,
+140234–140241 and 140244–140252). The full npm audit now reports none.
+
+The Agent build at `62a2352` shipped pip 25.0.1 with six Trivy findings
+(CVE-2025-8869, CVE-2026-13346, CVE-2026-3219, CVE-2026-6357,
+CVE-2026-8643 and CVE-2026-1703). The separately tested Agent update
+uses pip 26.3.1 during the build and removes it after checking dependencies.
+Kaya now pins the updated Agent at `ca1f190`.
 
 ### Kaya application image
 
@@ -100,6 +113,7 @@ The unique CRITICAL findings currently reported by Trivy are:
 | CVE-2025-7458 | libsqlite3-0 | No fixed version reported | Local database parsing only; no attacker-controlled database file is accepted by normal deployment. Keep database files owner-controlled. | Debian SQLite fix |
 | CVE-2026-135736 | ffmpeg libraries | No fixed version reported | Media parsing risk if an authenticated user submits crafted media. Preserve authentication, size limits and isolated conversion. | Debian/ffmpeg fix |
 | CVE-2026-34873 / CVE-2026-34875 | libmbedcrypto7 | No fixed version reported | Same transitive crypto exposure as above; no direct network listener. | Debian fix |
+| CVE-2026-115490 / CVE-2026-116375 | libmbedcrypto7 | No fixed version reported | TLS handshake findings in the transitive media stack. Review upstream applicability and refresh the image when patched. | Debian fix |
 | CVE-2026-58016 | libglib2.0-0 | No fixed version reported | Transitive multimedia dependency; exposure depends on crafted media processing. | Debian/ffmpeg fix |
 | CVE-2026-60002 | openssh-client | No fixed version reported | Client-only package used for outbound Remote Manager connections; not an SSH server. Restrict destination, credentials and host-key policy. | Debian OpenSSH fix |
 | CVE-2026-6653 | libxml2 | No fixed version reported | XML parsing is limited to supported application/integration inputs; retain size and format validation. | Debian libxml2 fix |
@@ -114,10 +128,18 @@ unique CRITICAL findings:
 | CVE-2025-68121 | gosu Go stdlib `v1.24.6` | Fixed in newer Go releases, but not yet in the official gosu binary | gosu is a startup privilege-drop helper inside the PostgreSQL container, not a Kaya network endpoint. Retain official image, restrict container access and update when Docker Library publishes a rebuilt gosu. | New official PostgreSQL image or gosu release |
 | CVE-2026-6653 | PostgreSQL image libxml2 | No fixed version reported by current image metadata | PostgreSQL container dependency; exposure is through database-side library use, not Kaya HTTP. Keep the official image current and monitor Debian updates. | Official PostgreSQL image refresh |
 
-The same PostgreSQL image also has HIGH gosu/Go standard-library findings and
-Debian OpenSSL/zstd findings. These are genuine upstream results, not
-suppressed scanner records. A custom PostgreSQL image or unsupported package
-replacement is not an approved mitigation.
+The refreshed official image (manifest digest
+`sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084`)
+had 30 fixable HIGH or CRITICAL findings, all in the Go standard library
+bundled with `gosu` 1.20. Recheck the official image on refresh and retain
+the full results.
+
+### Official Guacamole image
+
+`guacamole/guacd:1.6.0` contains Alpine 3.18.12, which is past
+[end of support](https://alpinelinux.org/releases/). Zero reported HIGH or
+CRITICAL findings on this base cannot establish patch coverage. Keep guacd
+internal and retest RDP and VNC when a supported stable image is available.
 
 ### Python dependencies
 
@@ -126,7 +148,7 @@ checks workflow fails until a fixed release is installed.
 
 | CVE | Component | Remediation status | Practical exposure and mitigation | Review trigger |
 |---|---|---|---|---|
-| CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9) | Pillow 13.0.0, installed through `qrcode[pil]` | Open. Fixed upstream (Pillow pull request 10641) but not yet released: no Pillow release after 13.0.0 existed on 22 December 2026 | The flaw is in `ImageMath` integer division and modulo, which can crash on a crafted 32-bit integer TIFF. Kaya never calls `ImageMath`. Pillow is used only to draw TOTP QR codes and to read hardware asset photos. Photos must be PNG, JPEG, GIF or WebP with matching file signatures, and each photo is decoded only by its own format's decoder, so a TIFF is never parsed. This restriction reduces exposure; it does not fix the flaw. | A Pillow release containing the fix: pin it directly in `requirements.txt` |
+| CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9) | Pillow 13.0.0, installed through `qrcode[pil]` | Open. Fixed upstream (Pillow pull request 10641) but not yet released: no Pillow release after 13.0.0 existed on 27 December 2026 | The flaw is in `ImageMath` integer division and modulo, which can crash on a crafted 32-bit integer TIFF. Kaya never calls `ImageMath`. Pillow is used only to draw TOTP QR codes and to read hardware asset photos. Photos must be PNG, JPEG, GIF or WebP with matching file signatures, and each photo is decoded only by its own format's decoder, so a TIFF is never parsed. This restriction reduces exposure; it does not fix the flaw. | A Pillow release containing the fix: pin it directly in `requirements.txt` |
 
 ### Dependency locking improvement
 
@@ -144,7 +166,7 @@ findings above and complete:
 2. End-to-end Remote Manager SSH validation against a disposable SSH target.
 3. End-to-end Guacamole browser-session validation through the supported proxy
    path, including authentication, connection and teardown.
-4. Re-run the Kaya and PostgreSQL Trivy scans, `pip-audit`, `npm audit`, the
+4. Re-run the Kaya, Agent, guacd and PostgreSQL Trivy scans, `pip-audit`, `npm audit`, the
    full test suite, and `git diff --check` from the release candidate.
 5. Confirm no production database, live HA node, release tag or production
    image is changed until the separate release approval is recorded.

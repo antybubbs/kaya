@@ -200,13 +200,13 @@ def login(client: TestClient, email: str, password: str, headers=None):
 def test_dependency_pins_select_the_patched_compatible_stack():
     requirements = Path("requirements.txt").read_text(encoding="utf-8").splitlines()
     assert "fastapi==0.136.3" in requirements
-    assert "starlette==1.3.1" in requirements
+    assert "starlette==1.11.2" in requirements
     assert "httpx==0.28.1" in requirements
     assert "httpx2==2.12.0" in requirements
     assert "uvicorn[standard]==0.34.0" in requirements
     assert "pydantic-settings==2.14.2" in requirements
     assert fastapi.__version__ == "0.136.3"
-    assert starlette.__version__ == "1.3.1"
+    assert starlette.__version__ == "1.11.2"
     assert pydantic.VERSION.startswith("2.")
 
 

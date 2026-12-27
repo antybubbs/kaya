@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 
@@ -32,3 +33,11 @@ def test_database_workflows_keep_daily_and_manual_boundaries():
 def test_ci_and_docker_workflow_names_are_permanent():
     assert "name: CI" in (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
     assert "name: Docker" in (WORKFLOWS / "docker.yml").read_text(encoding="utf-8")
+
+
+def test_css_toolchain_does_not_reintroduce_vulnerable_tar():
+    packages = json.loads(Path("package-lock.json").read_text(encoding="utf-8"))["packages"]
+    assert not any(path.endswith("/node_modules/tar") or path == "node_modules/tar" for path in packages)
+    assert packages["node_modules/@tailwindcss/cli"]["version"] == packages["node_modules/tailwindcss"]["version"]
+    security = (WORKFLOWS / "security.yml").read_text(encoding="utf-8")
+    assert "npm audit --include=dev" in security
