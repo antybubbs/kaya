@@ -26,27 +26,28 @@ files, and a mismatched manifest is rejected by a test.
 - **Reachable:** no. The flaw is in `ImageMath` division and modulo, which Kaya
   and its libraries never load. Photo uploads are also limited to the decoder
   for their validated type, so TIFF files are not parsed.
-- **Plan:** no fixed release exists; 13.0.0 is the latest. Pillow is not pinned,
-  so rebuild the image when a fixed release appears, then confirm that
-  `pip-audit` passes. Do not suppress the finding. Do not use `ImageMath` before
-  then.
+- **Decision, 28 December 2026:** wait for the official Pillow 13.1.0 release,
+  which upstream has scheduled for 2 January 2027. The fix is already merged
+  ([pull request 10641](https://github.com/python-pillow/Pillow/pull/10641),
+  commit `f1d7ae17507a9131ee5f7599dd045a6ef4d40e08`). 13.0.0 is the latest release
+  until then. A backport onto 13.0.0 was tested and works, but was not adopted.
+- **Until then:** the CVE stays visible in About Kaya, and the Python audit job in
+  CI stays red. There is no CI exception and no suppression, so read that job's
+  report for new findings instead of relying on its status. Keep the photo decoder
+  limits, and do not use `ImageMath`.
 
-### Options for a temporary CI exception (not approved, not in place)
+### Upgrade to 13.1.0
 
-`pip-audit` fails on this finding, so the Python audit job stays red and could
-hide a new finding. Any exception needs owner approval and the record required
-by the [security standard](../../SECURITY_ENGINEERING.md#review-and-exceptions).
+1. Check that 13.1.0 is on PyPI and that its source contains the commit above.
+2. Add `pillow==13.1.0` to `requirements.txt`. Pillow is currently installed only
+   through `qrcode[pil]`, without a version of its own.
+3. Rebuild the image. Run the full test suite, and check photo uploads and
+   two-factor QR codes.
+4. Confirm that `pip-audit`, Trivy and About Kaya no longer report the CVE.
+5. Update this entry and the Pillow row in the [security guide](../security.md).
 
-| Option | How it works | Drawback |
-| --- | --- | --- |
-| A. No exception | The job stays red until Pillow is fixed | A new finding is easier to miss |
-| B. Exception with an expiry date (recommended) | A reviewed file lists the CVE, package, reason, owner and expiry. CI passes `--ignore-vuln` only before that date, still uploads an unfiltered report, and fails if the date passes or a fixed release exists | A small script to maintain and test |
-| C. Plain `--ignore-vuln` in the workflow | One line | Never expires, and drops the finding from the report that About Kaya can use. Not recommended |
-
-For option B, suggest an expiry of 30 days, renewed only by a new owner decision.
-End it early if a fixed Pillow is released, or if Kaya or a library starts to use
-`ImageMath`. The container scan needs no exception, because it fails only on
-findings that have a fix.
+Keep the photo decoder limits after the upgrade. If 13.1.0 is delayed or does not
+contain the fix, ask the owner to review this decision.
 
 ## guacd 1.6.0 on Alpine 3.18
 
@@ -109,3 +110,17 @@ removed.
 
 Done when tests show that old folders are removed and that the newest folder,
 failed upgrades and unrelated files are kept.
+
+## PostgreSQL tests that CI does not run
+
+CI gives a PostgreSQL connection only to the test files named in `ci.yml` and
+`database.yml`. Another 26 files have PostgreSQL tests that CI skips, or runs on
+SQLite only. They cover asset identity and discovery, data integrity, DHCP,
+network traffic, High Availability and parts of Security Centre.
+
+On 28 December 2026 the whole suite was run by hand against PostgreSQL 16.16.
+All 342 tests normally skipped for lack of a connection passed.
+
+Work required: run these files in CI with a fresh, migrated database for each
+file. Some fail or clash when they share one. Until then, repeat the manual run
+before each release.
