@@ -17,7 +17,7 @@ from app.core.config import Settings
 from app.db.dialect import begin_initial_setup_transaction, capabilities
 from app.db.migrations import _alembic_config, prepare_database
 from app.db.session import configure_sqlite_connection, verify_database_engine
-from app.models.models import User
+from app.models.models import AuditLog, User
 
 
 def _sqlite_engine(tmp_path: Path):
@@ -82,6 +82,7 @@ def test_engine_dispatch_verifies_connectivity_without_cross_engine_pragmas(
 def test_initial_setup_lock_serializes_first_admin_creation(engine_factory, tmp_path):
     engine = engine_factory(tmp_path) if engine_factory is _sqlite_engine else engine_factory()
     User.__table__.create(engine, checkfirst=True)
+    AuditLog.__table__.create(engine, checkfirst=True)
     with engine.begin() as connection:
         if engine.dialect.name == "postgresql":
             # The migrated PostgreSQL schema retains audit rows for users.

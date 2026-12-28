@@ -103,6 +103,13 @@ jobs:
         env:
           KAYA_TEST_POSTGRES_URL: postgresql+psycopg://kaya_test:kaya_test_only@127.0.0.1:55432/kaya_test
         run: python -m pytest -q tests/test_postgresql_schema_validation.py tests/test_database_engine_compatibility.py
+      - name: Flow collector concurrency on PostgreSQL
+        # A separate empty database, because the test creates its own tables.
+        env:
+          FLOW_POSTGRES_TEST_URL: postgresql+psycopg://kaya_test:kaya_test_only@127.0.0.1:55432/kaya_flow_test
+        run: |
+          python -c "import psycopg; psycopg.connect('postgresql://kaya_test:kaya_test_only@127.0.0.1:55432/kaya_test', autocommit=True).execute('CREATE DATABASE kaya_flow_test')"
+          python -m pytest -q -rs tests/test_flow_collector_postgres_concurrency.py
       - name: Install Debian's archive keyring for the signature tests
         # Ubuntu's copy of debian-archive-keyring lacks the Debian 13 signing key,
         # so Debian's own release files fail to verify on this runner. Install the
