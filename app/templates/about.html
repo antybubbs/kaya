@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% from 'components/guided_empty_state.html' import guided_empty_state with context %}
 {% block content %}
+{% set upgrade_guide = 'https://github.com/antybubbs/kaya/blob/main/docs/deployment.md#installation-and-upgrade' %}
+{% set owner_labels = {'action': 'Administrator action required', 'release': 'Awaiting a Kaya release', 'upstream': 'Awaiting an upstream fix', 'unknown': 'Security evidence unavailable'} %}
 <div class="topbar">
   <div><h1>About {{ brand.name }}</h1></div>
   <div class="inline-actions">
@@ -8,7 +10,7 @@
     <a class="button secondary" href="/system/about/performance">{{ icon("activity") }} Live Performance</a>
     <form method="post" action="/system/about/check">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button {% if software.checking %}disabled{% endif %}>{{ icon("download") }} {{ "Checking…" if software.checking else "Check for Updates" }}</button>
+      <button {% if software.checking %}disabled{% endif %}>{{ icon("shield") }} {{ "Checking…" if software.checking else "Check Security Status" }}</button>
     </form>
   </div>
 </div>
@@ -21,14 +23,14 @@
 {% if tab in ('overview','components') %}
 <div class="about-check muted" role="status">
   <span>{% if check=='deferred' %}Check already requested. Allow 15 minutes between checks. {% endif %}
-  {% if software.checking %}Checking registries and advisories… Refresh for progress. · {% elif not software.writable %}Checks not running · {% elif software.partial %}Some sources unavailable · {% endif %}
+  {% if software.checking %}Checking releases and advisories… Refresh for progress. · {% elif not software.writable %}Checks not running · {% elif software.partial %}Some sources unavailable · {% endif %}
   {% if software.stale %}Stale · {% endif %}{% if software.last %}Last complete check {{ software.last.strftime('%d %b %Y, %H:%M UTC') }}{% elif software.latest_scan %}Last successful scan {{ software.latest_scan.strftime('%d %b %Y, %H:%M UTC') }}{% else %}No successful checks yet{% endif %}</span>
   <a href="https://github.com/antybubbs/kaya/blob/main/docs/modules/site-administration.md#about-kaya" rel="noreferrer">Maintenance guide</a>
 </div>
 {% if not software.writable %}
 <div class="warning" role="alert">
-  <strong>Update and security checks are not running</strong>
-  <p>Kaya cannot write to its data directory. On the Docker host, check that the Kaya data folder is not mounted read-only and that its disk is not full. Then restart Kaya, which restores the folder’s ownership, and select Check for Updates. {% if software.last or software.latest_scan %}Results below are from earlier checks. {% endif %}<a href="https://github.com/antybubbs/kaya/blob/main/docs/modules/site-administration.md#checks-not-running" class="underline" rel="noreferrer">Fix this problem</a></p>
+  <strong>Release and security checks are not running</strong>
+  <p>Kaya cannot write to its data directory. On the Docker host, check that the Kaya data folder is not mounted read-only and that its disk is not full. Then restart Kaya, which restores the folder’s ownership, and select Check Security Status. {% if software.last or software.latest_scan %}Results below are from earlier checks. {% endif %}<a href="https://github.com/antybubbs/kaya/blob/main/docs/modules/site-administration.md#checks-not-running" class="underline" rel="noreferrer">Fix this problem</a></p>
 </div>
 {% endif %}
 {% endif %}
@@ -59,30 +61,34 @@
 </section>
 <section class="about-grid">
   <article class="panel about-panel">
-    <h2>{{ icon("shield") }} Software maintenance</h2>
+    <h2>{{ icon("shield") }} Security status</h2>
     <dl class="about-list">
-      <div><dt>Upstream updates</dt><dd><a href="?tab=components&amp;state=updates">{{ software.updates }} identified</a></dd></div>
-      <div><dt>Security concerns</dt><dd><a href="?tab=components&amp;state=security">{% if software.concerns or software.last or software.latest_scan %}{{ software.concerns }} affected components{% else %}Unknown · no successful check yet{% endif %}</a></dd></div>
-      <div><dt>Scan coverage</dt><dd><a href="?tab=components">{{ software.covered }} of {{ software.rows|length }} components</a></dd></div>
+      {% for key,label in owner_labels.items() %}
+      <div><dt>{{ label }}</dt><dd><a href="?tab=components&amp;state={{ key }}">
+        {%- if software.counts[key] %}{{ software.counts[key] }} component{{ 's' if software.counts[key]!=1 }}{% if software.advisories[key] %} · {{ software.advisories[key] }} advisor{{ 'ies' if software.advisories[key]!=1 else 'y' }}{% endif %}
+        {%- elif key!='unknown' and not (software.last or software.latest_scan) %}Unknown · no successful check yet
+        {%- else %}None found{% endif %}</a></dd></div>
+      {% endfor %}
     </dl>
+    <p class="muted">Kaya’s maintainers update bundled software in Kaya releases. Matching a supported version does not guarantee that it is secure.</p>
   </article>
   <article class="panel about-panel">
-    <h2>{{ icon("triangle-alert") }} Attention required</h2>
+    <h2>{{ icon("triangle-alert") }} Your actions</h2>
+    {% set upgrade = about.version.update_available and not about.version.is_dev %}
     {% set actions %}
       {% if not software.writable %}<li class="danger-text">Make Kaya’s data directory writable so checks can run.</li>{% endif %}
-      {% if software.concerns %}<li><a class="danger-text" href="?tab=components&amp;state=security">Review findings and support status ({{ software.concerns }})</a></li>{% endif %}
-      {% if software.drift %}<li><a href="?tab=components&amp;state=different">Compare versions with Kaya’s baseline · {{ software.drift[:3]|join(', ') }}{% if software.drift|length>3 %} and {{ software.drift|length-3 }} more{% endif %}</a></li>{% endif %}
-      {% if about.version.update_available and not about.version.is_dev %}<li><a href="{{ about.version.release_url }}" rel="noreferrer">Review Kaya {{ about.version.latest }}</a></li>{% endif %}
+      {% if upgrade %}<li>Upgrade to <a href="{{ about.version.release_url }}" rel="noreferrer">Kaya {{ about.version.latest }}</a>.</li>{% endif %}
+      {% if software.action %}<li><a href="?tab=components&amp;state=action">Return to Kaya’s supported version: {{ software.action[:3]|join(', ') }}{% if software.action|length>3 %} and {{ software.action|length-3 }} more{% endif %}</a></li>{% endif %}
       {% if about.app.database=='PostgreSQL' and not about.backup %}<li>Confirm PostgreSQL backup verification.</li>{% endif %}
-      {% if software.covered<software.rows|length or software.stale or software.partial %}<li><a href="?tab=components&amp;state=unknown">Review incomplete update and advisory coverage</a></li>{% endif %}
       {% for label,item in [('Memory',about.memory),('Disk',about.disk)] %}{% if item.percent is number and item.percent>=90 %}<li>{{ label }} usage is {{ item.percent }}%.</li>{% endif %}{% endfor %}
     {% endset %}
-    {% if actions|trim %}<ul class="about-actions">{{ actions }}</ul>{% else %}<p class="muted">No outstanding actions in available data.</p>{% endif %}
+    {% if actions|trim %}<ul class="about-actions">{{ actions }}</ul>{% else %}<p class="muted">No actions found in the available data.</p>{% endif %}
+    {% if upgrade or software.action %}<p class="muted">Use <a href="{{ upgrade_guide }}" rel="noreferrer">Kaya’s upgrade procedure</a>. Do not update bundled components separately.</p>{% endif %}
   </article>
 </section>
 {% elif tab=='components' %}
 {% if not software.covered and not software.checking %}
-{{ guided_empty_state('shield', 'Security data unavailable', 'Check dependency coverage', 'No matching scans are available yet.', 'Run Check for Updates, then refresh to see advisory results. Container reports need matching deployed image IDs.' if software.writable else 'Checks cannot run until Kaya can write to its data directory.', guide_url='https://github.com/antybubbs/kaya/blob/main/docs/modules/site-administration.md#about-kaya', extra_class='guided-empty-compact') }}
+{{ guided_empty_state('shield', 'Security evidence unavailable', 'Check for known advisories', 'No matching scans are available yet.', 'Select Check Security Status, then refresh to see advisory results. Container reports need matching deployed image IDs.' if software.writable else 'Checks cannot run until Kaya can write to its data directory.', guide_url='https://github.com/antybubbs/kaya/blob/main/docs/modules/site-administration.md#about-kaya', extra_class='guided-empty-compact') }}
 {% endif %}
 <section class="panel about-panel">
   {% if focus %}<a href="?tab=components&amp;q={{ q|urlencode }}&amp;state={{ state }}">← Back to filtered inventory</a>{% endif %}
@@ -90,23 +96,27 @@
     <input type="hidden" name="tab" value="components">
     <label>Search <input type="search" name="q" maxlength="100" value="{{ q }}" placeholder="Component or CVE"></label>
     <label>Status <select name="state">
-      {% for key,label in [('all','All components'),('updates','Updates available'),('security','Security concerns'),('unsupported','Unsupported'),('different','Differs from Kaya'),('unknown','Unknown or unavailable')] %}
+      {% for key,label in [('all','All components'),('security','All security concerns')] + owner_labels.items()|list %}
       <option value="{{ key }}" {% if state==key %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
     </select></label>
     <button class="button secondary">Filter</button>
   </form>
   <table class="about-inventory" data-table-key="about-packages">
-    <thead><tr>{% for key,title in [('name','Component'),('version','Installed'),('supported','Kaya supported'),('latest','Latest stable'),('update','Update status'),('security','Security status')] %}<th data-col="{{ key }}" data-sort>{{ title }}</th>{% endfor %}</tr></thead>
+    <thead><tr>{% for key,title in [('name','Component'),('version','Installed version'),('supported','Kaya supported version'),('security','Security status')] %}<th data-col="{{ key }}" data-sort>{{ title }}</th>{% endfor %}</tr></thead>
     <tbody>
     {% for row in rows %}
       <tr>
-        <td><details {% if focus or (row.matched and rows|length==1) %}open{% endif %}><summary>{{ row.name }}</summary>
+        <td><details {% if focus or (row.matched and rows|length==1) %}open{% endif %}><summary>{{ row.name }}<small>{{ row.purpose }}</small></summary>
           <div class="about-evidence" tabindex="0" role="region" aria-label="{{ row.name }} release and advisory details">
+            {% if 'action' in row.owners %}<p><strong>Administrator action required.</strong> Return to Kaya’s supported version with <a href="{{ upgrade_guide }}" rel="noreferrer">Kaya’s upgrade procedure</a>, then check again. Do not update or downgrade this component separately.</p>{% endif %}
+            {% if 'release' in row.owners %}<p><strong>Awaiting a Kaya release.</strong> {% if about.version.update_available and not about.version.is_dev %}<a href="{{ about.version.release_url }}" rel="noreferrer">Kaya {{ about.version.latest }}</a> is available. Check its release notes for this fix.{% else %}Kaya’s maintainers must include the fix. Install it with the next Kaya release.{% endif %}</p>{% endif %}
+            {% if 'upstream' in row.owners %}<p><strong>Awaiting an upstream fix.</strong> The publisher must release a fix before Kaya can include it.</p>{% endif %}
+            {% if 'unknown' in row.owners %}<p><strong>Security evidence unavailable.</strong> {{ 'The last scan is out of date.' if row.stale else 'The last check did not finish.' if row.security_failed else 'No usable scan covers this component.' }} It may have advisories that Kaya cannot show.</p>{% endif %}
+            {% for note in row.mitigations %}<p><strong>Exposure and mitigation:</strong> {{ note }}</p>{% endfor %}
             {% if row.installed and row.installed.startswith("sha256:") %}<p>Image ID supplied by administrator</p>{% endif %}
             {% if row.configured %}<p>Configured image · {{ row.configured }} (runtime unconfirmed)</p>{% endif %}
-            {% if row.link %}<a href="{{ row.link }}" rel="noreferrer">Upstream project and releases ↗</a>{% endif %}
-            {% if row.updated %}<p>Registry checked {{ row.updated.strftime('%Y-%m-%d %H:%M UTC') }}</p>{% endif %}
+            <p>{% if row.latest %}Latest upstream release · {{ row.latest }} (for information only){% endif %}{% if row.updated %} · checked {{ row.updated.strftime('%Y-%m-%d %H:%M UTC') }}{% endif %}{% if row.link %} <a href="{{ row.link }}" rel="noreferrer">Upstream project ↗</a>{% endif %}</p>
             <p>{{ row.coverage or 'No matching scan available' }}{% if row.scan %} · {{ row.scan.strftime('%Y-%m-%d %H:%M UTC') }}{% endif %}</p>
             {% if row.locked %}<p>Assessment uses the release input. Installation unconfirmed.</p>{% endif %}
             {% if row.findings %}<strong>{% if row.matched %}{{ row.matched }} matches first · {% endif %}{{ row.findings|length }} advisory record{{ 's' if row.findings|length!=1 else '' }}</strong>{% endif %}
@@ -123,26 +133,25 @@
               <article><a href="{{ finding.link }}" rel="noreferrer">{{ finding.ref }}</a> · {{ finding.severity }}
                 {% if finding.source %}<small>{{ finding.source }} · {{ finding.scanned.strftime('%Y-%m-%d %H:%M UTC') }}</small>{% endif %}
                 <p>{{ finding.name }} {{ finding.version }} · {{ finding.description }}</p>
-                <p>{% if finding.fixed %}Fixed in {{ finding.fixed }}{% else %}Awaiting upstream fix · no fix listed{% endif %}</p>
+                <p>{{ owner_labels[finding.owner] }} · {% if finding.fixed %}fixed in {{ finding.fixed }}{% else %}no fix listed{% endif %}</p>
               </article>
             {% endfor %}
           </div>
-        </details><small>{{ row.purpose }}</small></td>
-        <td>{% if row.locked %}<small>Release input only</small>{% endif %}{{ row.installed or 'Unknown' }}</td>
-        <td>{% if row.name in ("Kaya Docker Agent","Docker Agent image","Kaya image") and row.supported %}<small>Source revision</small>{% endif %}{{ row.supported or '—' }}{% if row.drift %}<small class="danger-text">Differs from Kaya</small>{% endif %}</td>
-        <td>{{ row.latest or 'Unknown' }}</td>
-        <td>{% if row['update'] %}<span class="table-chip warn-chip">{{ row.status }}</span>{% else %}{{ row.status }}{% endif %}</td>
-        <td>{% if row.eol or row.unsupported %}<span class="table-chip danger-chip">{{ 'End of life' if row.eol else 'Unsupported' }}</span>{% endif %}
-          {% if row.findings or not (row.eol or row.unsupported) %}<span class="table-chip {{ 'danger-chip' if row.findings else '' }}">{{ row.security }}{% if row.findings %} ({{ row.findings|length }}){% endif %}</span>{% endif %}
-          {% if row.eol %}<small>Unsupported base or release</small>{% endif %}
-          {% if row.stale or row.failed %}<small>{{ 'Stale' if row.stale else 'Check incomplete' }}</small>{% endif %}
+        </details></td>
+        <td data-label="Installed version">{% if row.locked %}<small>Release input only</small>{% endif %}{% if row.configured and not row.installed %}<small>Configured, not confirmed</small>{{ row.configured }}{% else %}{{ row.installed or 'Unknown' }}{% endif %}</td>
+        <td data-label="Kaya supported version">{% if row.name in ("Kaya Docker Agent","Docker Agent image","Kaya image") and row.supported %}<small>Source revision</small>{% endif %}{{ row.supported or '—' }}{% if row.drift %}<small class="danger-text">Installed version differs</small>{% elif row.aligned %}<small>Matches</small>{% endif %}</td>
+        <td data-label="Security status">
+          {% for owner in row.owners if owner!='unknown' %}<span class="table-chip {{ 'danger-chip' if owner=='action' else 'warn-chip' }}">{{ owner_labels[owner] }}</span>{% endfor %}
+          {% if row.findings %}<small>{{ row.findings|length }} advisor{{ 'ies' if row.findings|length!=1 else 'y' }} · {% if row.severity %}highest rated {{ row.severity }}{% else %}see details for severity{% endif %}</small>{% endif %}
+          {% if row.eol or row.unsupported %}<small>{{ 'Base or release no longer gets security fixes' if row.eol else 'Unsupported version' }}</small>{% endif %}
+          {% if row.unknown %}<span class="table-chip muted-chip">Evidence unavailable</span>{% elif not row.owners %}<span class="table-chip muted-chip">No known findings</span>{% elif not row.concern %}<small>No known findings</small>{% endif %}
         </td>
       </tr>
-    {% else %}<tr><td colspan="6">No matching components. <a href="?tab=components">Clear filters</a></td></tr>{% endfor %}
+    {% else %}<tr><td colspan="4">No matching components. <a href="?tab=components">Clear filters</a></td></tr>{% endfor %}
     </tbody>
   </table>
   <nav class="inline-actions" data-about-pages hidden aria-label="Component pages"><button class="secondary" type="button">Previous</button><span role="status"></span><button class="secondary" type="button">Next</button></nav>
-  <p class="muted">Findings reflect available scans only. Upstream versions are informational. Apply updates through a supported Kaya release.</p>
+  <p class="muted">Findings cover available scans only. Matching a supported version does not guarantee that it is secure. Update bundled software only through <a href="{{ upgrade_guide }}" rel="noreferrer">Kaya’s upgrade procedure</a>.</p>
 </section>
 {% elif tab=='diagnostics' %}
 <section class="about-grid">

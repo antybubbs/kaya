@@ -448,7 +448,10 @@ def audit_findings(root: Path = SCANS) -> dict:
                                     link=url,
                                     severity=issue["severity"],
                                     description=issue["title"][:600],
-                                    fixed="",
+                                    # npm audit names no version, only that one exists.
+                                    fixed="a newer version"
+                                    if entry.get("fixAvailable")
+                                    else "",
                                     source="npm audit",
                                     scanned=scanned,
                                 )

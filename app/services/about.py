@@ -280,7 +280,11 @@ def collect_about(db: Session, tab: str = "diagnostics") -> dict:
                 observed = raw.split()[0]
         except SQLAlchemyError:
             observed = ""
-        return {"app": {"database": database}, "database_version": observed}
+        return {
+            "app": {"database": database},
+            "database_version": observed,
+            "version": version_status(),
+        }
     version = version_status()
     db_path = sqlite_path(settings.database_url)
     data_path = db_path.parent if db_path else Path(settings.data_dir)

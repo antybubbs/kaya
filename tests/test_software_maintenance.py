@@ -85,14 +85,109 @@ def test_channel(installed, dev, monkeypatch):
     assert status["update_available"] is not dev
 
 
-def test_postgres_and_major_availability():
+def test_only_a_baseline_difference_needs_the_administrator():
     row = inv.component("PostgreSQL", "Connected database", "16.14", "16.16")
-    assert m.assess(row)["status"] == "Compatible update available"
     m.upstream["PostgreSQL"] = {"latest": "18.1"}
-    assert m.assess(row)["status"] == "Major update available"
-    assert m.assess(row)["drift"]
-    assert not m.assess(dict(row, installed="16.16"))["drift"]
-    assert m.assess(row)["security"] == "Security status unknown"
+    assert m.assess(row)["owners"] == ["action", "unknown"]
+    # A newer upstream release is information, never an action or a concern.
+    current = m.assess(dict(row, installed="16.16"))
+    assert current["latest"] == "18.1" and current["aligned"]
+    assert current["owners"] == ["unknown"] and not current["concern"]
+    m.upstream["PostgreSQL"]["unsupported_majors"] = {"15"}
+    old = m.assess(dict(row, installed="15.9"))
+    assert old["eol"] and old["concern"] and "action" in old["owners"]
+
+
+def scanned(name, installed, supported, *fixes, **extra):
+    found = [
+        dict(
+            ref=f"CVE-2099-{i:04}",
+            name=name,
+            version=installed,
+            severity=severity,
+            fixed=fixed,
+            description="Synthetic",
+            link="https://osv.dev/",
+        )
+        for i, (fixed, severity) in enumerate(fixes)
+    ]
+    return inv.component(
+        name,
+        "fixture",
+        installed,
+        supported,
+        findings=found,
+        covered=True,
+        scan=m.now(),
+        **extra,
+    )
+
+
+@pytest.mark.parametrize(
+    "name,installed,fixed,owner",
+    [
+        ("fixture", "1.2", "1.3", "release"),
+        ("fixture", "1.2", "", "upstream"),
+        ("fixture", "1.1", "1.2", "action"),
+        ("fixture", "1.1", "0.9, 1.2", "action"),
+        # Kaya's supported version does not contain this fix either.
+        ("fixture", "1.1", "1.3", "release"),
+        ("fixture", "1.1", "", "upstream"),
+        # The publisher of a third-party image must rebuild it first.
+        ("PostgreSQL image", "1.2", "1.3", "upstream"),
+    ],
+)
+def test_each_finding_names_who_acts_next(name, installed, fixed, owner):
+    result = m.assess(scanned(name, installed, "1.2", (fixed, "HIGH")))
+    assert [f["owner"] for f in result["findings"]] == [owner]
+    assert owner in result["owners"] and result["concern"]
+    assert ("action" in result["owners"]) == (installed != "1.2")
+
+
+def test_findings_survive_and_most_severe_come_first():
+    row = scanned(
+        "fixture",
+        "1.2",
+        "1.2",
+        ("", "CVSS:3.1/AV:N"),
+        ("1.3", "low"),
+        ("", "CRITICAL"),
+        ("1.3", "MODERATE"),
+    )
+    result = m.assess(row)
+    assert result["owners"] == ["release", "upstream"]
+    assert result["severity"] == "Critical"
+    order = [f["severity"] for f in result["findings"]]
+    assert order == ["CRITICAL", "MODERATE", "low", "CVSS:3.1/AV:N"]
+    # An out-of-date scan keeps its findings and says the evidence is missing.
+    old = m.assess(dict(row, scan=m.now() - timedelta(days=2)))
+    assert len(old["findings"]) == 4 and "unknown" in old["owners"]
+
+
+def test_unsupported_images_and_mitigations(monkeypatch):
+    follow_ups = Path("docs/security/FOLLOW_UPS.md").read_text(encoding="utf8")
+    for _, match, _ in m.MITIGATIONS:
+        assert match in follow_ups
+    monkeypatch.setattr(m, "inventory", lambda: [])
+    settings = SimpleNamespace(kaya_postgres_image="", kaya_guacd_image="")
+    monkeypatch.setattr(m, "get_settings", lambda: settings)
+
+    def guacd():
+        rows = m.dashboard("PostgreSQL", "16.16", set())["rows"]
+        return next(r for r in rows if r["name"] == "guacd")
+
+    monkeypatch.setattr(inv, "build", lambda: {"guacd": "1.6.0"})
+    row = guacd()
+    assert row["eol"] and row["owners"] == ["upstream", "unknown"]
+    assert any("computers you trust" in note for note in row["mitigations"])
+    settings.kaya_guacd_image = "guacamole/guacd:1.5.5"
+    row = guacd()
+    assert row["drift"] and row["owners"] == ["action", "unknown"]
+    # The same advisory in Kaya's own packages needs different advice.
+    found = scanned("libxml2", "1", "1", ("", "HIGH"))
+    found["findings"][0]["ref"] = "CVE-2026-6653"
+    assert not m.assess(found)["mitigations"]
+    assert m.assess(dict(found, name="PostgreSQL image"))["mitigations"]
 
 
 def test_exact_osv_and_cache_retention(monkeypatch):
@@ -130,7 +225,7 @@ def test_exact_osv_and_cache_retention(monkeypatch):
     assert asyncio.run(m.check_package(None, key))
     result = m.assess(row)
     assert "CVE-2026-137940" in result["findings"][0]["ref"]
-    assert result["security"] == "Security fix available"
+    assert result["owners"] == ["action"]
     assert not m.assess(dict(row, installed="9.0.1"))["concern"]
 
     async def timeout(*args):
@@ -140,10 +235,7 @@ def test_exact_osv_and_cache_retention(monkeypatch):
     assert not asyncio.run(m.check_package(None, key))
     assert m.assess(row)["concern"] and m.assess(row)["failed"]
     m.cache[key].update(scan=m.now() - timedelta(days=2), findings=[], failed=False)
-    assert (
-        m.assess(row)["stale"]
-        and m.assess(row)["security"] == "Security status unknown"
-    )
+    assert m.assess(row)["stale"] and "unknown" in m.assess(row)["owners"]
 
 
 @pytest.mark.parametrize("key", ["guacd", "postgres"])
@@ -431,7 +523,7 @@ def test_about_page_explains_unwritable_state(state, tmp_path, monkeypatch, tab)
         assert warning not in page and "No successful checks yet" in page
         if tab == "overview":
             assert "Unknown · no successful check yet" in page
-            assert "0 affected components" not in page
+            assert "None found" not in page
 
         path = tmp_path / "software-checks.json"
         path.with_suffix(".lock").unlink(missing_ok=True)
@@ -451,7 +543,37 @@ def test_about_page_explains_unwritable_state(state, tmp_path, monkeypatch, tab)
         assert warning in page and "Results below are from earlier checks" in page
         assert "Last complete check " + m.last_success.strftime("%d %b %Y") in page
         if tab == "overview":
-            assert "0 affected components" in page
+            assert "None found" in page
+
+        # A newer upstream version is a detail, never an update to install.
+        stamp = m.now()
+        finding = scanned("fixture", "1.0", "1.0", ("1.1", "HIGH"))["findings"][0]
+        m.cache[("PyPI", "fixture", "1.0")] = dict(
+            latest="9.9", updated=stamp, scan=stamp, covered=True, findings=[finding]
+        )
+        page = view()
+        assert "update available" not in page.lower()
+        assert "Awaiting a Kaya release" in page
+        if tab == "overview":
+            assert "9.9" not in page and "1 component · 1 advisory" in page
+            assert "Return to Kaya" not in page
+        else:
+            heads = [part.split("<")[0] for part in page.split("data-sort>")[1:]]
+            assert heads[:4] == [
+                "Component",
+                "Installed version",
+                "Kaya supported version",
+                "Security status",
+            ]
+            assert "Latest upstream release · 9.9 (for information only)" in page
+            assert "CVE-2099-0000" in page and "fixed in 1.1" in page
+            assert "highest rated High" in page
+            for state, shown in dict(
+                release=True, security=True, action=False, upstream=False, unknown=False
+            ).items():
+                text = client.get(url + "&state=" + state).text
+                assert ("CVE-2099-0000" in text) is shown
+            assert client.get(url + "&state=updates").status_code == 422
     engine.dispose()
 
 
@@ -500,8 +622,7 @@ def test_old_results_are_labelled_stale(state, monkeypatch):
     view = m.dashboard("PostgreSQL", "16.16", set())
     fixture = next(r for r in view["rows"] if r["name"] == "fixture")
     assert view["stale"] and fixture["stale"] and fixture["unknown"]
-    assert fixture["security"] == "Security status unknown"
-    assert fixture["status"] == "Unknown"
+    assert fixture["owners"] == ["unknown"]
 
 
 def test_duplicate_requests_and_failure_recovery(state, monkeypatch):
@@ -609,7 +730,7 @@ def test_source_failure_never_creates_clean_scan(monkeypatch):
     monkeypatch.setattr(m, "fetch", bad)
     row = inv.component("fixture", "fixture", "1.0", "1.0", "npm", "fixture")
     assert not asyncio.run(m.check_package(None, m.identity(row)))
-    assert m.assess(row)["security"] == "Security status unknown"
+    assert m.assess(row)["owners"] == ["unknown"]
 
 
 def test_release_report_is_administrative_and_guides_resolve():
@@ -680,8 +801,7 @@ def test_registry_errors_independent_of_scan(monkeypatch):
     monkeypatch.setattr(m, "fetch", unavailable)
     row = inv.component("fixture", "fixture", "1.0", "1.0", "npm", "fixture")
     assert not asyncio.run(m.check_package(None, m.identity(row)))
-    assert m.assess(row)["security"] == "No known findings"
-    assert m.assess(row)["status"] == "Unknown"
+    assert m.assess(row)["owners"] == [] and "latest" not in m.assess(row)
 
 
 def test_registry_limit_and_no_redirects():

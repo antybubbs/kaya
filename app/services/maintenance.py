@@ -43,6 +43,40 @@ DAY = timedelta(days=1)
 MANUAL = timedelta(minutes=15)
 # An interrupted run or a new build may retry sooner, but never on every restart.
 RETRY = timedelta(hours=1)
+# Who can act next, in display order.
+OWNERS = ("action", "release", "upstream", "unknown")
+SEVERITIES = {"critical": 4, "high": 3, "medium": 2, "moderate": 2, "low": 1}
+THIRD_PARTY_IMAGES = {"PostgreSQL image", "guacd"}
+# Shipped images on a base that gets no security fixes. Scanners report nothing
+# for these, so state it here. See docs/security/FOLLOW_UPS.md.
+EOL_IMAGES = {"guacamole/guacd:1.6.0"}
+# Component ("" for any), then the advisory or affected binary ("" for the whole
+# component). Keep in step with FOLLOW_UPS.md.
+MITIGATIONS = (
+    (
+        "guacd",
+        "",
+        "guacd handles data from remote computers. Use RDP and VNC only with "
+        "computers you trust. If you use neither, stop the guacd service.",
+    ),
+    (
+        "PostgreSQL image",
+        "gosu",
+        "gosu only switches user when the PostgreSQL container starts.",
+    ),
+    (
+        "PostgreSQL image",
+        "CVE-2026-6653",
+        "Kaya does not use PostgreSQL’s XML features. Keep PostgreSQL off the host "
+        "network and protect its password.",
+    ),
+    (
+        "",
+        "CVE-2026-137940",
+        "Kaya does not use the affected Pillow feature, and opens photo uploads only "
+        "with the decoder for their type.",
+    ),
+)
 cache = {}
 ci_findings = {}
 upstream = {}
@@ -441,6 +475,41 @@ def numbers(value):
     return ()
 
 
+def severity_rank(finding) -> int:
+    """Order rated severities. CVSS vectors and unrated advisories come last."""
+    return SEVERITIES.get(str(finding["severity"]).strip().lower(), 0)
+
+
+def responsibility(row, finding) -> str:
+    """Say who can act next. This never hides or downgrades a finding."""
+    if not finding["fixed"]:
+        return "upstream"
+    if row["drift"]:
+        supported = numbers(row["supported"])
+        fixes = [numbers(v) for v in finding["fixed"].split(", ")]
+        # Moving to Kaya's version cannot help if every fix is newer than it.
+        if supported and all(fix > supported for fix in fixes):
+            return "release"
+        return "action"
+    # Kaya cannot rebuild a third-party image. Its publisher must act first.
+    return "upstream" if row["name"] in THIRD_PARTY_IMAGES else "release"
+
+
+def mitigations(row, findings) -> list[str]:
+    return [
+        text
+        for component_name, match, text in MITIGATIONS
+        if component_name in ("", row["name"])
+        and (
+            not match
+            or any(
+                match in f["ref"].split(" · ") or f["name"].startswith(match + " · ")
+                for f in findings
+            )
+        )
+    ]
+
+
 def assess(row):
     key = identity(row)
     row = {
@@ -450,67 +519,48 @@ def assess(row):
     }
     if row["installed"].split(".")[0] in row.get("unsupported_majors", set()):
         row["eol"] = True
-    if key in ci_findings:
-        row["findings"] = row.get("findings", []) + ci_findings[key]
-    version = row["installed"] or (row["supported"] if row.get("locked") else "")
-    installed, latest, supported = map(
-        numbers, (version, row.get("latest", ""), row["supported"])
-    )
-    drift = bool(row["installed"] and supported and installed != supported)
-    status = "Unknown"
-    update = False
-    if installed and latest:
-        update = latest > installed
-        if not update:
-            status = "Up to date" if latest == installed else "Ahead of upstream"
-        elif installed[0] != latest[0]:
-            status = "Major update available"
-        elif latest == supported:
-            status = "Compatible update available"
-        else:
-            status = "Minor / patch available"
-    if drift and supported > installed and installed and supported[0] == installed[0]:
-        update = True
-        if status != "Major update available":
-            status = "Compatible update available"
-    stale = any(
-        now() - stamp > DAY + timedelta(hours=1)
-        for stamp in (row.get("scan"), row.get("updated"))
-        if stamp
-    )
-    if row.get("base_package"):
+    installed, supported = numbers(row["installed"]), numbers(row["supported"])
+    if row.get("configured"):
+        drift = row["configured"] != row["supported"]
+    elif row.get("base_package"):
         drift = False
-    if row["name"] == "Node.js" and installed and row["supported"].endswith(".x"):
+    elif row["name"] == "Node.js" and installed and row["supported"].endswith(".x"):
         drift = str(installed[0]) != row["supported"].split(".")[0]
-    expired_scan = bool(
-        row.get("scan") and now() - row["scan"] > DAY + timedelta(hours=1)
-    )
-    unknown = expired_scan or not row.get("covered") or row.get("security_failed")
-    if (stale or row.get("registry_failed")) and status == "Up to date":
-        status = "Unknown"
-    findings = row.get("findings", [])
-    security = "Security status unknown" if unknown else "No known findings"
-    if findings:
-        security = "Known vulnerability"
-        fixed_count = sum(bool(f["fixed"]) for f in findings)
-        if fixed_count:
-            security = (
-                "Security fix available"
-                if fixed_count == len(findings)
-                else "Some fixes available"
-            )
+    else:
+        drift = bool(row["installed"] and supported and installed != supported)
+    # A scan of the actual image outranks what is known about the shipped tag.
+    row.setdefault("eol", row["supported"] in EOL_IMAGES and not drift)
+    row["drift"] = drift
+
+    expired = bool(row.get("scan") and now() - row["scan"] > DAY + timedelta(hours=1))
+    unknown = bool(expired or not row.get("covered") or row.get("security_failed"))
+    findings = [
+        dict(f, owner=responsibility(row, f))
+        for f in row.get("findings", []) + ci_findings.get(key, [])
+    ]
+    findings.sort(key=lambda f: (f["owner"] != "action", -severity_rank(f)))
+    owners = {f["owner"] for f in findings}
+    unsupported = bool(row["eol"] or row.get("unsupported"))
+    if drift or row.get("unsupported"):
+        owners.add("action")
+    elif row["eol"]:
+        owners.add("upstream" if row["name"] in THIRD_PARTY_IMAGES else "release")
+    if unknown:
+        owners.add("unknown")
+    worst = max(findings, key=severity_rank, default=None)
     return dict(
         row,
-        drift=drift,
-        update=update,
-        status=status,
-        security=security,
-        stale=stale,
-        scan_current=not unknown,
-        unknown=bool(
-            unknown or stale or row.get("failed") or not latest or not row["installed"]
-        ),
-        concern=bool(findings or row.get("eol") or row.get("unsupported")),
+        findings=findings,
+        owners=[owner for owner in OWNERS if owner in owners],
+        severity=str(worst["severity"]).capitalize()
+        if worst and severity_rank(worst)
+        else "",
+        mitigations=mitigations(row, findings),
+        aligned=bool(row["installed"] and row["supported"] and not drift)
+        and (row["installed"] == row["supported"] or row["name"] == "Node.js"),
+        stale=expired,
+        unknown=unknown,
+        concern=bool(findings or unsupported),
     )
 
 
@@ -543,7 +593,19 @@ def dashboard(database, version, agents):
         )
     containers = image_rows or images(with_reports=False)
     app_scan = next((r for r in containers if r.get("os_packages")), None)
-    rows = [assess(row) for row in extra + containers]
+    settings = get_settings()
+    overrides = {
+        "PostgreSQL image": settings.kaya_postgres_image,
+        "guacd": settings.kaya_guacd_image,
+    }
+    rows = []
+    for row in extra + containers:
+        configured = overrides.get(row["name"])
+        if configured and re.fullmatch(
+            r"(?:postgres|guacamole/guacd):\d{1,4}(?:\.\d{1,4}){1,2}", configured
+        ):
+            row = dict(row, configured=configured)
+        rows.append(assess(row))
     by_package = {}
     if app_scan:
         for issue in app_scan["findings"]:
@@ -563,18 +625,13 @@ def dashboard(database, version, agents):
                 findings=by_package.get((row["name"], row["supported"]), []),
             )
         rows.append(assess(row))
-    settings = get_settings()
-    for row in rows:
-        configured = {
-            "PostgreSQL image": settings.kaya_postgres_image,
-            "guacd": settings.kaya_guacd_image,
-        }.get(row["name"])
-        if configured and re.fullmatch(
-            r"(?:postgres|guacamole/guacd):\d{1,4}(?:\.\d{1,4}){1,2}", configured
-        ):
-            row["configured"] = configured
-            row["drift"] = configured != row["supported"]
-    rows.sort(key=lambda r: (not r["concern"], not r["drift"], not r["update"]))
+    rows.sort(
+        key=lambda r: (
+            "action" not in r["owners"],
+            not r["concern"],
+            -SEVERITIES.get(r["severity"].lower(), 0),
+        )
+    )
     latest_scan = max((r["scan"] for r in rows if r.get("scan")), default=None)
     evidence = last_success or latest_scan
     return dict(
@@ -587,8 +644,10 @@ def dashboard(database, version, agents):
         latest_scan=latest_scan,
         attempt=last_attempt,
         stale=bool(evidence and now() - evidence > DAY + timedelta(hours=1)),
-        concerns=sum(r["concern"] for r in rows),
-        updates=sum(r["update"] for r in rows),
-        drift=[r["name"] for r in rows if r["drift"]],
-        covered=sum(r["scan_current"] for r in rows),
+        counts={o: sum(o in r["owners"] for r in rows) for o in OWNERS},
+        advisories={
+            o: sum(f["owner"] == o for r in rows for f in r["findings"]) for o in OWNERS
+        },
+        action=[r["name"] for r in rows if "action" in r["owners"]],
+        covered=sum(not r["unknown"] for r in rows),
     )

@@ -2908,7 +2908,7 @@ def about(
     page: int = Query(1, ge=1, le=100000),
     q: str = Query("", max_length=100),
     state: str = Query(
-        "all", pattern="^(all|updates|security|unsupported|unknown|different)$"
+        "all", pattern="^(all|security|action|release|upstream|unknown)$"
     ),
     db: Session = Depends(get_db),
     user=Depends(require_admin),
@@ -2943,14 +2943,9 @@ def about(
         for row in software["rows"]:
             if focus and row["name"] != focus:
                 continue
-            if not {
-                "all": True,
-                "updates": row["update"],
-                "security": row["concern"],
-                "unsupported": row.get("eol") or row.get("unsupported"),
-                "unknown": row["unknown"],
-                "different": row["drift"],
-            }[state]:
+            if state == "security" and not row["concern"]:
+                continue
+            if state in maintenance.OWNERS and state not in row["owners"]:
                 continue
             searchable = [
                 row["name"],

@@ -85,6 +85,13 @@ Trivy reported no fixable HIGH or CRITICAL findings for the local Kaya and
 updated Agent builds. Unfixed findings remain open. These scans cover image
 contents only. Recheck the exact release images before approval.
 
+Kaya's maintainers, not its users, keep bundled dependencies current. Dependabot
+proposes weekly updates for Python, npm, Docker, Compose and GitHub Actions, and
+the security workflow below reports advisories. About Kaya shows users the
+advisories, but does not ask them to update a dependency. When adding or closing
+an entry in [FOLLOW_UPS.md](security/FOLLOW_UPS.md), update `MITIGATIONS` and
+`EOL_IMAGES` in `app/services/maintenance.py`.
+
 Security checks retain the full Python and npm audits (including development
 dependencies), Trivy JSON and CycloneDX SBOMs. The image jobs fail for fixable
 HIGH or CRITICAL findings or an unsupported base OS. CI builds the Agent at

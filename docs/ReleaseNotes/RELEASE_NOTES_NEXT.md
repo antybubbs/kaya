@@ -82,7 +82,12 @@ data from the remote computer. Until a supported image is available:
 
 ## Improved
 
+- About Kaya no longer asks you to update bundled software such as Python or
+  individual libraries. Kaya's maintainers do that in Kaya releases. The page
+  lists only actions for you, and shows whether each known advisory needs you, a
+  Kaya release or an upstream fix. See
+  [Security status](https://github.com/antybubbs/kaya/blob/main/docs/modules/site-administration.md#security-status).
 - About Kaya now says when it cannot write to its data directory, what to fix, and
-  that checks are not running. Before the first successful check, security
-  concerns show **Unknown** instead of 0. See
+  that checks are not running. Before the first successful check, a security
+  status with nothing recorded shows **Unknown**. See
   [Checks not running](https://github.com/antybubbs/kaya/blob/main/docs/modules/site-administration.md#checks-not-running).
