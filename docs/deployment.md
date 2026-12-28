@@ -222,98 +222,186 @@ The entrypoint:
 
 ## Installation and upgrade
 
-For a new production installation, download the installer from the release
-being installed and run it as an operator with Docker access:
+For a new installation, use the [installer](#new-installation). To upgrade, find
+your installation here:
+
+| Installation | Follow |
+| --- | --- |
+| Stable release, made with `install-kaya.sh` from v0.40.1 or later, or with the repository's Compose files from v0.28.2 or later and an `.env` file | [Upgrade a stable installation](#upgrade-a-stable-installation) |
+| Older installer, no `.env` file, or a `latest` image | [Manual upgrade from older layouts](#manual-upgrade-from-older-layouts) |
+| Customised Compose file, or you prefer not to use the helper | [Custom settings](#custom-settings-and-unsupported-layouts) |
+| DEV build | [Upgrade a DEV installation](#upgrade-a-dev-installation) |
+
+Never run `docker compose down -v` or delete the `kaya_postgres_data` volume. Both
+destroy the database.
+
+### Upgrade a stable installation
+
+The upgrade helper, `upgrade-kaya.sh`, moves an existing installation to the
+latest stable release. It reads that release's Compose file from GitHub and
+downloads its container images.
+
+**Before you start**
+
+- Run it on the Docker host. It needs Bash, `curl`, `python3`, Docker with
+  Compose v2, and HTTPS access to GitHub, `ghcr.io` and Docker Hub.
+- Kaya and PostgreSQL must be running. The helper backs up the live database.
+- Check free disk space. The Kaya image alone uses about 1 GB, plus one database
+  dump.
+- Put every setting in `.env`, such as `KAYA_PORT`. `sudo` drops settings that you
+  only export in your shell, so Kaya would return to its defaults.
+- Read the release notes for the new version.
+
+This process has been tested on single-server installations with Docker Engine on
+Linux. It has not been validated for High Availability pairs, Podman or an external
+PostgreSQL server.
+
+**1. Find the installation folder.** The installer uses `/opt/kaya`. To check:
+
+```bash
+docker inspect kaya --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}'
+```
+
+If yours differs, use your folder instead of `/opt/kaya` in every command below.
+
+**2. Check the versions.** The first command shows the installed release and the
+second shows the latest one. **System Settings → About Kaya** shows both too.
+
+```bash
+sudo grep '^KAYA_VERSION=' /opt/kaya/.env
+curl --fail --silent https://api.github.com/repos/antybubbs/kaya/releases/latest | grep '"tag_name"'
+```
+
+**3. Back up your files.** The helper backs up the database and its deployment
+files. It does **not** back up `data`, which holds the encryption key and
+recordings, or `uploads`. This command makes a private archive of them:
+
+```bash
+sudo sh -c 'umask 077; tar -C /opt/kaya -czf /root/kaya-files-$(date -u +%Y%m%dT%H%M%SZ).tar.gz .env docker-compose.yml docker-compose.upgrade.yml data uploads'
+```
+
+If you set `KAYA_DATA_DIR`, `KAYA_UPLOAD_DIR` or `KAYA_POSTGRES_PASSWORD_DIR`, use
+those folders instead. Copy the archive to another computer and keep it private.
+Without the encryption key, Kaya cannot read its stored credentials.
+
+**4. Run the helper:**
 
 ```bash
 curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-  https://raw.githubusercontent.com/antybubbs/kaya/main/install-kaya.sh | bash
-```
-
-The installer resolves the latest stable GitHub release, downloads the
-matching Compose bundle, creates the PostgreSQL password with restrictive
-permissions, writes `.env`, validates the rendered configuration, pulls the
-exact application image and starts the stack. Pin a release explicitly with
-`KAYA_VERSION=vX.Y.Z` or by passing `vX.Y.Z`; prerelease images are not valid
-for this production installer.
-
-For a managed installation, run the matching release's upgrade helper from a
-trusted checkout or download it from the repository, optionally passing an
-exact target tag:
-
-```bash
+  https://raw.githubusercontent.com/antybubbs/kaya/main/upgrade-kaya.sh -o upgrade-kaya.sh
 sudo APP_DIR=/opt/kaya bash ./upgrade-kaya.sh
 ```
 
-To upgrade to a specific stable release:
+Download it again for each upgrade, so that you use the current version. To choose
+an exact release, add its tag: `sudo APP_DIR=/opt/kaya bash ./upgrade-kaya.sh vX.Y.Z`.
 
-```bash
-sudo APP_DIR=/opt/kaya bash ./upgrade-kaya.sh vX.Y.Z
+**What to expect.** The helper checks the configuration and the database, creates
+the backups, downloads the images, and then restarts what changed. Among Docker's
+own messages it prints:
+
+```text
+Verified pre-upgrade PostgreSQL backup created: kaya-upgrade-<timestamp>-<pid>/kaya-application-upgrade-<timestamp>.dump
+Kaya upgraded from v0.31.0 to v0.40.1. Backup: /opt/kaya/.kaya-upgrade-backup-<timestamp>-<pid>
 ```
 
-Use the **updated helper**, even when the application already has the target
-version. Pulling an application image alone leaves the local Compose defaults
-unchanged. The helper reads the stable tag from the existing single
-`KAYA_VERSION=vX.Y.Z` line in `.env` and takes managed image defaults from
-the target tag’s `docker-compose.yml`. For example, the managed PostgreSQL
-16.14 default advances to 16.16 for this release. An unchanged installation
-exits before a backup, pull or restart. The installer is for new installations.
+If nothing needs to change, it prints `Kaya release and managed defaults already
+match.` and stops without a backup or restart.
 
-- Keep the base Compose file, migration overlay and `.env` together. Only
-  recognised image defaults and the release line are edited. The SQLite
-  migration overlay stays intact and is never run during this upgrade.
-- Explicit `KAYA_IMAGE`, `KAYA_POSTGRES_IMAGE` and `KAYA_GUACD_IMAGE` values
-  take precedence. The helper reports mismatches without printing private
-  image paths. Literal guacd image references from older deployments count as
-  administrator pins. To opt in, review and adopt the guacd image expression
-  from the target release. Use the same environment for every Compose command.
-- Unrecognised layouts, alternate Compose files, missing managed files,
-  non-stable tags, unreadable server versions, major changes and database
-  downgrades need manual review. For DEV, update the checkout or review the
-  managed default against the chosen source revision during a maintenance
-  window. Never run the stable helper to switch a DEV deployment implicitly.
-- Before any deployment changes, the running PostgreSQL service must produce
-  a custom dump that passes `pg_restore --list`. For a patch change, the
-  running Kaya image also checks server compatibility and schema revision.
-  Follow [PostgreSQL patch safeguards](postgresql-patch-upgrade.md), including
-  independent recovery material. Plan for a database restart.
-- Each dump gets its own `kaya-upgrade-<timestamp>-<pid>` directory inside the
-  PostgreSQL backup directory. The directory is created with mode 0700 and the
-  dump with mode 0600. Backup retention does not remove these directories, so
-  delete old ones yourself once an upgrade is accepted.
-- A private `.kaya-upgrade-backup-<timestamp>-<pid>` directory retains all
-  three previous files. Validation or pull failure restores the edited files.
-  Once startup begins, the helper waits for service readiness and confirms the
-  actual server patch. If guacd is recreated, allow about five minutes, because
-  its image checks its own health only at that interval. Check About, application data and backup health before
-  accepting the upgrade. Entrypoint migrations still apply.
+Kaya is unavailable while the containers restart. In a small test installation this
+took about 15 seconds. Larger databases, slower disks and schema changes take
+longer, so plan a maintenance window. Remote sessions end. If the guacd container
+was recreated or started recently, the helper can appear to pause for about five
+minutes, because that image reports its health only at that interval. Kaya itself
+is usually available during that wait. Do not interrupt the helper.
 
-Do not use `latest`, manually copy a Compose file from another release (except
-in the [manual upgrade](#manual-upgrade-from-older-layouts) below), or run
-`docker compose down -v` during an upgrade.
-
-### Tighten existing backup permissions
-
-Dumps made by earlier helpers may be readable by every user on the host, and
-they contain password hashes. Kaya reports nothing and changes nothing here.
-To restrict them, use your own path if you set `KAYA_POSTGRES_BACKUP_DIR`:
+**5. Check the result:**
 
 ```bash
-sudo chmod 700 /opt/kaya/postgres-backups
-sudo find /opt/kaya/postgres-backups -type d -exec chmod 700 {} +
-sudo find /opt/kaya/postgres-backups -type f -exec chmod 600 {} +
+cd /opt/kaya
+sudo docker compose ps
 ```
 
-Restores still work, because they run inside the PostgreSQL container. If
-another account collects these files, give that account access deliberately.
+1. `kaya` and `postgres` show as healthy.
+2. **About Kaya → Overview** shows the new Kaya version and the expected PostgreSQL
+   version. **Your actions** does not ask you to return to a supported version,
+   unless you keep an [image override](#bundled-component-versions).
+3. Sign-in, your records and any remote sessions work.
+
+About Kaya's **Latest verified backup** lists only the
+[scheduled backup worker](#postgresql-operations). It does not show upgrade
+backups. If anything failed, see [Roll back or recover](#roll-back-or-recover).
+
+### Bundled component versions
+
+Each Kaya release names exact versions of PostgreSQL and guacd, not `latest`. Kaya
+is tested with those versions, and an exact version cannot change unexpectedly
+when a container is recreated.
+
+The versions are defaults in your own `docker-compose.yml`. For example, Kaya
+v0.31.0 shipped with this line:
+
+```yaml
+image: ${KAYA_POSTGRES_IMAGE:-postgres:16.14}
+```
+
+`docker compose pull` downloads the versions that your file names. It never edits
+the file, so PostgreSQL stays on 16.14 even after you change `KAYA_VERSION`. The
+helper recognises this default, replaces it with the one from the new release
+(`postgres:16.16`) and confirms the running version afterwards. Your data stays in
+the same volume.
+
+| In your installation | What the helper does |
+| --- | --- |
+| Kaya's own PostgreSQL 16 default | Updates it to the new release's version |
+| Kaya's own guacd default, `${KAYA_GUACD_IMAGE:-guacamole/guacd:…}` | Updates it to the new release's version |
+| guacd without `KAYA_GUACD_IMAGE`, as in v0.40.1 and earlier | Leaves it alone, and reports it if it differs |
+| `KAYA_POSTGRES_IMAGE` or `KAYA_GUACD_IMAGE` set in `.env` | Keeps your version, and reports it if it differs |
+| `KAYA_IMAGE` set to an exact version or digest | Keeps your image, and reports that it differs. **Kaya itself is then not upgraded** |
+
+To return to Kaya's version, remove the override from `.env` and run the helper
+again. To let the helper manage guacd in an older file, change its line to
+`image: ${KAYA_GUACD_IMAGE:-guacamole/guacd:1.6.0}`.
+
+**Do not change the PostgreSQL major version.** Kaya supports PostgreSQL 16 only.
+PostgreSQL 17 cannot open a version 16 data volume. The helper stops if the
+running or configured version is not 16, and never moves to an older 16.x version.
+
+### Custom settings and unsupported layouts
+
+The helper edits two things: the recognised image defaults above, and the
+`KAYA_VERSION` line in `.env`. It keeps the rest of both files, including ports,
+networks, labels, extra volumes and other settings. It compares the full
+configuration before and after, and stops if anything else would change. Database,
+upload and recording storage is not moved or deleted.
+
+It therefore does not adopt other Compose changes from a new release. For example,
+files from v0.40.0 and earlier keep the Flow Collector as an optional profile,
+while newer files start it by default. To compare your file with a release:
+
+```bash
+cd /opt/kaya
+curl --fail --silent --show-error --location \
+  https://raw.githubusercontent.com/antybubbs/kaya/vX.Y.Z/docker-compose.yml | sudo diff docker-compose.yml -
+```
+
+The helper stops, without changing deployment files, containers or images, when it
+finds:
+
+- a missing `.env`, `docker-compose.yml` or `docker-compose.upgrade.yml`
+- a `KAYA_VERSION` that is not one stable release tag, such as `dev`
+- a `latest` or untagged Kaya image, including one set through `KAYA_IMAGE`
+- `COMPOSE_FILE`, a `docker-compose.override.yml` or another extra Compose file
+- a service layout or PostgreSQL image it does not recognise
+- a downgrade, or any PostgreSQL major version other than 16
+
+For a customised installation that the helper refuses, or to upgrade without it,
+follow the manual steps below. They replace the Compose file with the release's own,
+so you must reapply your changes in step 4.
 
 ### Manual upgrade from older layouts
 
-The helper needs `.env`, `docker-compose.yml` and `docker-compose.upgrade.yml`,
-with one stable `KAYA_VERSION` line in `.env`. It refuses anything else without
-changing it. It also refuses any installation whose Kaya services would stay on a
-`latest` or untagged image, including one set through `KAYA_IMAGE`. In that case
-remove `KAYA_IMAGE` or give it an exact version.
+These steps also work for a current installation when you do not want to use the
+helper. Set `TARGET` to a stable release.
 
 | How Kaya was installed | Upgrade |
 | --- | --- |
@@ -388,29 +476,227 @@ files from `$KEEP`, remove the new `docker-compose.upgrade.yml`, and start only
 `pg_restore --exit-on-error --no-owner`, and only then start the old Kaya image.
 Later upgrades can use the helper.
 
-The helper refuses semantic-version downgrades. If startup or migration fails,
-leave the new image and database in place, retain the helper's deployment-file
-backup, and follow the application-specific recovery procedure. Do not restore
-the old Compose files and start an older image against a database that may have
-been migrated. For PostgreSQL, restore a verified compatible database backup
-to a disposable target first; for legacy SQLite conversion, use the durable
-Phase 6 recovery commands below.
+### Upgrade backups
 
-To recover a failed deployment-file update before containers are changed:
+The helper creates two private folders for each upgrade:
+
+| Folder in `/opt/kaya` | Contents |
+| --- | --- |
+| `postgres-backups/kaya-upgrade-<timestamp>-<pid>/` | A complete database dump. If you set `KAYA_POSTGRES_BACKUP_DIR`, look there |
+| `.kaya-upgrade-backup-<timestamp>-<pid>/` | The previous `docker-compose.yml`, `docker-compose.upgrade.yml` and `.env` |
+
+If the dump fails, the upgrade stops before any other change.
+
+**What "verified" means.** The helper checks that PostgreSQL can read the dump's
+list of contents. It does not restore the dump, so this cannot prove that every row
+is recoverable. For stronger evidence, restore it into a
+[separate test database](#postgresql-backups-and-restore). The dump is on the same
+host as the database, so copy it elsewhere to protect against a disk failure. It
+contains password hashes, so keep every copy private.
+
+**Cleaning up.** Kaya's backup retention does not remove these folders. Keep the
+newest pair until you have checked the upgrade and have another verified backup.
+List them, newest first:
 
 ```bash
-sudo cp /opt/kaya/.kaya-upgrade-backup-<timestamp>-<pid>/docker-compose.yml /opt/kaya/
-sudo cp /opt/kaya/.kaya-upgrade-backup-<timestamp>-<pid>/docker-compose.upgrade.yml /opt/kaya/
-sudo cp /opt/kaya/.kaya-upgrade-backup-<timestamp>-<pid>/.env /opt/kaya/
+sudo sh -c 'ls -dt /opt/kaya/postgres-backups/kaya-upgrade-* /opt/kaya/.kaya-upgrade-backup-*'
 ```
 
-Only perform this file restore when `docker compose up` has not migrated the
-database. Otherwise use a verified database restore and a compatible image.
+Then delete an older one by its exact name, for example
+`sudo rm -r /opt/kaya/postgres-backups/kaya-upgrade-<timestamp>-<pid>`. Do not use
+wildcards with `rm`, and do not delete `postgres-backups` itself or a Docker volume.
+
+### Tighten existing backup permissions
+
+Dumps made by earlier helpers may be readable by every user on the host, and
+they contain password hashes. Kaya reports nothing and changes nothing here.
+To restrict them, use your own path if you set `KAYA_POSTGRES_BACKUP_DIR`:
+
+```bash
+sudo chmod 700 /opt/kaya/postgres-backups
+sudo find /opt/kaya/postgres-backups -type d -exec chmod 700 {} +
+sudo find /opt/kaya/postgres-backups -type f -exec chmod 600 {} +
+```
+
+Restores still work, because they run inside the PostgreSQL container. If
+another account collects these files, give that account access deliberately.
+
+### Roll back or recover
+
+First find out how far the upgrade got:
+
+| What happened | State | What to do |
+| --- | --- | --- |
+| The backup, a check or a download failed | The previous files are in place and the containers were not changed | Fix the reported problem and run the helper again |
+| `Upgrade did not complete` | The new version started but is not healthy | Keep the data and both backups. Check `sudo docker compose logs kaya`, then roll back if you cannot fix it |
+| The upgrade finished, but you want the old version | The new version is running | Roll back |
+
+If the helper was interrupted before the containers changed, you can also restore
+its copies of the files by hand from `.kaya-upgrade-backup-<timestamp>-<pid>`.
+
+**Rolling back.** Kaya does not undo database schema changes, and an older version
+cannot use a newer schema. So first compare the current schema with the one in the
+dump. Use one root shell for all of these steps:
+
+```bash
+sudo -i
+cd /opt/kaya
+FILES=$(ls -dt .kaya-upgrade-backup-* | head -n 1)
+DUMP=$(cd postgres-backups && ls -t kaya-upgrade-*/*.dump | head -n 1)
+echo "$FILES  $DUMP"
+OLD=$(sed -n 's/^KAYA_VERSION=//p' "$FILES/.env"); echo "$OLD"
+docker compose up -d --wait postgres
+docker compose exec -T postgres psql -U kaya -d kaya -Atc 'SELECT version_num FROM alembic_version'
+docker compose exec -T postgres pg_restore --data-only --table=alembic_version --file=- \
+  "/var/backups/kaya-postgres/$DUMP" | grep -A1 '^COPY'
+```
+
+Check that both names belong to the upgrade you want to undo. The last two commands
+each print a schema revision.
+
+*Same revision:* only the application needs to go back. Current data is kept:
+
+```bash
+sed -i "s/^KAYA_VERSION=.*/KAYA_VERSION=$OLD/" .env
+docker compose up -d
+```
+
+*Different revision:* restore the database too. **Everything recorded since the
+upgrade is lost from the restored copy.** These commands keep the current database
+under another name instead of deleting it:
+
+```bash
+docker compose stop
+docker compose up -d --wait postgres
+docker compose exec -T postgres psql -U kaya -d postgres -c 'ALTER DATABASE kaya RENAME TO kaya_before_restore'
+docker compose exec -T postgres createdb -U kaya kaya
+docker compose exec -T postgres pg_restore -U kaya -d kaya --exit-on-error --no-owner \
+  "/var/backups/kaya-postgres/$DUMP" && echo restored
+```
+
+Only if that prints `restored`, start the old version:
+
+```bash
+sed -i "s/^KAYA_VERSION=.*/KAYA_VERSION=$OLD/" .env
+docker compose up -d
+docker compose ps
+```
+
+If the version you return to is later than v0.40.1, run the
+[Security Centre step](#postgresql-backups-and-restore) before starting it.
+
+Both paths leave PostgreSQL on its newer 16.x version, which avoids starting an
+older PostgreSQL on files that a newer one has used. Once you have checked your
+data, remove the renamed database with
+`docker compose exec -T postgres dropdb -U kaya kaya_before_restore`.
+
+If you upgraded with the manual steps, use the rollback instructions in that
+section. For a SQLite migration, use the [recovery steps](#existing-sqlite-to-postgresql-upgrade).
+
+### Upgrade a DEV installation
+
+> For testing only. DEV builds are unreleased and can contain faults. Do not use
+> these steps for a normal installation.
+
+The upgrade helper handles stable releases only, and refuses an installation with
+`KAYA_VERSION=dev`. Do not use it to move between DEV and stable. These steps
+assume that `.env` contains `KAYA_VERSION=dev`, and use one root shell throughout.
+
+1. Check what is running:
+
+   ```bash
+   sudo -i
+   cd /opt/kaya
+   umask 077
+   docker compose exec -T postgres psql -U kaya -d kaya -Atc 'SHOW server_version'
+   grep -E '^(KAYA_VERSION|KAYA_IMAGE|KAYA_POSTGRES_IMAGE|KAYA_GUACD_IMAGE)=' .env
+   docker compose config --images | sort -u
+   ```
+
+   Stop if PostgreSQL is not version 16. If `.env` sets `KAYA_POSTGRES_IMAGE`,
+   remove that line to follow Kaya's version, unless the running version is newer.
+
+2. Back up. Continue only if this prints `backup verified`:
+
+   ```bash
+   KEEP="$PWD/dev-upgrade-$(date -u +%Y%m%dT%H%M%SZ)"
+   mkdir "$KEEP"
+   cp docker-compose.yml docker-compose.upgrade.yml .env "$KEEP/"
+   cp -a data/secrets data/.runtime.env "$KEEP/"
+   docker compose exec -T postgres pg_dump -U kaya -d kaya --format=custom --no-owner > "$KEEP/kaya.dump" &&
+   docker compose exec -T postgres pg_restore --list < "$KEEP/kaya.dump" > /dev/null &&
+   echo "backup verified"
+   ```
+
+3. Choose the newest build. Continue only if the pull succeeds. If the image is not
+   found, its build has not finished or has failed:
+
+   ```bash
+   SHA=$(curl --fail --silent --show-error -H 'Accept: application/vnd.github.sha' \
+     https://api.github.com/repos/antybubbs/kaya/commits/dev)
+   IMAGE="ghcr.io/antybubbs/kaya:dev-${SHA:0:12}"
+   docker pull "$IMAGE"
+   ```
+
+4. Update the Compose files to match that build. Pulling an image does not do this,
+   so PostgreSQL would stay on its old version:
+
+   ```bash
+   for file in docker-compose.yml docker-compose.upgrade.yml; do
+     curl --fail --silent --show-error --location --proto '=https' \
+       "https://raw.githubusercontent.com/antybubbs/kaya/$SHA/$file" -o "$file"
+   done
+   diff "$KEEP/docker-compose.yml" docker-compose.yml
+   ```
+
+   Reapply any changes of your own that `diff` shows as removed. In a Git checkout,
+   run `git pull --ff-only` instead of downloading the files, then set `SHA` and
+   `IMAGE` from `git rev-parse HEAD`.
+
+5. Select the image and check the result. The list must show that image and the
+   PostgreSQL version from the new Compose file:
+
+   ```bash
+   sed -i '/^KAYA_IMAGE=/d' .env
+   printf '\nKAYA_IMAGE=%s\n' "$IMAGE" >> .env
+   docker compose config --images | sort -u
+   ```
+
+6. Start it and verify:
+
+   ```bash
+   docker compose pull && docker compose up -d
+   docker compose ps
+   docker compose exec -T postgres psql -U kaya -d kaya -Atc 'SHOW server_version'
+   ```
+
+   About Kaya shows the same build commit and PostgreSQL version.
+
+To go back, set `KAYA_IMAGE` to the previous image and run `docker compose up -d`.
+Leave PostgreSQL on its newer 16.x version. If the database schema changed between
+the two builds, restore the dump first, as described in
+[Roll back or recover](#roll-back-or-recover), and read it from `$KEEP/kaya.dump`.
+
+### Security maintenance
+
+Kaya's maintainers keep its bundled software up to date: Python and JavaScript
+libraries, the Kaya container, and the PostgreSQL and guacd versions. You normally
+receive security fixes by installing Kaya releases. Do not update packages inside
+the containers, because those changes are lost when a container is recreated.
+
+**About Kaya → Components & Security** lists known advisories and who can act on
+each one. Most need a Kaya release, an updated image or an upstream fix. Only
+**Administrator action required** needs you. See
+[Security status](modules/site-administration.md#security-status).
+
+The host is yours to maintain. Kaya does not update its operating system, Docker
+Engine, firewall, reverse proxy or other containers. Patch those separately, and
+back up Kaya first if the host needs a restart.
 
 ## Upgrade Considerations
 
-- For a routine managed upgrade, use the release helper above; Kaya performs any required backup and Alembic upgrade automatically.
-- Back up `data`, `uploads`, and recordings before upgrading.
+- For a routine upgrade, use the [upgrade helper](#upgrade-a-stable-installation). It backs up the database, and Kaya then upgrades the schema when it starts.
+- Back up `data`, `uploads`, and recordings yourself before upgrading. The helper does not.
 - The first start after upgrading to the release that records Security Centre's database pauses a configured Security Centre once with **Needs revalidation**: test each integration's connection again, then activate it. A disabled Security Centre stays disabled, and an installation where it was never set up isn't affected. Later restarts don't pause it again. See [Security Centre after a restore](#postgresql-backups-and-restore).
 - Preserve `.runtime.env`; losing the encryption key can make encrypted secrets unrecoverable.
 - Normal startup runs the Alembic lifecycle automatically before application services.
@@ -464,8 +750,8 @@ The application's own persistent state is not fully captured by the Backup Manag
 
 Operational backups should include:
 
-- SQLite database
-- Runtime secrets
+- PostgreSQL database (see [PostgreSQL backups and restore](#postgresql-backups-and-restore))
+- Runtime secrets, including `data/.runtime.env` and `data/secrets`
 - Uploads
 - Remote recordings
 
@@ -515,12 +801,10 @@ readiness is exercised by the existing DB-backed application smoke path.
 
 ### PostgreSQL 16 patch upgrades
 
-PostgreSQL patch upgrades are a separate operation from Kaya application
-updates, legacy SQLite migration and future PostgreSQL major upgrades. The
-production image is explicitly pinned to `postgres:16.16`. Follow the
-[PostgreSQL 16 patch-upgrade runbook](postgresql-patch-upgrade.md), create and
-verify a `pre_postgres_upgrade` backup, and run the read-only preflight before
-changing the image. Do not use `docker compose down -v`, do not mount a
+The [upgrade helper](#bundled-component-versions) moves PostgreSQL to the 16.x
+version that a Kaya release supports. You do not need a separate patch upgrade. The
+production image is explicitly pinned to `postgres:16.16`. To change it by hand,
+follow the [PostgreSQL 16 patch-upgrade runbook](postgresql-patch-upgrade.md). Do not use `docker compose down -v`, do not mount a
 PostgreSQL 16 data directory into PostgreSQL 17, and do not assume that
 changing back to an older PostgreSQL binary is a safe rollback. A verified
 backup is the authoritative database rollback mechanism.

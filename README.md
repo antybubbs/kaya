@@ -231,7 +231,7 @@ Compose files, creates the required secret and validates the stack before
 starting it. Pin an exact release with `KAYA_VERSION=vX.Y.Z` or by passing the
 tag as the installer argument.
 
-For existing installations use the [managed upgrade procedure](docs/deployment.md#installation-and-upgrade). Pulling Kaya alone leaves old local Compose defaults in place. Verify the connected database under **System Settings → About Kaya**.
+Already have Kaya? See [Upgrading Kaya](#upgrading-kaya).
 
 For development from a checkout, clone the repository and configure an exact
 `KAYA_VERSION` in `.env` before starting Compose:
@@ -318,6 +318,28 @@ From here, you can configure your installation, including:
 My suggestion is to get Kaya up and running first, then spend some time going through the Site Administration settings to make sure everything is configured for your environment.
 
 For additional configuration options, see the [Deployment Guide](docs/deployment.md).
+
+---
+
+# Upgrading Kaya
+
+Use Kaya's upgrade script to move an existing installation to the latest stable release. On the server that runs Kaya:
+
+```bash
+curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+  https://raw.githubusercontent.com/antybubbs/kaya/main/upgrade-kaya.sh -o upgrade-kaya.sh
+sudo APP_DIR=/opt/kaya bash ./upgrade-kaya.sh
+```
+
+`/opt/kaya` is the standard location. Change it if you installed Kaya elsewhere.
+
+- **You don't need to update components yourself.** Each Kaya release includes tested versions of PostgreSQL, guacd and Kaya's other dependencies. The script updates the recognised versions in your setup.
+- **Your data and settings are kept,** including your `.env` file and recognised customisations. If the script finds a setup it doesn't recognise, it stops without changing it.
+- **The script checks and backs up first.** It saves the database and deployment files. Back up the `data` and `uploads` folders yourself, because they hold your encryption key and files.
+
+Kaya is briefly unavailable while it restarts. Afterwards, check the version under **System Settings → About Kaya**.
+
+Installed before v0.40.1, or did the script stop? See the [upgrade guide](docs/deployment.md#installation-and-upgrade), which also covers manual upgrades and rollback.
 
 ---
 

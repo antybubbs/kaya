@@ -83,6 +83,10 @@ data from the remote computer. Until a supported image is available:
 
 ## Improved
 
+- The [upgrade guide](https://github.com/antybubbs/kaya/blob/main/docs/deployment.md#installation-and-upgrade)
+  is now one place for standard, customised, manual and DEV upgrades. It explains
+  how bundled versions such as PostgreSQL are updated, what is backed up, and how to
+  roll back without deleting the current database.
 - About Kaya no longer asks you to update bundled software such as Python or
   individual libraries. Kaya's maintainers do that in Kaya releases. The page
   lists only actions for you, and shows whether each known advisory needs you, a
