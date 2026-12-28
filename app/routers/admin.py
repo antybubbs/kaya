@@ -94,7 +94,8 @@ from app.routers.remote_manager import (
 from app.routers.remote_manager import (
     SETTINGS as REMOTE_MANAGER_SETTINGS,
 )
-from app.services.about import collect_about
+from app.services.about import collect_about, reported_agents
+from app.services import maintenance
 from app.services.audit import (
     audit_purge_query,
     get_audit_settings,
@@ -2869,35 +2870,130 @@ def export_audit_logs(
     )
 
 
+@router.post("/system/about/check")
+async def check_software(
+    request: Request,
+    csrf_token: str = Form(..., max_length=128, pattern=r"^[A-Za-z0-9_-]+$"),
+    db: Session = Depends(get_db),
+    user=Depends(require_admin),
+):
+    validate_csrf_token(request, csrf_token)
+    accepted = maintenance.request_check()
+    write_audit(
+        db,
+        user,
+        "software_check_requested" if accepted else "software_check_deferred",
+        "system",
+        detail="Maintenance check queued."
+        if accepted
+        else "Check active or rate limited.",
+    )
+    return RedirectResponse(
+        "/system/about?check=" + ("queued" if accepted else "deferred"), status_code=303
+    )
+
+
 @router.get("/system/about")
 def about(
     request: Request,
+    tab: str = Query(
+        "overview", pattern="^(overview|components|diagnostics|sessions)$"
+    ),
+    check: str = Query("", pattern="^(queued|deferred)?$"),
+    focus: str = Query("", max_length=140, pattern=r"^[a-zA-Z0-9@._/+ -]*$"),
+    page: int = Query(1, ge=1, le=100000),
+    q: str = Query("", max_length=100),
+    state: str = Query(
+        "all", pattern="^(all|updates|security|unsupported|unknown|different)$"
+    ),
     db: Session = Depends(get_db),
     user=Depends(require_admin),
 ):
     sessions = (
-        db.query(AppSession)
-        .filter(
-            AppSession.ended_at.is_(None),
-            AppSession.last_seen_at >= active_since(),
+        (
+            db.query(AppSession)
+            .filter(
+                AppSession.ended_at.is_(None),
+                AppSession.last_seen_at >= active_since(),
+            )
+            .options(selectinload(AppSession.user))
+            .order_by(AppSession.last_seen_at.desc())
+            .limit(100)
+            .all()
         )
-        .options(selectinload(AppSession.user))
-        .order_by(AppSession.last_seen_at.desc())
-        .limit(100)
-        .all()
+        if tab == "sessions"
+        else []
     )
     current_session_id = request.session.get("session_id")
 
+    info = collect_about(db, tab)
+    software = (
+        maintenance.dashboard(
+            info["app"]["database"], info["database_version"], reported_agents(db)
+        )
+        if tab in ("overview", "components")
+        else {}
+    )
+    rows = []
+    if tab == "components":
+        for row in software["rows"]:
+            if focus and row["name"] != focus:
+                continue
+            if not {
+                "all": True,
+                "updates": row["update"],
+                "security": row["concern"],
+                "unsupported": row.get("eol") or row.get("unsupported"),
+                "unknown": row["unknown"],
+                "different": row["drift"],
+            }[state]:
+                continue
+            searchable = [
+                row["name"],
+                row["purpose"],
+                row["installed"],
+                row["supported"],
+                row.get("latest", ""),
+            ]
+            term = q.strip().casefold()
+            if term and term not in " ".join(searchable).casefold():
+                matches, others = [], []
+                for finding in row.get("findings", []):
+                    text = " ".join(
+                        str(finding[field]) for field in ("name", "ref", "description")
+                    )
+                    (matches if term in text.casefold() else others).append(finding)
+                if not matches:
+                    continue
+                # Keep the entire affected component visible, with search hits first.
+                row = dict(row, matched=len(matches), findings=matches + others)
+            # Keep large image reports out of the initial DOM and shared table export.
+            findings = row.get("findings", [])
+            start = (page - 1) * 25 if focus else 0
+            rows.append(
+                dict(
+                    row, visible_findings=findings[start : start + (25 if focus else 3)]
+                )
+            )
     return templates.TemplateResponse(
         request,
         "about.html",
         {
             "user": user,
-            "about": collect_about(db),
+            "about": info,
+            "software": software,
+            "focus": focus,
+            "page": page,
+            "tab": tab,
+            "check": check,
+            "q": q,
+            "state": state,
+            "rows": rows,
             "sessions": sessions,
             "current_session_id": current_session_id,
             **csrf_context(request),
         },
+        headers={"Cache-Control": "no-store"},
     )
 
 

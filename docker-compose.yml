@@ -104,7 +104,7 @@ services:
       - /app/data/remote-recordings:size=1m,noexec,nosuid
 
   guacd:
-    image: guacamole/guacd:1.6.0
+    image: ${KAYA_GUACD_IMAGE:-guacamole/guacd:1.6.0}
     container_name: kaya-guacd
     restart: unless-stopped
 

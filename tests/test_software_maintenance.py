@@ -1,0 +1,593 @@
+import asyncio
+import json
+import os
+import subprocess
+import sys
+from datetime import timedelta
+from importlib import metadata
+from pathlib import Path
+from types import SimpleNamespace
+
+import httpx
+import pytest
+
+from app.services import maintenance as m, software_inventory as inv, version
+from app.services.about import backup_time
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(autouse=True)
+def isolated(tmp_path, monkeypatch):
+    # Never read or write the check state of a real data directory.
+    monkeypatch.setattr(m, "state_file", lambda: tmp_path / "software-checks.json")
+    for key, value in dict(
+        cache={},
+        upstream={},
+        ci_findings={},
+        wake=None,
+        checking=False,
+        last_attempt=None,
+        last_success=None,
+        partial=False,
+        finished=False,
+        checked_build="",
+        _loaded=None,
+        image_rows=[],
+    ).items():
+        monkeypatch.setattr(m, key, value)
+
+
+def test_release_and_observed_versions():
+    rows = {row["name"]: row for row in inv.inventory()}
+    assert rows["fastapi"]["installed"] == metadata.version("fastapi")
+    assert rows["fastapi"]["supported"] in Path("requirements.txt").read_text()
+    assert rows["tailwindcss"]["purpose"] == "Build / test lock"
+    assert rows["echarts"]["installed"] and rows["highlight.js"]["installed"]
+    assert "guacamole-lite" in rows
+    assert rows["Guacamole"]["installed"] == ""
+    for image in inv.images(with_reports=False):
+        assert not image["installed"]
+    compose = Path("docker-compose.yml").read_text()
+    assert "KAYA_POSTGRES_IMAGE:-" + inv.SUPPORTED_POSTGRES_IMAGE + "}" in compose
+    assert (
+        inv.SUPPORTED_POSTGRES_IMAGE
+        in Path(".github/workflows/security.yml").read_text()
+    )
+    assert (
+        "guacamole/guacd:" + inv.guacd_version()
+        in Path(".github/workflows/security.yml").read_text()
+    )
+
+
+@pytest.mark.parametrize(
+    "installed,dev",
+    [
+        ("dev", True),
+        ("dev1.2.3", True),
+        ("abcdef123", True),
+        ("v1.2.3-rc.4", True),
+        ("v1.2.3", False),
+    ],
+)
+def test_channel(installed, dev, monkeypatch):
+    monkeypatch.setattr(
+        version,
+        "get_settings",
+        lambda: SimpleNamespace(
+            app_version=installed, app_env="dev", github_repo="example/kaya"
+        ),
+    )
+    monkeypatch.setattr(version, "latest_release", lambda: ("v1.3.0", None))
+    status = version.version_status()
+    assert status["is_dev"] is dev
+    assert status["update_available"] is not dev
+
+
+def test_postgres_and_major_availability():
+    row = inv.component("PostgreSQL", "Connected database", "16.14", "16.16")
+    assert m.assess(row)["status"] == "Compatible update available"
+    m.upstream["PostgreSQL"] = {"latest": "18.1"}
+    assert m.assess(row)["status"] == "Major update available"
+    assert m.assess(row)["drift"]
+    assert not m.assess(dict(row, installed="16.16"))["drift"]
+    assert m.assess(row)["security"] == "Security status unknown"
+
+
+def test_exact_osv_and_cache_retention(monkeypatch):
+    row = inv.component(
+        "pillow", "Python dependency", "9.0.0", "9.0.1", "PyPI", "pillow"
+    )
+    key = m.identity(row)
+
+    async def fixture(client, url, query=None):
+        if not query:
+            return {"info": {"version": "9.0.1"}}
+        assert query == {
+            "package": {"ecosystem": "PyPI", "name": "pillow"},
+            "version": "9.0.0",
+        }
+        return {
+            "vulns": [
+                {
+                    "id": "GHSA-fake-fake-fake",
+                    "aliases": ["CVE-2026-137940"],
+                    "summary": "Synthetic advisory only",
+                    "affected": [
+                        {
+                            "package": query["package"],
+                            "ranges": [
+                                {"type": "ECOSYSTEM", "events": [{"fixed": "9.0.1"}]}
+                            ],
+                        }
+                    ],
+                }
+            ]
+        }
+
+    monkeypatch.setattr(m, "fetch", fixture)
+    assert asyncio.run(m.check_package(None, key))
+    result = m.assess(row)
+    assert "CVE-2026-137940" in result["findings"][0]["ref"]
+    assert result["security"] == "Security fix available"
+    assert not m.assess(dict(row, installed="9.0.1"))["concern"]
+
+    async def timeout(*args):
+        raise httpx.ReadTimeout("fake")
+
+    monkeypatch.setattr(m, "fetch", timeout)
+    assert not asyncio.run(m.check_package(None, key))
+    assert m.assess(row)["concern"] and m.assess(row)["failed"]
+    m.cache[key].update(scan=m.now() - timedelta(days=2), findings=[], failed=False)
+    assert (
+        m.assess(row)["stale"]
+        and m.assess(row)["security"] == "Security status unknown"
+    )
+
+
+@pytest.mark.parametrize("key", ["guacd", "postgres"])
+def test_trivy_image_identity_and_unsupported(tmp_path, key):
+    image = "sha256:" + "a" * 64
+    (tmp_path / key).mkdir()
+    (tmp_path / "deployed.json").write_text(json.dumps({key: image}))
+    report = {
+        "Metadata": {
+            "ImageID": image,
+            "OS": {"Family": "alpine", "EOSL": key == "guacd"},
+        },
+        "CreatedAt": m.now().isoformat(),
+        "Results": [
+            {
+                "Packages": [{"Name": "gosu"}],
+                "Vulnerabilities": [
+                    {
+                        "VulnerabilityID": "CVE-2099-0001",
+                        "PkgName": "gosu",
+                        "InstalledVersion": "0.0.1",
+                        "Severity": "LOW",
+                    }
+                ],
+            }
+        ],
+    }
+    path = tmp_path / key / "trivy.json"
+    path.write_text(json.dumps(report))
+    result = inv.image_scan(key, tmp_path)
+    assert result["eol"] == (key == "guacd")
+    assert result["findings"][0]["name"] == "gosu"
+    report["Metadata"]["ImageID"] = "sha256:" + "b" * 64
+    path.write_text(json.dumps(report))
+    with pytest.raises(ValueError):
+        inv.image_scan(key, tmp_path)
+
+
+def test_audit_commit_and_installed_version(tmp_path, monkeypatch):
+    monkeypatch.setattr(inv, "build", lambda: {"commit": "a" * 40})
+    (tmp_path / "pip-audit.json").write_text(
+        json.dumps(
+            {
+                "dependencies": [
+                    {
+                        "name": "fixture",
+                        "version": "1.1",
+                        "vulns": [{"id": "PYSEC-2099-01"}],
+                    }
+                ]
+            }
+        )
+    )
+    source = tmp_path / "pip-source.json"
+    source.write_text(json.dumps({"commit": "b" * 40, "scanned": m.now().isoformat()}))
+    assert not inv.audit_findings(tmp_path)
+    source.write_text(json.dumps({"commit": "a" * 40, "scanned": m.now().isoformat()}))
+    m.ci_findings = inv.audit_findings(tmp_path)
+    row = inv.component("fixture", "fixture", "1.1", "1.1", "PyPI", "fixture")
+    assert m.assess(row)["concern"]
+    assert not m.assess(dict(row, installed="1.2"))["concern"]
+
+
+@pytest.fixture
+def state(monkeypatch):
+    """Return a function that discards process memory, as a restart does."""
+    monkeypatch.setattr(m, "build", lambda: {"date": "build-1"})
+    monkeypatch.setattr(m.release, "_cache", m.release.VersionCache())
+    fresh = dict(
+        cache={},
+        upstream={},
+        last_attempt=None,
+        last_success=None,
+        partial=False,
+        finished=False,
+        checked_build="",
+        checking=False,
+        _loaded=None,
+    )
+
+    def restart():
+        for name, value in fresh.items():
+            monkeypatch.setattr(
+                m, name, value.copy() if isinstance(value, dict) else value
+            )
+
+    restart()
+    return restart
+
+
+def test_restart_keeps_results_and_does_not_repeat_checks(state, monkeypatch):
+    calls = []
+
+    async def refresh():
+        calls.append(1)
+        stamp = m.now()
+        m.cache[("PyPI", "fixture", "1.0")] = dict(
+            latest="1.0", updated=stamp, scan=stamp, covered=True, findings=[]
+        )
+        m.upstream["PostgreSQL"] = dict(latest="16.16", unsupported_majors={"12"})
+        m.partial, m.last_success = False, stamp
+
+    async def evidence():
+        pass
+
+    monkeypatch.setattr(m, "refresh", refresh)
+    monkeypatch.setattr(m, "local_evidence", evidence)
+
+    async def run():
+        job = asyncio.create_task(m.maintenance_loop())
+        await asyncio.sleep(0.2)
+        job.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await job
+
+    for _ in range(4):
+        asyncio.run(run())
+        state()
+    assert len(calls) == 1
+    m.sync()
+    assert m.cache[("PyPI", "fixture", "1.0")]["covered"]
+    assert m.upstream["PostgreSQL"]["unsupported_majors"] == {"12"}
+    assert m.last_success and not m.partial
+    # A different build retries sooner, but still not on every restart.
+    monkeypatch.setattr(m, "build", lambda: {"date": "build-2"})
+    assert not m.claim(False)
+    m.last_attempt -= timedelta(minutes=61)
+    m.save()
+    assert m.claim(False)
+    state()
+    assert not m.claim(False) and not m.claim(True)
+    assert m.partial
+
+
+def test_interrupted_check_is_not_reported_complete(state, monkeypatch):
+    async def exercise():
+        async def hang():
+            await asyncio.sleep(60)
+
+        monkeypatch.setattr(m, "refresh", hang)
+        monkeypatch.setattr(m, "local_evidence", lambda: asyncio.sleep(0))
+        job = asyncio.create_task(m.maintenance_loop())
+        await asyncio.sleep(0.2)
+        job.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await job
+
+    asyncio.run(exercise())
+    state()
+    m.sync()
+    assert m.partial and not m.finished and not m.last_success
+    assert m.interval() == m.RETRY
+
+
+def test_unwritable_state_makes_no_requests(state, tmp_path, monkeypatch):
+    monkeypatch.setattr(m, "state_file", lambda: tmp_path / "missing" / "state.json")
+    with pytest.raises(OSError):
+        m.claim(False)
+
+
+def test_damaged_state_is_ignored(state, tmp_path):
+    for body in ("{", "[]", '{"cache": 1}'):
+        (tmp_path / "software-checks.json").write_text(body)
+        m.sync()
+        assert not m.cache and not m.last_attempt
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Requires POSIX file locks")
+def test_only_one_worker_claims_a_check(tmp_path):
+    code = (
+        "import sys; from pathlib import Path; from app.services import maintenance as m;"
+        "m.state_file = lambda: Path(sys.argv[1]);"
+        "sys.stdin.readline(); print(m.claim(False))"
+    )
+    workers = [
+        subprocess.Popen(
+            [sys.executable, "-c", code, str(tmp_path / "state.json")],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+            cwd=ROOT,
+        )
+        for _ in range(4)
+    ]
+    for worker in workers:
+        worker.stdin.write("go\n")
+        worker.stdin.flush()
+    results = [w.communicate(timeout=60)[0].strip() for w in workers]
+    assert sorted(results) == ["False", "False", "False", "True"]
+
+
+def test_old_results_are_labelled_stale(state, monkeypatch):
+    old = m.now() - timedelta(hours=26)
+    row = inv.component("fixture", "fixture", "1.0", "1.0", "PyPI", "fixture")
+    monkeypatch.setattr(m, "inventory", lambda: [row])
+    monkeypatch.setattr(m, "images", lambda **kwargs: [])
+    m.cache[("PyPI", "fixture", "1.0")] = dict(
+        latest="1.0", updated=old, scan=old, covered=True, findings=[]
+    )
+    m.last_attempt = m.last_success = old
+    m.save()
+    state()
+    view = m.dashboard("PostgreSQL", "16.16", set())
+    fixture = next(r for r in view["rows"] if r["name"] == "fixture")
+    assert view["stale"] and fixture["stale"] and fixture["unknown"]
+    assert fixture["security"] == "Security status unknown"
+    assert fixture["status"] == "Unknown"
+
+
+def test_duplicate_requests_and_failure_recovery(state, monkeypatch):
+    async def exercise():
+        first = asyncio.Event()
+        second = asyncio.Event()
+
+        async def cycle():
+            if not first.is_set():
+                first.set()
+                raise TimeoutError()
+            second.set()
+
+        monkeypatch.setattr(m, "refresh", cycle)
+        job = asyncio.create_task(m.maintenance_loop())
+        await asyncio.wait_for(first.wait(), 2)
+        assert not m.request_check()
+        await asyncio.sleep(0.2)
+        m.last_attempt -= timedelta(minutes=16)
+        m.save()
+        assert m.request_check()
+        assert not m.request_check()
+        await asyncio.wait_for(second.wait(), 2)
+        job.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await job
+        assert not m.request_check()
+
+    asyncio.run(exercise())
+
+
+def test_backup_metadata(tmp_path):
+    (tmp_path / "kaya-fake.dump").write_bytes(b"fake")
+    assert not backup_time(tmp_path)
+    record = {
+        "verification_state": "verified",
+        "created_at": "2020-01-01T00:00:00Z",
+        "archive_bytes": 4,
+        "sha256": "0" * 64,
+    }
+    (tmp_path / "kaya-fake.dump.json").write_text(json.dumps(record))
+    assert backup_time(tmp_path) == "2020-01-01 00:00 UTC"
+    (tmp_path / "kaya-fake.dump").write_bytes(b"changed")
+    assert not backup_time(tmp_path)
+
+
+def test_admin_boundaries_and_audit(monkeypatch):
+    from fastapi import FastAPI, Request
+    from fastapi.responses import JSONResponse
+    from fastapi.testclient import TestClient
+    from app.routers import admin, auth
+
+    app = FastAPI()
+    app.include_router(admin.router)
+    principal = None
+
+    @app.middleware("http")
+    async def session(request: Request, call_next):
+        request.scope["session"] = {"csrf_token": "fake-token"}
+        return await call_next(request)
+
+    @app.exception_handler(PermissionError)
+    async def denied(request, exc):
+        return JSONResponse({}, status_code=403)
+
+    monkeypatch.setattr(auth, "current_user", lambda request, db: principal)
+    monkeypatch.setattr(auth, "accessible_module_keys", lambda db, user: [])
+    monkeypatch.setattr(auth, "module_landing_url", lambda db, user: "/")
+    app.dependency_overrides[admin.get_db] = lambda: object()
+    events = []
+    monkeypatch.setattr(
+        admin,
+        "write_audit",
+        lambda db, user, event, *args, **kwargs: events.append(event),
+    )
+    monkeypatch.setattr(m, "request_check", lambda: True)
+    client = TestClient(app, follow_redirects=False)
+    url = "/system/about"
+    for principal in [
+        None,
+        SimpleNamespace(role="viewer"),
+        SimpleNamespace(role="editor"),
+    ]:
+        assert client.get(url).status_code == 403
+        assert (
+            client.post(url + "/check", data={"csrf_token": "fake-token"}).status_code
+            == 403
+        )
+    principal = SimpleNamespace(role="admin")
+    assert client.get(url + "?tab=invalid").status_code == 422
+    assert client.get(url + "?q=" + "a" * 101).status_code == 422
+    assert client.post(url + "/check", data={"csrf_token": "wrong"}).status_code == 400
+    assert not events
+    assert (
+        client.post(url + "/check", data={"csrf_token": "fake-token"}).status_code
+        == 303
+    )
+    assert events == ["software_check_requested"]
+
+
+def test_source_failure_never_creates_clean_scan(monkeypatch):
+    async def bad(client, url, query=None):
+        return {"error": "synthetic failure"}
+
+    monkeypatch.setattr(m, "fetch", bad)
+    row = inv.component("fixture", "fixture", "1.0", "1.0", "npm", "fixture")
+    assert not asyncio.run(m.check_package(None, m.identity(row)))
+    assert m.assess(row)["security"] == "Security status unknown"
+
+
+def test_release_report_is_administrative_and_guides_resolve():
+    template = Path("app/templates/about.html").read_text(encoding="utf8")
+    assert "docs/modules/site-administration.md#about-kaya" in template
+    assert "## About Kaya" in Path("docs/modules/site-administration.md").read_text(
+        encoding="utf8"
+    )
+    assert (
+        'data-table-key="about-packages"' in template
+        and 'data-table-key="about-sessions"' in template
+    )
+    assert "about-sessions" in Path("app/static/js/tables.js").read_text(
+        encoding="utf8"
+    )
+
+
+def test_gosu_binary_and_matching_cyclonedx_only(tmp_path):
+    image = "sha256:" + "c" * 64
+    folder = tmp_path / "postgres"
+    folder.mkdir()
+    (tmp_path / "deployed.json").write_text(json.dumps({"postgres": image}))
+    (folder / "trivy.json").write_text(
+        json.dumps(
+            {
+                "CreatedAt": m.now().isoformat(),
+                "Metadata": {"ImageID": image},
+                "Results": [
+                    {
+                        "Type": "gobinary",
+                        "Target": "/synthetic/bin/gosu",
+                        "Vulnerabilities": [
+                            {
+                                "PkgName": "stdlib",
+                                "InstalledVersion": "1.1",
+                                "VulnerabilityID": "CVE-2099-0002",
+                            }
+                        ],
+                    }
+                ],
+            }
+        )
+    )
+    sbom = {
+        "bomFormat": "CycloneDX",
+        "metadata": {
+            "component": {
+                "properties": [{"name": "aquasecurity:trivy:ImageID", "value": image}]
+            }
+        },
+        "components": [{}],
+    }
+    (folder / "sbom.cdx.json").write_text(json.dumps(sbom))
+    result = inv.image_scan("postgres", tmp_path)
+    assert "gosu" in result["findings"][0]["name"] and "/synthetic" not in str(result)
+    assert "CycloneDX 1" in result["coverage"]
+    other = json.dumps(sbom).replace(image, "sha256:" + "d" * 64)
+    (folder / "sbom.cdx.json").write_text(other)
+    assert "CycloneDX" not in inv.image_scan("postgres", tmp_path)["coverage"]
+
+
+def test_registry_errors_independent_of_scan(monkeypatch):
+    async def unavailable(client, url, query=None):
+        if query:
+            return {}
+        raise TimeoutError()
+
+    monkeypatch.setattr(m, "fetch", unavailable)
+    row = inv.component("fixture", "fixture", "1.0", "1.0", "npm", "fixture")
+    assert not asyncio.run(m.check_package(None, m.identity(row)))
+    assert m.assess(row)["security"] == "No known findings"
+    assert m.assess(row)["status"] == "Unknown"
+
+
+def test_registry_limit_and_no_redirects():
+    async def exercise():
+        def mock(request):
+            if request.url.path == "/redirect":
+                return httpx.Response(
+                    302, headers={"Location": "https://invalid.example/"}
+                )
+            if request.url.path == "/large":
+                return httpx.Response(200, content=b"x" * (4 * 1024 * 1024 + 1))
+            return httpx.Response(
+                200,
+                content=b'{"info":{"version":"1.1"},"releases":['
+                + b"0," * 2500000
+                + b"0]}",
+            )
+
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(mock), follow_redirects=False
+        ) as client:
+            with pytest.raises(httpx.HTTPStatusError):
+                await m.fetch(client, "https://pypi.org/redirect")
+            with pytest.raises(ValueError):
+                await m.fetch(client, "https://pypi.org/large")
+            assert await m.fetch(client, "https://pypi.org/pypi/fixture/json") == {
+                "info": {"version": "1.1"}
+            }
+
+    asyncio.run(exercise())
+
+
+def test_debian_epoch_and_revision_match_exactly(tmp_path):
+    folder = tmp_path / "kaya"
+    folder.mkdir()
+    image = "sha256:" + "e" * 64
+    (tmp_path / "deployed.json").write_text(json.dumps({"kaya": image}))
+    (folder / "trivy.json").write_text(
+        json.dumps(
+            {
+                "Metadata": {"ImageID": image},
+                "CreatedAt": m.now().isoformat(),
+                "Results": [
+                    {
+                        "Class": "os-pkgs",
+                        "Packages": [
+                            {
+                                "Name": "fixture",
+                                "Epoch": 1,
+                                "Version": "2.3",
+                                "Release": "4+deb12u1",
+                            }
+                        ],
+                    }
+                ],
+            }
+        )
+    )
+    result = inv.image_scan("kaya", tmp_path)
+    assert result["os_packages"] == {("fixture", "1:2.3-4+deb12u1")}

@@ -231,6 +231,8 @@ Compose files, creates the required secret and validates the stack before
 starting it. Pin an exact release with `KAYA_VERSION=vX.Y.Z` or by passing the
 tag as the installer argument.
 
+For existing installations use the [managed upgrade procedure](docs/deployment.md#installation-and-upgrade). Pulling Kaya alone leaves old local Compose defaults in place. Verify the connected database under **System Settings → About Kaya**.
+
 For development from a checkout, clone the repository and configure an exact
 `KAYA_VERSION` in `.env` before starting Compose:
 

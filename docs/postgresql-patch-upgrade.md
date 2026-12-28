@@ -5,6 +5,13 @@ Kaya production is pinned to `postgres:16.16`. A reviewed, newer PostgreSQL
 verified backup. A patch upgrade is distinct from a Kaya application update,
 legacy SQLite migration, and a PostgreSQL major upgrade.
 
+For stable managed deployments the [release helper](deployment.md#installation-and-upgrade)
+can now perform the same-major image change alongside the application upgrade.
+It checks the effective pin, verifies a fresh dump listing inside the database
+container and runs the existing read-only schema verification in Kaya. An
+explicit administrator pin stays in effect. The following independent procedure
+also applies to a manually managed or DEV installation.
+
 ## Prerequisites
 
 - a maintenance window and access to the host running Docker Compose;

@@ -35,11 +35,17 @@ jobs:
           python -m pip install --upgrade pip pip-audit==2.10.0
           pip-audit -r requirements.txt --format json --output pip-audit.json
 
+      - name: Record audit source and time
+        if: always()
+        run: jq -n --arg commit "$GITHUB_SHA" --arg scanned "$(date -u +%FT%TZ)" '{commit:$commit,scanned:$scanned}' > pip-source.json
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: python-audit
-          path: pip-audit.json
+          path: |
+            pip-audit.json
+            pip-source.json
           if-no-files-found: error
 
   codeql:
@@ -74,11 +80,17 @@ jobs:
       - name: Audit runtime and development JavaScript dependencies
         run: npm audit --include=dev --audit-level=moderate --json > npm-audit.json
 
+      - name: Record audit source and time
+        if: always()
+        run: jq -n --arg commit "$GITHUB_SHA" --arg scanned "$(date -u +%FT%TZ)" '{commit:$commit,scanned:$scanned}' > npm-source.json
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: npm-audit
-          path: npm-audit.json
+          path: |
+            npm-audit.json
+            npm-source.json
           if-no-files-found: error
 
   container-security:

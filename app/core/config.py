@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     allowed_hosts: str = ""
     forwarded_allow_ips: str = "127.0.0.1"
     github_repo: str = "antybubbs/Kaya"
+    kaya_postgres_image: str = ""
+    kaya_guacd_image: str = ""
     guacd_host: str = ""
     guacd_port: str = ""
     version_check_interval_seconds: int = 1800

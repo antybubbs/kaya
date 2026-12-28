@@ -16,4 +16,5 @@ docs
 README.md
 Makefile
 docker-compose*.yml
+!docker-compose.yml
 install-from-forgejo.sh

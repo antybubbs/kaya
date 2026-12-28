@@ -34,7 +34,7 @@ RUN addgroup --system kaya \
         zlib1g \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
+COPY requirements.txt package-lock.json Dockerfile ./
 RUN python -m pip install --no-cache-dir "pip==26.2.2" \
     && python -m pip install --no-cache-dir -r requirements.txt \
     && python -m pip uninstall -y pip
@@ -43,6 +43,10 @@ COPY --from=node-dependencies /usr/local/bin/node /usr/local/bin/node
 COPY --from=node-dependencies /build/node_modules /app/node_modules
 
 COPY app ./app
+ARG BUILD_COMMIT
+ARG AGENT_REVISION
+RUN --mount=type=bind,source=docker-compose.yml,target=/app/docker-compose.yml python -c "import json, os; from app.services.software_inventory import build_snapshot, BUILD; BUILD.write_text(json.dumps(build_snapshot(os.getenv('BUILD_COMMIT',''), os.getenv('AGENT_REVISION',''))))"
+
 COPY scripts ./scripts
 COPY migrations ./migrations
 COPY alembic.ini ./alembic.ini

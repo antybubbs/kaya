@@ -3,9 +3,13 @@ import os
 import platform
 import shutil
 import sys
-from importlib import metadata
+import re
+import time
+import json
+from datetime import datetime, UTC
 from pathlib import Path
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import SQLAlchemyError
 
 from sqlalchemy.orm import Session
 
@@ -14,6 +18,7 @@ from app.core.formatting import human_bytes
 from app.core.paths import PACKAGE_ROOT, STATIC_DIR
 from app.models.models import (
     AuditLog,
+    ComputeHost,
     CustomField,
     HardwareAsset,
     IPAddress,
@@ -29,19 +34,71 @@ from app.services.postgres_diagnostics import collect_postgres_diagnostics
 
 logger = logging.getLogger(__name__)
 
-PACKAGE_NAMES = [
-    "fastapi",
-    "starlette",
-    "uvicorn",
-    "jinja2",
-    "sqlalchemy",
-    "alembic",
-    "pydantic-settings",
-    "cryptography",
-    "pandas",
-    "openpyxl",
-    "qrcode",
-]
+START = time.monotonic()
+
+
+def reported_agents(db: Session) -> set[str]:
+    versions = (
+        db.query(ComputeHost.version)
+        .filter(
+            ComputeHost.platform == "docker_agent",
+            ComputeHost.agent_last_seen_at.isnot(None),
+        )
+        .distinct()
+        .limit(100)
+    )
+    return {
+        m[1]
+        for (value,) in versions
+        if (m := re.match(r"Agent (v?[0-9][0-9a-zA-Z.-]{0,39}) / Docker ", value or ""))
+    }
+
+
+def backup_time(directory: Path) -> str | None:
+    """Only display verified worker records with an existing, size-matched archive."""
+    dates = []
+    for path in directory.glob("kaya-*.dump.json"):
+        try:
+            archive = path.with_suffix("")
+            if path.is_symlink() or archive.is_symlink() or path.stat().st_size > 16384:
+                continue
+            record = json.loads(path.read_bytes())
+            if (
+                record["verification_state"] == "verified"
+                and archive.stat().st_size == record["archive_bytes"]
+                and re.fullmatch("[a-f0-9]{64}", record["sha256"])
+            ):
+                date = datetime.fromisoformat(record["created_at"])
+                if date.tzinfo and date <= datetime.now(UTC):
+                    dates.append(date)
+        except (OSError, KeyError, ValueError, TypeError, RecursionError):
+            continue
+    return max(dates).astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC") if dates else None
+
+
+def cpu_sample():
+    try:
+        with Path("/proc/stat").open() as stream:
+            ticks = list(map(int, stream.readline().split()[1:9]))
+        return sum(ticks), ticks[3] + ticks[4]
+    except (OSError, ValueError, IndexError):
+        return 0, 0
+
+
+_cpu_previous = cpu_sample()
+
+
+def cpu_usage() -> int | None:
+    """Average active ticks since the previous About sample."""
+    global _cpu_previous
+    start, idle = _cpu_previous
+    end, rest = cpu_sample()
+    if not start or end <= start:
+        _cpu_previous = (end, rest)
+        return None
+    if end - start >= max(1, os.cpu_count() or 1) * 100:
+        _cpu_previous = (end, rest)
+    return max(0, min(100, round(100 * (1 - (rest - idle) / (end - start)))))
 
 
 def directory_size(path: Path) -> int:
@@ -78,21 +135,13 @@ def database_identity() -> dict[str, str]:
 
 def database_version() -> str:
     with engine.connect() as connection:
-        return str(connection.exec_driver_sql("SELECT version()" if engine.dialect.name == "postgresql" else "select sqlite_version()").scalar_one())
-
-
-def package_versions() -> list[dict[str, str]]:
-    rows = [
-        {"name": "Python", "version": platform.python_version()},
-        {"name": database_identity()["engine"], "version": database_version()},
-    ]
-    for name in PACKAGE_NAMES:
-        try:
-            version = metadata.version(name)
-        except metadata.PackageNotFoundError:
-            version = "not installed"
-        rows.append({"name": name, "version": version})
-    return rows
+        return str(
+            connection.exec_driver_sql(
+                "SELECT version()"
+                if engine.dialect.name == "postgresql"
+                else "select sqlite_version()"
+            ).scalar_one()
+        )
 
 
 def proc_first_value(path: Path, prefix: str) -> str | None:
@@ -105,7 +154,7 @@ def proc_first_value(path: Path, prefix: str) -> str | None:
     return None
 
 
-def memory_info() -> dict[str, str]:
+def memory_info() -> dict[str, str | int | None]:
     meminfo = Path("/proc/meminfo")
     total = proc_first_value(meminfo, "MemTotal")
     available = proc_first_value(meminfo, "MemAvailable")
@@ -115,15 +164,20 @@ def memory_info() -> dict[str, str]:
     available_kb = int(available.split()[0]) if available else 0
     used_kb = max(total_kb - available_kb, 0)
     return {
+        "percent": round(100 * used_kb / total_kb) if total_kb and available else None,
         "total": human_bytes(total_kb * 1024),
         "available": human_bytes(available_kb * 1024),
         "used": human_bytes(used_kb * 1024),
     }
 
 
-def uptime() -> str:
+def uptime(seconds=None) -> str:
     try:
-        seconds = float(Path("/proc/uptime").read_text(encoding="utf-8").split()[0])
+        seconds = (
+            seconds
+            if seconds is not None
+            else float(Path("/proc/uptime").read_text(encoding="utf-8").split()[0])
+        )
     except (OSError, ValueError, IndexError):
         return "unknown"
     days = int(seconds // 86400)
@@ -154,13 +208,14 @@ def cpu_info() -> dict[str, str | int]:
     }
 
 
-def disk_info(path: Path) -> dict[str, str]:
+def disk_info(path: Path) -> dict[str, str | int | None]:
     target = path if path.exists() else Path("/")
     try:
         total, used, free = shutil.disk_usage(target)
     except OSError:
         return {"total": "unknown", "used": "unknown", "free": "unknown"}
     return {
+        "percent": round(100 * used / total) if total else None,
         "total": human_bytes(total),
         "used": human_bytes(used),
         "free": human_bytes(free),
@@ -180,7 +235,9 @@ def storage_rows(database_size_bytes: int | None = None) -> list[dict[str, str]]
             "size": (
                 human_bytes(directory_size(db_path))
                 if db_path
-                else human_bytes(database_size_bytes) if database_size_bytes is not None else "unavailable"
+                else human_bytes(database_size_bytes)
+                if database_size_bytes is not None
+                else "unavailable"
             ),
         },
         {"label": "Uploads", "size": human_bytes(directory_size(upload_path))},
@@ -205,8 +262,25 @@ def module_counts(db: Session) -> list[dict[str, str | int]]:
     ]
 
 
-def collect_about(db: Session) -> dict:
+def collect_about(db: Session, tab: str = "diagnostics") -> dict:
     settings = get_settings()
+    if tab == "sessions":
+        return {}
+    if tab == "components":
+        database = database_identity()["engine"]
+        try:
+            with engine.connect() as connection:
+                raw = str(
+                    connection.exec_driver_sql(
+                        "SHOW server_version"
+                        if database == "PostgreSQL"
+                        else "SELECT sqlite_version()"
+                    ).scalar_one()
+                )
+                observed = raw.split()[0]
+        except SQLAlchemyError:
+            observed = ""
+        return {"app": {"database": database}, "database_version": observed}
     version = version_status()
     db_path = sqlite_path(settings.database_url)
     data_path = db_path.parent if db_path else Path(settings.data_dir)
@@ -215,7 +289,9 @@ def collect_about(db: Session) -> dict:
             engine, Path(settings.postgres_backup_dir)
         )
     except Exception as exc:
-        logger.warning("about postgres diagnostics unavailable error=%s", type(exc).__name__)
+        logger.warning(
+            "about postgres diagnostics unavailable error=%s", type(exc).__name__
+        )
         postgres_diagnostics = {
             "available": False,
             "reason": "PostgreSQL diagnostics unavailable",
@@ -225,13 +301,43 @@ def collect_about(db: Session) -> dict:
         if postgres_diagnostics.get("available")
         else None
     )
+    if postgres_diagnostics.get("largest_indexes"):
+        postgres_diagnostics["largest_index_size"] = human_bytes(
+            postgres_diagnostics["largest_indexes"][0]["bytes"]
+        )
+    if tab == "overview":
+        size = directory_size(db_path) if db_path else database_size_bytes
+        storage = [
+            {
+                "label": "Database",
+                "size": human_bytes(size) if size is not None else "unavailable",
+            }
+        ]
+    else:
+        storage = storage_rows(database_size_bytes)
+    cpu = cpu_info()
+    cpu["percent"] = cpu_usage()
+    database = database_identity()["engine"]
+    pg_num = postgres_diagnostics.get("server_version_num")
+    db_version = (
+        f"{pg_num // 10000}.{pg_num % 10000}"
+        if pg_num
+        else database_version()
+        if database == "SQLite"
+        else ""
+    )
     return {
+        "database_version": db_version,
+        "backup": backup_time(Path(settings.postgres_backup_dir))
+        if database == "PostgreSQL"
+        else None,
+        "app_uptime": uptime(time.monotonic() - START),
         "version": version,
         "app": {
             "name": settings.app_name,
             "environment": settings.app_env,
             "repository": settings.github_repo,
-            "database": database_identity()["engine"],
+            "database": database,
         },
         "system": {
             "hostname": platform.node() or "unknown",
@@ -240,11 +346,10 @@ def collect_about(db: Session) -> dict:
             "uptime": uptime(),
             "executable": Path(sys.executable).name,
         },
-        "cpu": cpu_info(),
+        "cpu": cpu,
         "memory": memory_info(),
         "disk": disk_info(data_path),
-        "storage_rows": storage_rows(database_size_bytes),
-        "packages": package_versions(),
-        "module_counts": module_counts(db),
+        "storage_rows": storage,
+        "module_counts": module_counts(db) if tab == "diagnostics" else [],
         "postgres_diagnostics": postgres_diagnostics,
     }

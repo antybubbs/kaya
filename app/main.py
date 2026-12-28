@@ -103,7 +103,8 @@ from app.services.site_settings import (
     host_is_allowed,
     hsts_header_value,
 )
-from app.services.version import refresh_latest_release, version_check_loop
+from app.services.version import version_check_loop
+from app.services.maintenance import maintenance_loop
 from app.services.patchmon import patchmon_poll_loop
 from app.services.vulnerability.worker import intelligence_loop
 
@@ -120,6 +121,7 @@ domain_poll_task = None
 compute_monitor_task = None
 dns_collector_task = None
 version_check_task = None
+maintenance_task = None
 secure_send_cleanup_task = None
 ha_lease_reconciliation_task = None
 ha_sync_monitor_task = None
@@ -430,7 +432,8 @@ async def on_startup():
             get_site_setting(diagnostics_db, "performance_diagnostics_enabled") == "1",
             enabled_at=get_site_setting(diagnostics_db, "performance_diagnostics_enabled_at") or None,
         )
-    await asyncio.to_thread(refresh_latest_release)
+    global maintenance_task
+    maintenance_task = asyncio.create_task(maintenance_loop())
     global version_check_task
     version_check_task = asyncio.create_task(version_check_loop())
     start_kaya_remote_service()
@@ -499,6 +502,8 @@ async def on_startup():
 
 @app.on_event("shutdown")
 async def on_shutdown():
+    if maintenance_task:
+        maintenance_task.cancel()
     if version_check_task:
         version_check_task.cancel()
     await stop_monitor_scheduler()

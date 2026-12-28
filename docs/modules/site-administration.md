@@ -69,6 +69,28 @@ Settings are stored primarily in `remote_manager_settings` as key/value rows. Th
 - Send test email.
 - Import/export supported data.
 
+## About Kaya
+
+Administrators open **System Settings → About Kaya**. Overview separates the release channel from the runtime environment. A build labelled `dev`, a commit or a release candidate belongs to DEV. Use **Refresh** for a new local snapshot and **Live Performance** for sampling. The database version comes from the connected server. The latest verified backup date requires visible worker verification metadata and a matching archive size. Kaya does not rehash archives while rendering the page. Verify backups independently before recovery.
+
+**Components & Security** supports search by component or advisory reference, status filters, column settings and export. Expand a name for evidence, timestamps and upstream links. For long advisory lists, select **Review all** to page through every record. Search hits appear first. Inventory exports include the visible summary and preview, not the entire scan artifact. A compatible update is a same-major change to Kaya’s tested pin. A newer upstream release can require compatibility work. Apply changes through the [supported release procedure](../deployment.md#installation-and-upgrade). **Diagnostics** contains system, storage and database details. **Sessions** shows up to 100 recent active sessions and retains its export restriction.
+
+The application checks public registries and OSV daily, independently of Security Centre. **Check for Updates** requests another background run, at most once per 15 minutes. All workers share one record, `software-checks.json` in the Kaya data directory. It holds public package names, versions and advisories only. Each attempt is recorded before any request, so restarts reuse saved results instead of checking again. An interrupted check or a new Kaya build retries after one hour. If the data directory is not writable, no checks run. Allow several minutes, then refresh. A partial run can retain earlier results. Data older than 25 hours is stale. If unavailable, check HTTPS access to GitHub, PyPI, the npm registry, OSV, nodejs.org and postgresql.org. Package queries send public dependency names and versions only. They exclude remote host details, credentials and host OS packages.
+
+### Reading coverage
+
+- Docker builds record the resolved Python and Debian package inventory, build time and available Git revisions. JavaScript versions come from installed package manifests or the release lock. Lock-only checks describe the release input, including optional and build dependencies. They do not prove installation.
+- Configured image overrides are only shown if passed to the Kaya process as explicit standard numeric `KAYA_POSTGRES_IMAGE` or `KAYA_GUACD_IMAGE` values. Compose interpolation alone does not expose them inside the app. Docker Agent versions come from last reports and may be stale. A source revision is not a remote version.
+- No known findings applies only to the displayed scan. Unknown means that usable evidence is missing, incomplete or stale. An advisory without a listed fix may still need mitigation. Review the original advisory before acting.
+
+### Optional release security reports
+
+Use trusted, unmodified security workflow artifacts. Mount a directory read-only at `/etc/kaya/scans` inside Kaya. Do not mount the Docker socket. Kaya cannot collect these reports itself. GitHub requires a signed-in account to download workflow artifacts, even for a public repository, and Kaya releases do not yet publish a security manifest. The workflow also scans its own build, whose image ID differs from the published image. This is a recorded [follow-up](../security/FOLLOW_UPS.md). Refresh reports and the deployment mapping together whenever containers change.
+
+1. For a Python or npm audit, place `pip-source.json` and `pip-audit.json`, or `npm-source.json` and `npm-audit.json`, at the directory root. Positive findings supplement OSV only for a matching build commit and package version. Local builds without a recorded commit cannot use these artifacts.
+2. For images, create `deployed.json` mapping the keys `kaya`, `agent`, `postgres` and `guacd` to their independently verified full running image IDs. Omit any unverified key. Verify each running container’s platform-specific image configuration digest using your deployment tooling. Use the full `sha256:` identifier with 64 lowercase hex digits. Some engines show the multi-platform index ID in Docker inspect. For a saved single-platform image taken from that exact deployment, inspect `manifest.json` inside the archive. The `Config` path names the configuration blob. Verify its SHA-256 digest independently. Never substitute a tag, an index digest or an ID copied from the report itself.
+3. Put the full Trivy vulnerability report with its package inventory in `<key>/trivy.json` and the optional CycloneDX inventory in `<key>/sbom.cdx.json`. JSON files are limited to 32 MiB each. A separately rebuilt CI image can have a different ID even at the same commit. Use a scan of the actual image in that case. CycloneDX counts require a matching image ID property. The mapping is an administrator assertion and must stay current.
+
 ## Edge Cases And Risks
 
 - The admin router is large and mixes unrelated settings concerns.

@@ -339,6 +339,23 @@
   .qr-card img { display: block; height: 154px; width: 154px; }
   .module-toolbar .category-tabs { flex: 1 1 420px; margin: 0; padding-bottom: 0; }
   .category-tabs { align-items: center; display: flex; gap: 8px; margin: 0 0 12px; max-width: 100%; overflow-x: auto; padding-bottom: 2px; }
+  .about-check { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; margin:12px 0; font-size:13px; }
+  .about-panel h2, .about-meter { display:flex; align-items:center; gap:8px; }
+  .about-tabs .module-nav__pages { flex-wrap:wrap; }
+  .about-meter progress::-webkit-progress-bar { background:var(--ui-line); border-radius:8px; }
+  .about-meter progress::-webkit-progress-value { background:var(--ui-accent); border-radius:8px; }
+  .about-meter progress { appearance:none; accent-color:var(--ui-accent); width:70%; max-width:260px; height:12px; }
+  .about-actions { list-style:disc; padding-left:20px; font-size:14px; line-height:2; }
+  .about-panel a, .about-check a { color:var(--ui-accent-text); text-decoration:underline; text-underline-offset:3px; }
+  .about-inventory :is(td,th,.table-chip) { white-space:normal; overflow-wrap:anywhere; }
+  .about-inventory td { min-width:105px; }
+  .about-inventory td:first-child { min-width:175px; max-width:320px; }
+  .about-inventory summary { cursor:pointer; font-weight:600; color:var(--ui-accent-text); }
+  .about-inventory small { display:block; font-size:12px; color:var(--ui-muted); }
+  .about-evidence { max-height:50vh; overflow-y:auto; display:grid; gap:8px; padding:10px 0; min-width:220px; }
+  .about-evidence article { border-top:1px solid var(--ui-line); padding-top:8px; }
+  .about-inventory tr.about-offpage, [data-about-pages][hidden] { display:none; }
+  .about-panel .table-panel-filters label { display:flex; gap:8px; align-items:center; }
   .about-hero { align-items: start; background: var(--ui-panel); border: 1px solid var(--ui-line); border-radius: 14px; display: flex; gap: 18px; justify-content: space-between; margin-bottom: 16px; padding: 18px; }
   .about-kicker { color: var(--ui-muted); font-size: 12px; font-weight: 600; }
   .about-hero h2 { font-size: 30px; margin: 4px 0 10px; }

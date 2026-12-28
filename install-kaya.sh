@@ -18,8 +18,9 @@ fi
 [[ "$REQUESTED_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "KAYA_VERSION must be an exact stable tag such as v0.28.0."
 [[ "$REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "Invalid KAYA_REPOSITORY."
 
+[ ! -e "$APP_DIR/docker-compose.yml" ] || die "Installation already exists. Use upgrade-kaya.sh to preserve local settings."
 umask 077
-sudo mkdir -p "$APP_DIR/data/remote-recordings" "$APP_DIR/data/secrets" "$APP_DIR/uploads"
+sudo mkdir -p "$APP_DIR/data/remote-recordings" "$APP_DIR/data/secrets" "$APP_DIR/uploads" "$APP_DIR/postgres-backups"
 if [ ! -f "$APP_DIR/data/secrets/postgres_password" ]; then
   python3 -c 'import secrets; print(secrets.token_urlsafe(64))' | sudo tee "$APP_DIR/data/secrets/postgres_password" >/dev/null
   sudo chmod 600 "$APP_DIR/data/secrets/postgres_password"
