@@ -311,14 +311,16 @@ another account collects these files, give that account access deliberately.
 
 The helper needs `.env`, `docker-compose.yml` and `docker-compose.upgrade.yml`,
 with one stable `KAYA_VERSION` line in `.env`. It refuses anything else without
-changing it.
+changing it. It also refuses any installation whose Kaya services would stay on a
+`latest` or untagged image, including one set through `KAYA_IMAGE`. In that case
+remove `KAYA_IMAGE` or give it an exact version.
 
 | How Kaya was installed | Upgrade |
 | --- | --- |
 | `install-kaya.sh` from v0.40.1 or later | Helper |
 | Repository Compose file from v0.28.2 or later, with all three files and the running version in `.env` | Helper |
 | Repository Compose file without `.env` | Manual. Without `KAYA_VERSION` these files run v0.28.0 |
-| Repository Compose file from v0.28.0 or v0.28.1 | Manual. The helper accepts it but keeps the `latest` image |
+| Repository Compose file from v0.28.0 or v0.28.1 | Manual. These files run the `latest` image and ignore `KAYA_VERSION` |
 | `install-kaya.sh` from v0.28.0 to v0.40.0 | Manual, PostgreSQL |
 | `install-kaya.sh` from v0.21.0 to v0.27.4 | Manual, SQLite |
 

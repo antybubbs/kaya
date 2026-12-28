@@ -137,6 +137,22 @@ def save():
     _loaded = path.stat().st_mtime_ns
 
 
+def writable() -> bool:
+    """Try what save() needs: the lock, a file of similar size and the target."""
+    path = state_file()
+    try:
+        with state_lock():
+            size = path.stat().st_size if path.exists() else 0
+            with tempfile.NamedTemporaryFile(
+                dir=path.parent, prefix=".software-checks-"
+            ) as probe:
+                probe.write(b"\0" * (size + 65536))
+                probe.flush()
+        return not path.is_dir()
+    except OSError:
+        return False
+
+
 def interval() -> timedelta:
     current = finished and checked_build == build().get("date", "")
     return DAY if current else RETRY
@@ -149,24 +165,32 @@ def claim(manual: bool) -> bool:
         sync()
         if last_attempt and now() - last_attempt < (MANUAL if manual else interval()):
             return False
+        previous = last_attempt, partial, finished, checked_build
         last_attempt, partial, finished = now(), True, False
         checked_build = build().get("date", "")
-        save()
+        try:
+            save()
+        except OSError:
+            # Nothing ran, so saved results and retry times still apply.
+            last_attempt, partial, finished, checked_build = previous
+            raise
     return True
 
 
-def request_check() -> bool:
+def request_check() -> str:
     """Run on the application event loop. Coalesce automatic and manual jobs."""
     sync()
+    if not writable():
+        return "unwritable"
     if (
         not wake
         or checking
         or wake.is_set()
         or (last_attempt and now() - last_attempt < MANUAL)
     ):
-        return False
+        return "deferred"
     wake.set()
-    return True
+    return "queued"
 
 
 async def fetch(client, url, query=None):
@@ -365,9 +389,20 @@ async def maintenance_loop():
     manual = False
     try:
         while True:
+            blocked = False
             try:
                 await local_evidence()
-                if await asyncio.to_thread(claim, manual):
+                try:
+                    claimed = await asyncio.to_thread(claim, manual)
+                except OSError as exc:
+                    # Fail closed: without writable state, never send requests.
+                    claimed, blocked = False, True
+                    logger.warning(
+                        "Software checks are not running: Kaya cannot write to its "
+                        "data directory (%s)",
+                        type(exc).__name__,
+                    )
+                if claimed:
                     checking = True
                     async with asyncio.timeout(900):
                         await refresh()
@@ -386,8 +421,9 @@ async def maintenance_loop():
                     except OSError:
                         logger.warning("Software check state could not be saved")
                     checking = False
-            # Fail closed: without writable state, wait instead of requesting.
-            due = (last_attempt + interval() - now()) if last_attempt else RETRY
+            due = RETRY
+            if last_attempt and not blocked:
+                due = last_attempt + interval() - now()
             manual = False
             try:
                 await asyncio.wait_for(wake.wait(), max(60, due.total_seconds()))
@@ -546,6 +582,7 @@ def dashboard(database, version, agents):
         build=build(),
         checking=checking or bool(wake and wake.is_set()),
         partial=partial,
+        writable=writable(),
         last=last_success,
         latest_scan=latest_scan,
         attempt=last_attempt,

@@ -183,6 +183,16 @@ for name, service in before.items():
         "flow-collector",
         "secure-send-gateway",
     ):
+        # No digest and no tag other than latest: the release would not be pinned.
+        name_tag = (new_image or "").rsplit("/", 1)[-1]
+        if "@" not in name_tag and name_tag.partition(":")[2] in ("", "latest"):
+            stop(
+                "This installation runs Kaya's 'latest' image, so "
+                + target
+                + " would not be used. Nothing was changed. Follow 'Manual upgrade"
+                " from older layouts' in docs/deployment.md. If you set KAYA_IMAGE"
+                " yourself, remove it or use an exact version."
+            )
         if new_image != "ghcr.io/antybubbs/kaya:" + target:
             print(
                 "Preserving administrator image for "

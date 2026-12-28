@@ -2878,19 +2878,23 @@ async def check_software(
     user=Depends(require_admin),
 ):
     validate_csrf_token(request, csrf_token)
-    accepted = maintenance.request_check()
+    outcome = maintenance.request_check()
+    event, detail = {
+        "queued": ("software_check_requested", "Maintenance check queued."),
+        "deferred": ("software_check_deferred", "Check active or rate limited."),
+        "unwritable": (
+            "software_check_unavailable",
+            "Check not started. Kaya cannot write to its data directory.",
+        ),
+    }[outcome]
     write_audit(
         db,
         user,
-        "software_check_requested" if accepted else "software_check_deferred",
+        event,
         "system",
-        detail="Maintenance check queued."
-        if accepted
-        else "Check active or rate limited.",
+        detail=detail,
     )
-    return RedirectResponse(
-        "/system/about?check=" + ("queued" if accepted else "deferred"), status_code=303
-    )
+    return RedirectResponse("/system/about?check=" + outcome, status_code=303)
 
 
 @router.get("/system/about")
@@ -2899,7 +2903,7 @@ def about(
     tab: str = Query(
         "overview", pattern="^(overview|components|diagnostics|sessions)$"
     ),
-    check: str = Query("", pattern="^(queued|deferred)?$"),
+    check: str = Query("", pattern="^(queued|deferred|unwritable)?$"),
     focus: str = Query("", max_length=140, pattern=r"^[a-zA-Z0-9@._/+ -]*$"),
     page: int = Query(1, ge=1, le=100000),
     q: str = Query("", max_length=100),

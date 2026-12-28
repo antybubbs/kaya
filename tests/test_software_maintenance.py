@@ -302,6 +302,157 @@ def test_unwritable_state_makes_no_requests(state, tmp_path, monkeypatch):
     monkeypatch.setattr(m, "state_file", lambda: tmp_path / "missing" / "state.json")
     with pytest.raises(OSError):
         m.claim(False)
+    assert not m.writable()
+
+
+@pytest.mark.parametrize("cause", ["folder", "lock", "target", "full"])
+def test_unwritable_state_is_reported_and_recovers(state, tmp_path, monkeypatch, cause):
+    """Whatever stops the write, nothing is queued and saved results survive."""
+    old = m.now() - timedelta(hours=30)
+    m.last_attempt = m.last_success = old
+    m.finished, m.checked_build = True, "build-1"
+    path = tmp_path / "software-checks.json"
+    m.save()
+    saved = path.read_bytes()
+    state()
+    calls = []
+
+    async def refresh():
+        calls.append(1)
+
+    async def evidence():
+        pass
+
+    monkeypatch.setattr(m, "refresh", refresh)
+    monkeypatch.setattr(m, "local_evidence", evidence)
+    with monkeypatch.context() as broken:
+        if cause == "folder":
+            m.sync()
+            broken.setattr(m, "state_file", lambda: tmp_path / "gone" / "state.json")
+        elif cause == "lock":
+            path.with_suffix(".lock").unlink(missing_ok=True)
+            path.with_suffix(".lock").mkdir()
+        elif cause == "target":
+            m.sync()
+            path.unlink()
+            path.mkdir()
+        else:
+
+            def full(*args, **kwargs):
+                raise OSError(28, "No space left on device")
+
+            broken.setattr(m.tempfile, "mkstemp", full)
+            broken.setattr(m.tempfile, "NamedTemporaryFile", full)
+
+        async def blocked():
+            job = asyncio.create_task(m.maintenance_loop())
+            await asyncio.sleep(0.2)
+            assert m.request_check() == "unwritable" and not m.wake.is_set()
+            job.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await job
+
+        asyncio.run(blocked())
+        assert not calls and not m.writable()
+        # The failed attempt must not look like a run or delay the next one.
+        assert m.last_attempt == m.last_success == old and not m.partial
+    if cause == "lock":
+        path.with_suffix(".lock").rmdir()
+    if cause == "target":
+        path.rmdir()
+        path.write_bytes(saved)
+
+    async def fixed():
+        job = asyncio.create_task(m.maintenance_loop())
+        await asyncio.sleep(0.2)
+        job.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await job
+
+    assert m.writable()
+    asyncio.run(fixed())
+    assert calls == [1]
+    assert not list(tmp_path.glob(".software-checks-*"))
+
+
+@pytest.mark.parametrize("tab", ["overview", "components"])
+def test_about_page_explains_unwritable_state(state, tmp_path, monkeypatch, tab):
+    from fastapi import FastAPI, Request
+    from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+    from sqlalchemy.pool import StaticPool
+    from app.db.session import Base
+    from app.models.models import User
+    from app.routers import admin, auth
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    app = FastAPI()
+    app.include_router(admin.router)
+    app.add_api_route("/manifest", lambda: {}, name="manifest")
+    app.mount("/static", FastAPI(), name="static")
+
+    @app.middleware("http")
+    async def session(request: Request, call_next):
+        request.scope["session"] = {"csrf_token": "fake-token"}
+        return await call_next(request)
+
+    events = []
+    monkeypatch.setattr(
+        admin,
+        "write_audit",
+        lambda db, user, event, *args, **kwargs: events.append(event),
+    )
+    monkeypatch.setattr(m, "build", lambda: {"date": "build-1", "commit": ""})
+    monkeypatch.setattr(m, "images", lambda **kwargs: [])
+    row = inv.component("fixture", "fixture", "1.0", "1.0", "PyPI", "fixture")
+    monkeypatch.setattr(m, "inventory", lambda: [row])
+    with Session(engine) as db:
+        user = User(email="admin@example.test", password_hash="fake", role="admin")
+        db.add(user)
+        db.commit()
+        monkeypatch.setattr(auth, "current_user", lambda request, db: user)
+        app.dependency_overrides[admin.get_db] = lambda: db
+        client = TestClient(app, follow_redirects=False)
+        url = "/system/about?tab=" + tab
+        warning = "Kaya cannot write to its data directory"
+
+        def view():
+            response = client.get(url)
+            assert response.status_code == 200
+            return " ".join(response.text.split())
+
+        page = view()
+        assert warning not in page and "No successful checks yet" in page
+        if tab == "overview":
+            assert "Unknown · no successful check yet" in page
+            assert "0 affected components" not in page
+
+        path = tmp_path / "software-checks.json"
+        path.with_suffix(".lock").unlink(missing_ok=True)
+        path.with_suffix(".lock").mkdir()
+        page = view()
+        assert warning in page and "Checks not running" in page
+        assert "mounted read-only" in page and "earlier checks" not in page
+        assert str(tmp_path) not in page
+        response = client.post("/system/about/check", data={"csrf_token": "fake-token"})
+        assert response.headers["location"].endswith("check=unwritable")
+        assert events == ["software_check_unavailable"]
+        assert client.get(response.headers["location"]).status_code == 200
+
+        # Saved results stay visible with their date.
+        m.last_success = m.now() - timedelta(hours=2)
+        page = view()
+        assert warning in page and "Results below are from earlier checks" in page
+        assert "Last complete check " + m.last_success.strftime("%d %b %Y") in page
+        if tab == "overview":
+            assert "0 affected components" in page
+    engine.dispose()
 
 
 def test_damaged_state_is_ignored(state, tmp_path):
@@ -367,17 +518,17 @@ def test_duplicate_requests_and_failure_recovery(state, monkeypatch):
         monkeypatch.setattr(m, "refresh", cycle)
         job = asyncio.create_task(m.maintenance_loop())
         await asyncio.wait_for(first.wait(), 2)
-        assert not m.request_check()
+        assert m.request_check() == "deferred"
         await asyncio.sleep(0.2)
         m.last_attempt -= timedelta(minutes=16)
         m.save()
-        assert m.request_check()
-        assert not m.request_check()
+        assert m.request_check() == "queued"
+        assert m.request_check() == "deferred"
         await asyncio.wait_for(second.wait(), 2)
         job.cancel()
         with pytest.raises(asyncio.CancelledError):
             await job
-        assert not m.request_check()
+        assert m.request_check() == "deferred"
 
     asyncio.run(exercise())
 
@@ -426,7 +577,7 @@ def test_admin_boundaries_and_audit(monkeypatch):
         "write_audit",
         lambda db, user, event, *args, **kwargs: events.append(event),
     )
-    monkeypatch.setattr(m, "request_check", lambda: True)
+    monkeypatch.setattr(m, "request_check", lambda: "queued")
     client = TestClient(app, follow_redirects=False)
     url = "/system/about"
     for principal in [

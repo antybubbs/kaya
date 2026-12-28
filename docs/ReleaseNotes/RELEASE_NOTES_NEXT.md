@@ -1,0 +1,88 @@
+# Kaya release notes (draft, version to be confirmed)
+
+> Draft. Set the version and rename this file before release. The links below
+> work once this release is on `main`.
+
+## Before you upgrade
+
+Most installations can use the updated `upgrade-kaya.sh`. Check this table first:
+
+| How Kaya was installed | How to upgrade |
+| --- | --- |
+| `install-kaya.sh` from v0.40.1 or later | Upgrade helper |
+| Repository Compose file from v0.28.2 or later, with `docker-compose.yml`, `docker-compose.upgrade.yml` and the running version in `.env` | Upgrade helper |
+| Repository Compose file without `.env` | [Manual steps](https://github.com/antybubbs/kaya/blob/main/docs/deployment.md#manual-upgrade-from-older-layouts) |
+| Repository Compose file from v0.28.0 or v0.28.1 | Manual steps |
+| `install-kaya.sh` from v0.28.0 to v0.40.0 | Manual steps, and see below |
+| `install-kaya.sh` from v0.21.0 to v0.27.4 (SQLite) | Manual steps, including the SQLite migration |
+
+The helper refuses the manual cases before it changes anything. It also refuses:
+
+- installations that run a `latest` or untagged Kaya image, including through
+  `KAYA_IMAGE`
+- extra or renamed Compose files, and layouts it does not recognise
+- downgrades, and any PostgreSQL major version other than 16
+
+## Known problem: installers from v0.28.0 to v0.40.0
+
+These versions of `install-kaya.sh` never gave PostgreSQL its password, so Kaya
+does not start after a new installation. The v0.40.1 installer fixed this.
+
+**If Kaya never started,** there is no Kaya data to save. Follow the
+[manual steps](https://github.com/antybubbs/kaya/blob/main/docs/deployment.md#manual-upgrade-from-older-layouts)
+and skip step 2, the database dump.
+
+**If someone repaired the installation and it now holds data,** follow every
+manual step. Step 2 makes a verified database dump and checks that the saved
+password is the one in use. Stop if it does not print `safe to continue`.
+
+In both cases, never run `docker compose down -v`. It deletes the database.
+
+## Upgrade backups
+
+**New backups are private.** The helper now creates its backup folders so that
+only their owner can read them.
+
+**Older backups may not be.** Earlier database dumps may be readable by every user
+on the host, and they contain password hashes. Kaya does not change them. To
+restrict them, use your own path if you set `KAYA_POSTGRES_BACKUP_DIR`:
+
+```bash
+sudo chmod 700 /opt/kaya/postgres-backups
+sudo find /opt/kaya/postgres-backups -type d -exec chmod 700 {} +
+sudo find /opt/kaya/postgres-backups -type f -exec chmod 600 {} +
+```
+
+If another account collects these backups, give it access again deliberately.
+
+**Delete new backup folders yourself.** Backup retention does not remove them.
+Each upgrade leaves one of each:
+
+```bash
+sudo find /opt/kaya/postgres-backups -maxdepth 1 -type d -name 'kaya-upgrade-*'
+sudo find /opt/kaya -maxdepth 1 -type d -name '.kaya-upgrade-backup-*'
+```
+
+Keep the newest pair until you have checked the upgrade and have another verified
+backup. Then delete older folders by name.
+
+## Security advice: RDP and VNC
+
+Remote Manager uses the official guacd 1.6.0 image. That image is built on Alpine
+3.18, which no longer receives security fixes, and no official image on a
+supported version exists yet. Vulnerability scanners may report no findings for
+it. Treat that as unknown, not safe.
+
+The risk applies when you open an RDP or VNC session, because guacd processes
+data from the remote computer. Until a supported image is available:
+
+- connect only to computers you trust
+- if you do not use RDP or VNC, stop the service with `docker compose stop guacd`,
+  and repeat this after each upgrade or `docker compose up`
+
+## Improved
+
+- About Kaya now says when it cannot write to its data directory, what to fix, and
+  that checks are not running. Before the first successful check, security
+  concerns show **Unknown** instead of 0. See
+  [Checks not running](https://github.com/antybubbs/kaya/blob/main/docs/modules/site-administration.md#checks-not-running).

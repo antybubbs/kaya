@@ -81,6 +81,25 @@ def test_real_compose_resolution(tmp_path, monkeypatch):
     assert result.returncode == 0 and "Administrator guacd pin" in result.stdout
     assert (stage / "postgres").read_text() == "postgres:16.15"
     assert "KAYA_POSTGRES_IMAGE=postgres:16.15" in (stage / "candidate.env").read_text()
+    # v0.28.0 and v0.28.1 files ignore KAYA_VERSION and stay on latest.
+    release_image = next(
+        line.split("image: ")[1]
+        for line in original.splitlines()
+        if "image: ${KAYA_IMAGE:-" in line
+    )
+    for floating in ("ghcr.io/antybubbs/kaya:latest", "registry.example:5000/kaya"):
+        (tmp_path / "docker-compose.yml").write_text(
+            original.replace(release_image, "$" + "{KAYA_IMAGE:-" + floating + "}")
+        )
+        result = plan()
+        assert result.returncode != 0
+        assert "Manual upgrade from older layouts" in result.stderr
+        assert "Nothing was changed" in result.stderr
+        # An administrator's exact image is still respected.
+        for exact in (":v1.0.0", "@sha256:" + "a" * 64):
+            monkeypatch.setenv("KAYA_IMAGE", "registry.example:5000/kaya" + exact)
+            assert plan().returncode == 0
+        monkeypatch.delenv("KAYA_IMAGE")
     literal = original.replace(
         "$" + "{KAYA_POSTGRES_IMAGE:-postgres:16.14}", "postgres:16.14"
     )
@@ -93,7 +112,7 @@ def test_real_compose_resolution(tmp_path, monkeypatch):
 
 @pytest.mark.skipif(os.name == "nt", reason="Linux deployment script")
 @pytest.mark.parametrize(
-    "failure", ["", "dump", "pull", "up", "major", "pin", "unsupported"]
+    "failure", ["", "dump", "pull", "up", "major", "pin", "unsupported", "latest"]
 )
 def test_upgrade_transaction(tmp_path, failure):
     original = deployment(tmp_path)
@@ -108,7 +127,8 @@ case "$*" in
   *"config --format json"*)
     version=16.14
     if [[ "$*" == *candidate.yml* && "$FAIL" != pin ]]; then version=16.16; fi
-    echo '{"services":{"postgres":{"image":"postgres:'"$version"'"},"kaya":{"image":"ghcr.io/antybubbs/kaya:v1.0.0"}}}'
+    tag=v1.0.0; if [[ "$FAIL" == latest ]]; then tag=latest; fi
+    echo '{"services":{"postgres":{"image":"postgres:'"$version"'"},"kaya":{"image":"ghcr.io/antybubbs/kaya:'"$tag"'"}}}'
     ;;
   *server_version_num*) if [[ "$FAIL" == major ]]; then echo 170001; elif test -f upgraded && [[ $FAIL != pin ]]; then echo 160016; else echo 160014; fi;;
   *pg_dump*)
@@ -163,13 +183,18 @@ esac
     assert mode(dumps) == 0o755 and mode(dumps / "kaya-old.dump") == 0o644
     created = list(dumps.glob("kaya-upgrade-*"))
     created += tmp_path.glob(".kaya-upgrade-backup-*")
-    assert bool(created) == (failure not in ("major", "unsupported"))
+    assert bool(created) == (failure not in ("major", "unsupported", "latest"))
     for directory in created:
         assert mode(directory) == 0o700
         assert all(mode(file) == 0o600 for file in directory.iterdir())
     # Private from creation: permissions are never tightened afterwards.
     assert "chmod" not in (ROOT / "upgrade-kaya.sh").read_text()
-    if failure in ("dump", "pull", "major", "unsupported"):
+    if failure == "latest":
+        # Refused before the database is read, backed up or restarted.
+        assert "Manual upgrade from older layouts" in result.stderr
+        assert "exec" not in calls and "pull" not in calls
+        assert "KAYA_VERSION=v1.0.0\n" in (tmp_path / ".env").read_text()
+    if failure in ("dump", "pull", "major", "unsupported", "latest"):
         assert result.returncode != 0
         assert (tmp_path / "docker-compose.yml").read_text() == original
         assert "up -d" not in calls

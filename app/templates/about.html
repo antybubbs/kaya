@@ -21,10 +21,16 @@
 {% if tab in ('overview','components') %}
 <div class="about-check muted" role="status">
   <span>{% if check=='deferred' %}Check already requested. Allow 15 minutes between checks. {% endif %}
-  {% if software.checking %}Checking registries and advisories… Refresh for progress. · {% elif software.partial %}Some sources unavailable · {% endif %}
+  {% if software.checking %}Checking registries and advisories… Refresh for progress. · {% elif not software.writable %}Checks not running · {% elif software.partial %}Some sources unavailable · {% endif %}
   {% if software.stale %}Stale · {% endif %}{% if software.last %}Last complete check {{ software.last.strftime('%d %b %Y, %H:%M UTC') }}{% elif software.latest_scan %}Last successful scan {{ software.latest_scan.strftime('%d %b %Y, %H:%M UTC') }}{% else %}No successful checks yet{% endif %}</span>
   <a href="https://github.com/antybubbs/kaya/blob/main/docs/modules/site-administration.md#about-kaya" rel="noreferrer">Maintenance guide</a>
 </div>
+{% if not software.writable %}
+<div class="warning" role="alert">
+  <strong>Update and security checks are not running</strong>
+  <p>Kaya cannot write to its data directory. On the Docker host, check that the Kaya data folder is not mounted read-only and that its disk is not full. Then restart Kaya, which restores the folder’s ownership, and select Check for Updates. {% if software.last or software.latest_scan %}Results below are from earlier checks. {% endif %}<a href="https://github.com/antybubbs/kaya/blob/main/docs/modules/site-administration.md#checks-not-running" class="underline" rel="noreferrer">Fix this problem</a></p>
+</div>
+{% endif %}
 {% endif %}
 {% if tab=='overview' %}
 <section class="about-grid">
@@ -56,13 +62,14 @@
     <h2>{{ icon("shield") }} Software maintenance</h2>
     <dl class="about-list">
       <div><dt>Upstream updates</dt><dd><a href="?tab=components&amp;state=updates">{{ software.updates }} identified</a></dd></div>
-      <div><dt>Security concerns</dt><dd><a href="?tab=components&amp;state=security">{{ software.concerns }} affected components</a></dd></div>
+      <div><dt>Security concerns</dt><dd><a href="?tab=components&amp;state=security">{% if software.concerns or software.last or software.latest_scan %}{{ software.concerns }} affected components{% else %}Unknown · no successful check yet{% endif %}</a></dd></div>
       <div><dt>Scan coverage</dt><dd><a href="?tab=components">{{ software.covered }} of {{ software.rows|length }} components</a></dd></div>
     </dl>
   </article>
   <article class="panel about-panel">
     <h2>{{ icon("triangle-alert") }} Attention required</h2>
     {% set actions %}
+      {% if not software.writable %}<li class="danger-text">Make Kaya’s data directory writable so checks can run.</li>{% endif %}
       {% if software.concerns %}<li><a class="danger-text" href="?tab=components&amp;state=security">Review findings and support status ({{ software.concerns }})</a></li>{% endif %}
       {% if software.drift %}<li><a href="?tab=components&amp;state=different">Compare versions with Kaya’s baseline · {{ software.drift[:3]|join(', ') }}{% if software.drift|length>3 %} and {{ software.drift|length-3 }} more{% endif %}</a></li>{% endif %}
       {% if about.version.update_available and not about.version.is_dev %}<li><a href="{{ about.version.release_url }}" rel="noreferrer">Review Kaya {{ about.version.latest }}</a></li>{% endif %}
@@ -75,7 +82,7 @@
 </section>
 {% elif tab=='components' %}
 {% if not software.covered and not software.checking %}
-{{ guided_empty_state('shield', 'Security data unavailable', 'Check dependency coverage', 'No matching scans are available yet.', 'Run Check for Updates, then refresh to see advisory results. Container reports need matching deployed image IDs.', guide_url='https://github.com/antybubbs/kaya/blob/main/docs/modules/site-administration.md#about-kaya', extra_class='guided-empty-compact') }}
+{{ guided_empty_state('shield', 'Security data unavailable', 'Check dependency coverage', 'No matching scans are available yet.', 'Run Check for Updates, then refresh to see advisory results. Container reports need matching deployed image IDs.' if software.writable else 'Checks cannot run until Kaya can write to its data directory.', guide_url='https://github.com/antybubbs/kaya/blob/main/docs/modules/site-administration.md#about-kaya', extra_class='guided-empty-compact') }}
 {% endif %}
 <section class="panel about-panel">
   {% if focus %}<a href="?tab=components&amp;q={{ q|urlencode }}&amp;state={{ state }}">← Back to filtered inventory</a>{% endif %}

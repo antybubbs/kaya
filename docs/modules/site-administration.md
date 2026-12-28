@@ -75,7 +75,17 @@ Administrators open **System Settings → About Kaya**. Overview separates the r
 
 **Components & Security** supports search by component or advisory reference, status filters, column settings and export. Expand a name for evidence, timestamps and upstream links. For long advisory lists, select **Review all** to page through every record. Search hits appear first. Inventory exports include the visible summary and preview, not the entire scan artifact. A compatible update is a same-major change to Kaya’s tested pin. A newer upstream release can require compatibility work. Apply changes through the [supported release procedure](../deployment.md#installation-and-upgrade). **Diagnostics** contains system, storage and database details. **Sessions** shows up to 100 recent active sessions and retains its export restriction.
 
-The application checks public registries and OSV daily, independently of Security Centre. **Check for Updates** requests another background run, at most once per 15 minutes. All workers share one record, `software-checks.json` in the Kaya data directory. It holds public package names, versions and advisories only. Each attempt is recorded before any request, so restarts reuse saved results instead of checking again. An interrupted check or a new Kaya build retries after one hour. If the data directory is not writable, no checks run. Allow several minutes, then refresh. A partial run can retain earlier results. Data older than 25 hours is stale. If unavailable, check HTTPS access to GitHub, PyPI, the npm registry, OSV, nodejs.org and postgresql.org. Package queries send public dependency names and versions only. They exclude remote host details, credentials and host OS packages.
+The application checks public registries and OSV daily, independently of Security Centre. **Check for Updates** requests another background run, at most once per 15 minutes. All workers share one record, `software-checks.json` in the Kaya data directory. It holds public package names, versions and advisories only. Each attempt is recorded before any request, so restarts reuse saved results instead of checking again. An interrupted check or a new Kaya build retries after one hour. If the data directory is not writable, [no checks run](#checks-not-running). Allow several minutes, then refresh. A partial run can retain earlier results. Data older than 25 hours is stale. If unavailable, check HTTPS access to GitHub, PyPI, the npm registry, OSV, nodejs.org and postgresql.org. Package queries send public dependency names and versions only. They exclude remote host details, credentials and host OS packages.
+
+### Checks not running
+
+If Kaya cannot write to its data directory, About Kaya says so and no update or security requests are sent. Saved results stay visible with their date. With no saved results, security concerns show **Unknown**. Selecting **Check for Updates** queues nothing and is audited as `software_check_unavailable`.
+
+1. On the Docker host, find the folder mounted at `/app/data`. The default is `./data` beside `docker-compose.yml`, or `KAYA_DATA_DIR` if set.
+2. Check that it is not mounted read-only and that its disk is not full.
+3. If `software-checks.json` or `software-checks.lock` in that folder is a directory, remove it once you have confirmed it is empty.
+4. Run `docker compose restart kaya`. Startup gives the folder back to Kaya's user.
+5. Open About Kaya and select **Check for Updates**. Otherwise Kaya tries again within an hour.
 
 ### Reading coverage
 
