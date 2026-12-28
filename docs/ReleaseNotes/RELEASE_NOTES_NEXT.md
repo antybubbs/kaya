@@ -69,7 +69,8 @@ backup. Then delete older folders by name.
 ## Security advice: RDP and VNC
 
 Remote Manager uses the official guacd 1.6.0 image. That image is built on Alpine
-3.18, which no longer receives security fixes, and no official image on a
+3.18, which no longer receives security fixes. This concerns the image's base
+system, not the Apache Guacamole project. No official image on a
 supported version exists yet. Vulnerability scanners may report no findings for
 it. Treat that as unknown, not safe.
 
@@ -85,7 +86,7 @@ data from the remote computer. Until a supported image is available:
 - About Kaya no longer asks you to update bundled software such as Python or
   individual libraries. Kaya's maintainers do that in Kaya releases. The page
   lists only actions for you, and shows whether each known advisory needs you, a
-  Kaya release or an upstream fix. See
+  Kaya release, an updated image or an upstream fix. See
   [Security status](https://github.com/antybubbs/kaya/blob/main/docs/modules/site-administration.md#security-status).
 - About Kaya now says when it cannot write to its data directory, what to fix, and
   that checks are not running. Before the first successful check, a security

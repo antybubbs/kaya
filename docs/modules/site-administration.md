@@ -83,8 +83,14 @@ Kaya shows every advisory in its available evidence, and who can act next. A com
 | --- | --- | --- |
 | **Administrator action required** | The component differs from Kaya's supported version. This can include advisories that version may fix. | Follow the supported release procedure, then check again. |
 | **Awaiting a Kaya release** | A fix exists, but Kaya's supported version does not include it. | Install the next Kaya release. Apply any mitigation shown. |
-| **Awaiting an upstream fix** | No fix is listed, or a third-party image must be rebuilt first. | Apply any mitigation shown. Review the advisory. |
-| **Security evidence unavailable** | No usable scan covers the component, or the scan is out of date. | Treat the component as unknown, not safe. |
+| **Awaiting an updated image** | A fix exists for a package inside a third-party image, but the image does not include it, or the image uses an unsupported container base. | Apply any mitigation shown. The image's publisher must update it before Kaya can adopt it. |
+| **Awaiting an upstream fix** | No fix is listed. The details say if the distribution has postponed or declined one. | Apply any mitigation shown. Review the advisory. |
+
+Counts show distinct advisories. One advisory can affect several packages, so the details can list more package records.
+
+**Unsupported container base** describes the operating system inside an image, not the software it runs. For guacd 1.6.0, the official image uses Alpine Linux 3.18, which no longer gets security fixes. It does not mean that Apache Guacamole is unsupported.
+
+**Scan coverage** shows how many components have a current scan. Components without one, such as Kaya's container system packages, need [release security reports](#optional-release-security-reports). This limits the evidence and is not a warning. It does not show that a component is safe or unsafe. Filter by **Not covered by a current scan** to see each one.
 
 **Matches** means that the installed version is the one Kaya supports. It does not guarantee that the version is secure.
 

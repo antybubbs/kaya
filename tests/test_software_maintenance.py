@@ -88,11 +88,12 @@ def test_channel(installed, dev, monkeypatch):
 def test_only_a_baseline_difference_needs_the_administrator():
     row = inv.component("PostgreSQL", "Connected database", "16.14", "16.16")
     m.upstream["PostgreSQL"] = {"latest": "18.1"}
-    assert m.assess(row)["owners"] == ["action", "unknown"]
+    assert m.assess(row)["owners"] == ["action"]
     # A newer upstream release is information, never an action or a concern.
     current = m.assess(dict(row, installed="16.16"))
     assert current["latest"] == "18.1" and current["aligned"]
-    assert current["owners"] == ["unknown"] and not current["concern"]
+    # Missing scan coverage is a limitation, not something to act on.
+    assert current["owners"] == [] and current["unknown"] and not current["concern"]
     m.upstream["PostgreSQL"]["unsupported_majors"] = {"15"}
     old = m.assess(dict(row, installed="15.9"))
     assert old["eol"] and old["concern"] and "action" in old["owners"]
@@ -133,8 +134,9 @@ def scanned(name, installed, supported, *fixes, **extra):
         # Kaya's supported version does not contain this fix either.
         ("fixture", "1.1", "1.3", "release"),
         ("fixture", "1.1", "", "upstream"),
-        # The publisher of a third-party image must rebuild it first.
-        ("PostgreSQL image", "1.2", "1.3", "upstream"),
+        # A fixed package still needs the publisher to rebuild the image.
+        ("PostgreSQL image", "1.2", "1.3", "image"),
+        ("PostgreSQL image", "1.2", "", "upstream"),
     ],
 )
 def test_each_finding_names_who_acts_next(name, installed, fixed, owner):
@@ -142,6 +144,26 @@ def test_each_finding_names_who_acts_next(name, installed, fixed, owner):
     assert [f["owner"] for f in result["findings"]] == [owner]
     assert owner in result["owners"] and result["concern"]
     assert ("action" in result["owners"]) == (installed != "1.2")
+
+
+def test_advisories_are_counted_once_and_keep_distribution_status():
+    template = Path("app/templates/about.html").read_text(encoding="utf8")
+    row = scanned(
+        "PostgreSQL image", "", "postgres:16.16", ("", "LOW"), ("", "LOW"), ("2", "LOW")
+    )
+    row["findings"][1].update(ref="CVE-2099-0000", status="will_not_fix")
+    result = m.assess(row)
+    assert len(result["findings"]) == 3 and result["advisories"] == 2
+    assert result["owners"] == ["image", "upstream"]
+    assert "does not plan a fix" in template and "postponed a fix" in template
+
+
+@pytest.mark.parametrize("eosl", [True, False])
+def test_a_scan_cannot_vouch_for_an_unsupported_base(eosl):
+    row = scanned("guacd", "", "guacamole/guacd:1.6.0", eol=eosl, base="Alpine 3.18.12")
+    result = m.assess(row)
+    assert result["old_base"] is result["unknown"] is result["concern"] is eosl
+    assert result["owners"] == (["image"] if eosl else [])
 
 
 def test_findings_survive_and_most_severe_come_first():
@@ -161,7 +183,7 @@ def test_findings_survive_and_most_severe_come_first():
     assert order == ["CRITICAL", "MODERATE", "low", "CVSS:3.1/AV:N"]
     # An out-of-date scan keeps its findings and says the evidence is missing.
     old = m.assess(dict(row, scan=m.now() - timedelta(days=2)))
-    assert len(old["findings"]) == 4 and "unknown" in old["owners"]
+    assert len(old["findings"]) == 4 and old["unknown"]
 
 
 def test_unsupported_images_and_mitigations(monkeypatch):
@@ -178,11 +200,12 @@ def test_unsupported_images_and_mitigations(monkeypatch):
 
     monkeypatch.setattr(inv, "build", lambda: {"guacd": "1.6.0"})
     row = guacd()
-    assert row["eol"] and row["owners"] == ["upstream", "unknown"]
+    assert row["old_base"] and row["base"] == "Alpine Linux 3.18"
+    assert row["owners"] == ["image"] and row["unknown"]
     assert any("computers you trust" in note for note in row["mitigations"])
     settings.kaya_guacd_image = "guacamole/guacd:1.5.5"
     row = guacd()
-    assert row["drift"] and row["owners"] == ["action", "unknown"]
+    assert row["drift"] and row["owners"] == ["action"] and not row["old_base"]
     # The same advisory in Kaya's own packages needs different advice.
     found = scanned("libxml2", "1", "1", ("", "HIGH"))
     found["findings"][0]["ref"] = "CVE-2026-6653"
@@ -235,7 +258,7 @@ def test_exact_osv_and_cache_retention(monkeypatch):
     assert not asyncio.run(m.check_package(None, key))
     assert m.assess(row)["concern"] and m.assess(row)["failed"]
     m.cache[key].update(scan=m.now() - timedelta(days=2), findings=[], failed=False)
-    assert m.assess(row)["stale"] and "unknown" in m.assess(row)["owners"]
+    assert m.assess(row)["stale"] and m.assess(row)["unknown"]
 
 
 @pytest.mark.parametrize("key", ["guacd", "postgres"])
@@ -557,6 +580,7 @@ def test_about_page_explains_unwritable_state(state, tmp_path, monkeypatch, tab)
         if tab == "overview":
             assert "9.9" not in page and "1 component · 1 advisory" in page
             assert "Return to Kaya" not in page
+            assert "1 of 3 components" in page and "Security evidence" not in page
         else:
             heads = [part.split("<")[0] for part in page.split("data-sort>")[1:]]
             assert heads[:4] == [
@@ -569,7 +593,7 @@ def test_about_page_explains_unwritable_state(state, tmp_path, monkeypatch, tab)
             assert "CVE-2099-0000" in page and "fixed in 1.1" in page
             assert "highest rated High" in page
             for state, shown in dict(
-                release=True, security=True, action=False, upstream=False, unknown=False
+                release=True, security=True, action=False, image=False, unknown=False
             ).items():
                 text = client.get(url + "&state=" + state).text
                 assert ("CVE-2099-0000" in text) is shown
@@ -622,7 +646,7 @@ def test_old_results_are_labelled_stale(state, monkeypatch):
     view = m.dashboard("PostgreSQL", "16.16", set())
     fixture = next(r for r in view["rows"] if r["name"] == "fixture")
     assert view["stale"] and fixture["stale"] and fixture["unknown"]
-    assert fixture["owners"] == ["unknown"]
+    assert fixture["owners"] == [] and view["covered"] == 0
 
 
 def test_duplicate_requests_and_failure_recovery(state, monkeypatch):
@@ -730,7 +754,7 @@ def test_source_failure_never_creates_clean_scan(monkeypatch):
     monkeypatch.setattr(m, "fetch", bad)
     row = inv.component("fixture", "fixture", "1.0", "1.0", "npm", "fixture")
     assert not asyncio.run(m.check_package(None, m.identity(row)))
-    assert m.assess(row)["owners"] == ["unknown"]
+    assert m.assess(row)["unknown"] and not m.assess(row)["owners"]
 
 
 def test_release_report_is_administrative_and_guides_resolve():

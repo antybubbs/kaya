@@ -44,12 +44,13 @@ MANUAL = timedelta(minutes=15)
 # An interrupted run or a new build may retry sooner, but never on every restart.
 RETRY = timedelta(hours=1)
 # Who can act next, in display order.
-OWNERS = ("action", "release", "upstream", "unknown")
+OWNERS = ("action", "release", "image", "upstream")
 SEVERITIES = {"critical": 4, "high": 3, "medium": 2, "moderate": 2, "low": 1}
 THIRD_PARTY_IMAGES = {"PostgreSQL image", "guacd"}
-# Shipped images on a base that gets no security fixes. Scanners report nothing
-# for these, so state it here. See docs/security/FOLLOW_UPS.md.
-EOL_IMAGES = {"guacamole/guacd:1.6.0"}
+# Shipped images whose container base gets no security fixes. This says nothing
+# about the software inside. Scanners report nothing for these, so state it here.
+# See docs/security/FOLLOW_UPS.md.
+EOL_IMAGES = {"guacamole/guacd:1.6.0": "Alpine Linux 3.18"}
 # Component ("" for any), then the advisory or affected binary ("" for the whole
 # component). Keep in step with FOLLOW_UPS.md.
 MITIGATIONS = (
@@ -491,8 +492,13 @@ def responsibility(row, finding) -> str:
         if supported and all(fix > supported for fix in fixes):
             return "release"
         return "action"
-    # Kaya cannot rebuild a third-party image. Its publisher must act first.
-    return "upstream" if row["name"] in THIRD_PARTY_IMAGES else "release"
+    # The package is fixed, but only the publisher can rebuild a third-party image.
+    return "image" if row["name"] in THIRD_PARTY_IMAGES else "release"
+
+
+def advisory_ids(findings) -> set[str]:
+    """One advisory can affect several packages, and each is a separate record."""
+    return {f["ref"].split(" · ")[0] for f in findings}
 
 
 def mitigations(row, findings) -> list[str]:
@@ -529,11 +535,17 @@ def assess(row):
     else:
         drift = bool(row["installed"] and supported and installed != supported)
     # A scan of the actual image outranks what is known about the shipped tag.
-    row.setdefault("eol", row["supported"] in EOL_IMAGES and not drift)
+    if "eol" not in row and row["supported"] in EOL_IMAGES and not drift:
+        row.update(eol=True, base=EOL_IMAGES[row["supported"]])
+    row.setdefault("eol", False)
     row["drift"] = drift
 
     expired = bool(row.get("scan") and now() - row["scan"] > DAY + timedelta(hours=1))
-    unknown = bool(expired or not row.get("covered") or row.get("security_failed"))
+    # Scanners have no current advisories for an unsupported base.
+    old_base = bool(row["eol"] and row.get("base"))
+    unknown = bool(
+        expired or old_base or not row.get("covered") or row.get("security_failed")
+    )
     findings = [
         dict(f, owner=responsibility(row, f))
         for f in row.get("findings", []) + ci_findings.get(key, [])
@@ -544,13 +556,13 @@ def assess(row):
     if drift or row.get("unsupported"):
         owners.add("action")
     elif row["eol"]:
-        owners.add("upstream" if row["name"] in THIRD_PARTY_IMAGES else "release")
-    if unknown:
-        owners.add("unknown")
+        owners.add("image" if row["name"] in THIRD_PARTY_IMAGES else "release")
     worst = max(findings, key=severity_rank, default=None)
     return dict(
         row,
         findings=findings,
+        advisories=len(advisory_ids(findings)),
+        old_base=old_base,
         owners=[owner for owner in OWNERS if owner in owners],
         severity=str(worst["severity"]).capitalize()
         if worst and severity_rank(worst)
@@ -646,8 +658,12 @@ def dashboard(database, version, agents):
         stale=bool(evidence and now() - evidence > DAY + timedelta(hours=1)),
         counts={o: sum(o in r["owners"] for r in rows) for o in OWNERS},
         advisories={
-            o: sum(f["owner"] == o for r in rows for f in r["findings"]) for o in OWNERS
+            o: len(
+                advisory_ids(f for r in rows for f in r["findings"] if f["owner"] == o)
+            )
+            for o in OWNERS
         },
         action=[r["name"] for r in rows if "action" in r["owners"]],
         covered=sum(not r["unknown"] for r in rows),
+        system_packages=sum(r["unknown"] and "base_package" in r for r in rows),
     )

@@ -2908,7 +2908,7 @@ def about(
     page: int = Query(1, ge=1, le=100000),
     q: str = Query("", max_length=100),
     state: str = Query(
-        "all", pattern="^(all|security|action|release|upstream|unknown)$"
+        "all", pattern="^(all|security|action|release|image|upstream|unknown)$"
     ),
     db: Session = Depends(get_db),
     user=Depends(require_admin),
@@ -2944,6 +2944,8 @@ def about(
             if focus and row["name"] != focus:
                 continue
             if state == "security" and not row["concern"]:
+                continue
+            if state == "unknown" and not row["unknown"]:
                 continue
             if state in maintenance.OWNERS and state not in row["owners"]:
                 continue

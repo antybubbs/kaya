@@ -314,6 +314,7 @@ def image_scan(key: str, root: Path) -> dict:
                     ],
                     severity=vuln.get("Severity", "Unknown"),
                     fixed=vuln.get("FixedVersion", ""),
+                    status=vuln.get("Status", ""),
                     link=(
                         "https://nvd.nist.gov/vuln/detail/"
                         if ref.startswith("CVE-")
@@ -339,6 +340,7 @@ def image_scan(key: str, root: Path) -> dict:
         scan=scanned,
         covered=covered,
         eol=os_info.get("EOSL") is True,
+        base=f"{os_info.get('Family', '')} {os_info.get('Name', '')}".strip().title(),
         coverage=coverage,
         installed=expected[:19] + "…",
     )
