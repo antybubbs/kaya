@@ -176,7 +176,7 @@ docker compose -p "$PHASE7D_PROJECT" -f "$PRIMARY_FILE" -f "$OVERRIDE_FILE" conf
 grep -q 'postgres:16.16' <(docker compose -p "$PHASE7D_PROJECT" -f "$PRIMARY_FILE" -f "$OVERRIDE_FILE" config)
 ! grep -q '5432:' <(docker compose -p "$PHASE7D_PROJECT" -f "$PRIMARY_FILE" -f "$OVERRIDE_FILE" config)
 docker compose -p "$PHASE7D_PROJECT" -f "$PRIMARY_FILE" -f "$UPGRADE_FILE" -f "$OVERRIDE_FILE" config --quiet
-grep -q 'sqlite-postgres-upgrade:' <(docker compose -p "$PHASE7D_PROJECT" -f "$PRIMARY_FILE" -f "$UPGRADE_FILE" -f "$OVERRIDE_FILE" config)
+grep -q 'sqlite-postgres-upgrade:' <(docker compose --profile upgrade-only -p "$PHASE7D_PROJECT" -f "$PRIMARY_FILE" -f "$UPGRADE_FILE" -f "$OVERRIDE_FILE" config)
 echo 'primary compose validation passed'
 
 # Fresh PostgreSQL-first install.
