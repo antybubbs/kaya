@@ -7,10 +7,13 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from threading import BoundedSemaphore
 from urllib.parse import urlencode, urlparse
 from uuid import uuid4
 
@@ -147,6 +150,8 @@ SETTING_KEYS = set(SETTINGS)
 DEFAULT_RDP_TOKEN_TTL_MINUTES = 10
 GUACAMOLE_LITE_URL = "ws://127.0.0.1:30008"
 RECORDING_ROOT = Path(get_settings().recording_dir)
+FFMPEG_SANDBOX = Path(__file__).resolve().parents[1] / "core" / "ffmpeg_sandbox.py"
+MP4_EXPORT_SLOT = BoundedSemaphore(1)
 WEBM_SIGNATURE = b"\x1a\x45\xdf\xa3"  # The EBML header that starts every WebM file.
 
 
@@ -1061,6 +1066,58 @@ def recording_detail(request: Request, recording_id: int, db: Session = Depends(
     return templates.TemplateResponse(request, "remote_recording_detail.html", {"user": user, "recording": row, "transcript": transcript, **csrf_context(request)})
 
 
+def convert_recording_to_mp4(ffmpeg: str, source: Path, target: Path) -> None:
+    """Convert in a private folder, so FFmpeg cannot reach other recordings and no unfinished file is served."""
+    with tempfile.TemporaryDirectory(prefix=".export-", dir=source.parent) as folder:
+        output = Path(folder) / "recording.mp4"
+        subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                str(FFMPEG_SANDBOX),
+                str(source),
+                folder,
+                ffmpeg,
+                "-nostdin",
+                "-y",
+                # Read the upload only as the WebM video that Kaya records. Without
+                # this, ffmpeg guesses the format, and a disguised playlist can
+                # make it open other files.
+                "-protocol_whitelist",
+                "file",
+                "-codec_whitelist",
+                "vp8,vp9",
+                "-threads",
+                "4",
+                "-f",
+                "matroska",
+                "-i",
+                str(source),
+                "-map",
+                "0:v:0",
+                "-c:v",
+                "libx264",
+                "-threads",
+                "4",
+                "-preset",
+                "veryfast",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+faststart",
+                "-an",
+                str(output),
+            ],
+            check=True,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=300,
+            # Kaya's own environment contains its keys.
+            env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
+        )
+        output.replace(target)
+
+
 @router.get("/recordings/{recording_id}/download.mp4")
 def recording_download_mp4(request: Request, recording_id: int, db: Session = Depends(get_db), user=Depends(require_admin)):
     row = db.get(RemoteSessionRecording, recording_id)
@@ -1073,44 +1130,16 @@ def recording_download_mp4(request: Request, recording_id: int, db: Session = De
     if not ffmpeg:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="MP4 export is unavailable because ffmpeg is not installed")
     target = source.with_suffix(".mp4")
-    if not target.exists() or target.stat().st_mtime < source.stat().st_mtime:
-        try:
-            subprocess.run(
-                [
-                    ffmpeg,
-                    "-nostdin",
-                    "-y",
-                    # Read the upload only as the WebM video that Kaya records. Without
-                    # this, ffmpeg guesses the format, and a disguised playlist can
-                    # make it open other files.
-                    "-protocol_whitelist",
-                    "file",
-                    "-codec_whitelist",
-                    "vp8,vp9",
-                    "-f",
-                    "matroska",
-                    "-i",
-                    str(source),
-                    "-c:v",
-                    "libx264",
-                    "-preset",
-                    "veryfast",
-                    "-pix_fmt",
-                    "yuv420p",
-                    "-movflags",
-                    "+faststart",
-                    "-an",
-                    str(target),
-                ],
-                check=True,
-                capture_output=True,
-                timeout=300,
-            )
-        except (subprocess.SubprocessError, OSError) as exc:
-            if target.exists():
-                target.unlink()
-            logger.warning("MP4 export failed recording_id=%s error=%s", row.id, type(exc).__name__)
-            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="MP4 export failed. The recording may be damaged or not a WebM video.") from exc
+    if not MP4_EXPORT_SLOT.acquire(timeout=30):
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Another recording is being exported. Try again in a few minutes.")
+    try:
+        if not target.exists() or target.stat().st_mtime < source.stat().st_mtime:
+            convert_recording_to_mp4(ffmpeg, source, target)
+    except (subprocess.SubprocessError, OSError) as exc:
+        logger.warning("MP4 export failed recording_id=%s error=%s", row.id, type(exc).__name__)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="MP4 export failed. The recording may be damaged or not a WebM video.") from exc
+    finally:
+        MP4_EXPORT_SLOT.release()
     write_audit(db, user, "export", "remote_session_recording", entity_id=str(row.id), ip_address=request.client.host if request.client else None, detail=f"Downloaded MP4 recording for {row.remote_label}")
     return FileResponse(target, media_type="video/mp4", filename=recording_download_name(row, "mp4"))
 

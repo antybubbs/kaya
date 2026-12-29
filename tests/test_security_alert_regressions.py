@@ -5,12 +5,14 @@ Alert numbers refer to GitHub code scanning. docs/release-audit.md explains each
 
 import ast
 import asyncio
+import ctypes
 import os
 from html.parser import HTMLParser
 from pathlib import Path
 import random
 import shutil
 import subprocess
+import sys
 import typing
 from datetime import datetime
 from types import SimpleNamespace
@@ -339,3 +341,70 @@ def test_real_webm_converts_and_disguised_playlists_do_not(db, monkeypatch, tmp_
         with pytest.raises(HTTPException):
             remote_manager.recording_download_mp4(request(), row.id, db=db, user=user)
         assert not (tmp_path / "recording.mp4").exists()
+    assert not list(tmp_path.glob(".export-*"))
+
+
+def test_mp4_export_does_not_pass_kaya_secrets_to_ffmpeg(db, monkeypatch, tmp_path):
+    row, seen = recording(db, monkeypatch, tmp_path, remote_manager.WEBM_SIGNATURE), {}
+
+    def run(command, **options):
+        seen.update(options, command=command)
+        Path(command[-1]).write_bytes(b"synthetic")
+    monkeypatch.setenv("ENCRYPTION_KEY", "synthetic-secret")
+    monkeypatch.setattr(remote_manager.shutil, "which", lambda name: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(remote_manager.subprocess, "run", run)
+    remote_manager.recording_download_mp4(request(), row.id, db=db, user=db.get(User, 1))
+    assert set(seen["env"]) == {"PATH", "LANG"} and "synthetic-secret" not in str(seen)
+    assert (tmp_path / "recording.mp4").read_bytes() == b"synthetic" and not list(tmp_path.glob(".export-*"))
+
+
+def test_mp4_export_runs_one_at_a_time_and_frees_its_slot_after_a_failure(db, monkeypatch, tmp_path):
+    row, user = recording(db, monkeypatch, tmp_path, b"broken"), db.get(User, 1)
+    monkeypatch.setattr(remote_manager.shutil, "which", lambda name: "/usr/bin/ffmpeg")
+    slot = SimpleNamespace(acquire=lambda timeout: False)
+    with monkeypatch.context() as busy:
+        busy.setattr(remote_manager, "MP4_EXPORT_SLOT", slot)
+        with pytest.raises(HTTPException) as error:
+            remote_manager.recording_download_mp4(request(), row.id, db=db, user=user)
+        assert error.value.status_code == 503
+    monkeypatch.setattr(remote_manager.subprocess, "run", lambda *args, **options: (_ for _ in ()).throw(subprocess.TimeoutExpired("x", 1)))
+    for _ in range(2):
+        with pytest.raises(HTTPException) as error:
+            remote_manager.recording_download_mp4(request(), row.id, db=db, user=user)
+        assert error.value.status_code == 500
+
+
+def sandboxed(tmp_path, code):
+    """Run Python instead of FFmpeg inside the sandbox."""
+    (tmp_path / "out").mkdir(exist_ok=True)
+    (tmp_path / "source.webm").write_bytes(b"source")
+    (tmp_path / "secret.txt").write_text("synthetic")
+    return subprocess.run([sys.executable, "-I", str(remote_manager.FFMPEG_SANDBOX), str(tmp_path / "source.webm"), str(tmp_path / "out"), os.path.realpath(sys.executable), "-I", "-S", "-c", code],
+                          cwd=tmp_path, capture_output=True, text=True, timeout=30, env={"PATH": "/usr/bin:/bin"})
+
+
+def landlock_available():
+    return sys.platform == "linux" and ctypes.CDLL(None).syscall(444, None, ctypes.c_size_t(0), 1) > 0
+
+
+@pytest.mark.skipif(not landlock_available(), reason="Landlock is not available")
+@pytest.mark.parametrize(("code", "allowed"), [
+    ("open('source.webm').read()", True),
+    ("open('out/new.mp4', 'w').write('x')", True),
+    ("open('secret.txt').read()", False),
+    ("open('/proc/self/environ').read()", False),
+    ("open('/etc/passwd').read()", False),
+    ("open('source.webm', 'a')", False),
+    ("open('other.webm', 'w')", False),
+    ("import os; os.listdir('.')", False),
+])
+def test_ffmpeg_sandbox_reaches_only_its_recording_and_output(tmp_path, code, allowed):
+    result = sandboxed(tmp_path, code)
+    assert (result.returncode == 0) is allowed, result.stderr
+    assert allowed or "Permission denied" in result.stderr
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux only")
+def test_ffmpeg_sandbox_limits_memory_files_and_core_dumps(tmp_path):
+    code = "import resource as r; print(r.getrlimit(r.RLIMIT_AS)[1] <= 4 * 1024**3, r.getrlimit(r.RLIMIT_NOFILE)[1] <= 64, r.getrlimit(r.RLIMIT_CORE)[1])"
+    assert sandboxed(tmp_path, code).stdout.split() == ["True", "True", "0"]
