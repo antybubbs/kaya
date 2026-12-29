@@ -6,7 +6,9 @@ Alert numbers refer to GitHub code scanning. docs/release-audit.md explains each
 import ast
 import asyncio
 import os
+from html.parser import HTMLParser
 from pathlib import Path
+import random
 import shutil
 import subprocess
 import typing
@@ -183,6 +185,68 @@ def test_dns_analysis_conflict_does_not_return_exception_text(db, monkeypatch):
     monkeypatch.setattr(dns_manager, "analyse_provider", busy)
     response = dns_manager.analyse_dns_insights(request(), provider_id=provider.id, csrf_token="x", db=db, user=db.get(User, 1))
     assert response.status_code == 409 and b"already running" in response.body and b"internal" not in response.body
+
+
+# ------------------------------------------------- runbook text shown as HTML: js/xss
+
+class Tags(HTMLParser):
+    """Collect every tag and attribute as a browser would read them."""
+
+    def __init__(self, text):
+        super().__init__()
+        self.seen = []
+        self.feed(text)
+
+    def handle_starttag(self, tag, attrs):
+        self.seen.append((tag, dict(attrs)))
+
+
+RUNBOOK_ATTRIBUTES = {"p": set(), "br": set(), "strong": set(), "em": set(), "code": set(), "a": {"href", "target", "rel"}, "img": {"src", "alt", "loading"}}
+SCRIPT = "/onerror=alert`1`//"
+
+
+@pytest.mark.parametrize("text", [
+    f"![@@RUNBOOKLINK0@@](/missing) [foo]({SCRIPT})",
+    f"![\0L0\0](/missing) [foo]({SCRIPT})",
+    f"http://a![z]({SCRIPT})",
+    f"[x](/a![q]({SCRIPT}))",
+    f"![a](/1)L5![b]({SCRIPT})",
+    "<img src=x onerror=alert(1)>",
+    '[x](/"onclick=alert(1)) ![x](/"onerror=alert(1))',
+    "[x](javascript:alert(1))",
+])
+def test_runbook_text_cannot_add_attributes_or_tags(text):
+    for tag, attributes in Tags(runbooks.markdown_to_html(text)).seen:
+        assert set(attributes) <= RUNBOOK_ATTRIBUTES[tag]
+        assert not (attributes.get("href") or attributes.get("src") or "/").startswith("javascript:")
+
+
+def test_random_runbook_text_cannot_add_attributes_or_tags():
+    pieces = ["![", "[", "](", ")", "/a", SCRIPT, "http://e.example", "@@RUNBOOKLINK0@@", "@@RUNBOOKIMAGE0@@", "\0L0\0", "\0I0\0", "L0", "I1", "`", "*", "**", '"', "'", "<b ", ">", " ", "x"]
+    chooser = random.Random(41)
+    for _ in range(20_000):
+        text = "x" + "".join(chooser.choices(pieces, k=14))
+        for tag, attributes in Tags(runbooks.markdown_to_html(text)).seen:
+            assert set(attributes) <= RUNBOOK_ATTRIBUTES[tag], repr(text)
+
+
+def test_ordinary_runbook_formatting_is_unchanged():
+    link = 'target="_blank" rel="noopener noreferrer"'
+    assert runbooks.markdown_to_html("**b** `c` [l](/k) ![i](/i.png) http://e.example/?a=1") == (
+        '<p><strong>b</strong> <code>c</code> <a href="/k">l</a> <img src="/i.png" alt="i" loading="lazy"> '
+        f'<a href="http://e.example/?a=1" {link}>http://e.example/?a=1</a></p>'
+    )
+    assert runbooks.markdown_to_html("[![pic](/i.png)](/k)") == '<p><a href="/k"><img src="/i.png" alt="pic" loading="lazy"></a></p>'
+
+
+def test_runbook_preview_uses_the_same_rules_as_the_server():
+    script = (ROOT / "app/static/js/runbooks.js").read_text(encoding="utf-8")
+    assert "@@RUNBOOK" not in script
+    assert 'escapeHtml(String(value).replace(/\\0/g, ""))' in script
+    assert r"[^\s)\0]+|\/[^\s)\0]+|#[^\s)\0]+" in script and r"https?:\/\/[^\s<\0]+" in script
+    # Pasted HTML is read in a document that runs nothing, and reaches the page only as text.
+    assert 'new DOMParser().parseFromString(html, "text/html")' in script
+    assert script.count(".innerHTML = ") == 2
 
 
 # ------------------------------------------------- DHCP probe: 74

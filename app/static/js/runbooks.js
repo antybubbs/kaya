@@ -57,13 +57,16 @@
   const inline = (value) => {
     const images = [];
     const links = [];
-    let rendered = escapeHtml(value).replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+|\/[^\s)]+)\)/g, (_match, alt, src) => {
-      const token = `@@RUNBOOKIMAGE${images.length}@@`;
+    // Keep in step with markdown_to_html in app/routers/runbooks.py. NUL marks where finished
+    // HTML goes. It is removed from the text first and never matched inside an address, so a
+    // page cannot place HTML inside another tag.
+    let rendered = escapeHtml(String(value).replace(/\0/g, "")).replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+|\/[^\s)]+)\)/g, (_match, alt, src) => {
+      const token = `\0I${images.length}\0`;
       images.push(`<img src="${src}" alt="${alt}" loading="lazy">`);
       return token;
     });
-    rendered = rendered.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]+|#[^\s)]+)\)/g, (_match, label, href) => {
-      const token = `@@RUNBOOKLINK${links.length}@@`;
+    rendered = rendered.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)\0]+|\/[^\s)\0]+|#[^\s)\0]+)\)/g, (_match, label, href) => {
+      const token = `\0L${links.length}\0`;
       const external = href.startsWith("http");
       links.push(`<a href="${href}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${label}</a>`);
       return token;
@@ -72,14 +75,11 @@
       .replace(/`([^`]+)`/g, "<code>$1</code>")
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
       .replace(/\*([^*]+)\*/g, "<em>$1</em>")
-      .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
-    images.forEach((image, index) => {
-      rendered = rendered.replace(`@@RUNBOOKIMAGE${index}@@`, image);
-    });
-    links.forEach((link, index) => {
-      rendered = rendered.replace(`@@RUNBOOKLINK${index}@@`, link);
-    });
-    return rendered;
+      .replace(/(https?:\/\/[^\s<\0]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+    // One pass, so text between two markers cannot be read as a marker. A link's label may
+    // contain an image.
+    const place = (html) => html.replace(/\0([IL])(\d+)\0/g, (_match, kind, index) => (kind === "I" ? images[Number(index)] : place(links[Number(index)])));
+    return place(rendered);
   };
 
   function languageOptions(selected) {

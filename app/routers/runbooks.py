@@ -132,15 +132,26 @@ def markdown_to_html(markdown: str | None) -> str:
         return re.sub(r"[^a-z0-9_+#.-]", "", value.strip().lower())[:40]
 
     def inline(text: str) -> str:
-        escaped = html.escape(text)
+        # NUL marks where finished HTML goes. It is removed from the text first and never
+        # matched inside an address, so a page cannot place HTML inside another tag.
+        escaped = html.escape(text.replace("\0", ""))
         images: list[str] = []
         links: list[str] = []
+
+        def place(value: str) -> str:
+            # One pass, so text between two markers cannot be read as a marker. A link's label
+            # may contain an image.
+            return re.sub(
+                r"\0([IL])(\d+)\0",
+                lambda match: images[int(match.group(2))] if match.group(1) == "I" else place(links[int(match.group(2))]),
+                value,
+            )
 
         def replace_image(match: re.Match) -> str:
             alt = html.escape(match.group(1), quote=True)
             src = match.group(2)
             images.append(f'<img src="{src}" alt="{alt}" loading="lazy">')
-            return f"@@RUNBOOKIMAGE{len(images) - 1}@@"
+            return f"\0I{len(images) - 1}\0"
 
         def replace_link(match: re.Match) -> str:
             label = match.group(1)
@@ -148,7 +159,7 @@ def markdown_to_html(markdown: str | None) -> str:
             external = href.startswith("http")
             attributes = ' target="_blank" rel="noopener noreferrer"' if external else ""
             links.append(f'<a href="{href}"{attributes}>{label}</a>')
-            return f"@@RUNBOOKLINK{len(links) - 1}@@"
+            return f"\0L{len(links) - 1}\0"
 
         escaped = re.sub(
             r"!\[([^\]]*)\]\((https?://[^\s)]+|/[^\s)]+)\)",
@@ -156,7 +167,7 @@ def markdown_to_html(markdown: str | None) -> str:
             escaped,
         )
         escaped = re.sub(
-            r"\[([^\]]+)\]\((https?://[^\s)]+|/[^\s)]+|#[^\s)]+)\)",
+            r"\[([^\]]+)\]\((https?://[^\s)\0]+|/[^\s)\0]+|#[^\s)\0]+)\)",
             replace_link,
             escaped,
         )
@@ -164,15 +175,11 @@ def markdown_to_html(markdown: str | None) -> str:
         escaped = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)
         escaped = re.sub(r"\*([^*]+)\*", r"<em>\1</em>", escaped)
         escaped = re.sub(
-            r"(https?://[^\s<]+)",
+            r"(https?://[^\s<\0]+)",
             r'<a href="\1" target="_blank" rel="noopener noreferrer">\1</a>',
             escaped,
         )
-        for index, image in enumerate(images):
-            escaped = escaped.replace(f"@@RUNBOOKIMAGE{index}@@", image)
-        for index, link in enumerate(links):
-            escaped = escaped.replace(f"@@RUNBOOKLINK{index}@@", link)
-        return escaped
+        return place(escaped)
 
     def render_code_block() -> str:
         language = clean_code_language(code_language)
