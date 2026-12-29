@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session, selectinload
 from starlette import status
 from starlette.concurrency import run_in_threadpool
 
+from app.core import ffmpeg_sandbox
 from app.core.config import get_settings
 from app.core.csrf import csrf_context, validate_csrf_token
 from app.core.templating import templates
@@ -150,7 +151,7 @@ SETTING_KEYS = set(SETTINGS)
 DEFAULT_RDP_TOKEN_TTL_MINUTES = 10
 GUACAMOLE_LITE_URL = "ws://127.0.0.1:30008"
 RECORDING_ROOT = Path(get_settings().recording_dir)
-FFMPEG_SANDBOX = Path(__file__).resolve().parents[1] / "core" / "ffmpeg_sandbox.py"
+FFMPEG_SANDBOX = Path(ffmpeg_sandbox.__file__)
 MP4_EXPORT_SLOT = BoundedSemaphore(1)
 WEBM_SIGNATURE = b"\x1a\x45\xdf\xa3"  # The EBML header that starts every WebM file.
 
@@ -1009,7 +1010,7 @@ def recording_list(request: Request, db: Session = Depends(get_db), user=Depends
         .limit(250)
         .all()
     )
-    return templates.TemplateResponse(request, "remote_recordings.html", {"user": user, "recordings": rows, **csrf_context(request)})
+    return templates.TemplateResponse(request, "remote_recordings.html", {"user": user, "recordings": rows, "mp4_problem": mp4_export_problem(), **csrf_context(request)})
 
 
 @router.get("/recordings/export")
@@ -1063,7 +1064,19 @@ def recording_detail(request: Request, recording_id: int, db: Session = Depends(
     if (row.content_type or "").startswith("text/") and path.exists():
         transcript = path.read_text(encoding="utf-8", errors="replace")
     write_audit(db, user, "playback", "remote_session_recording", entity_id=str(row.id), ip_address=request.client.host if request.client else None, detail=f"Opened recording playback for {row.remote_label}")
-    return templates.TemplateResponse(request, "remote_recording_detail.html", {"user": user, "recording": row, "transcript": transcript, **csrf_context(request)})
+    return templates.TemplateResponse(request, "remote_recording_detail.html", {"user": user, "recording": row, "transcript": transcript, "mp4_problem": mp4_export_problem(), **csrf_context(request)})
+
+
+def mp4_export_problem() -> str:
+    """Why this server cannot export MP4, or an empty string if it can."""
+    if not shutil.which("ffmpeg"):
+        return "MP4 export is unavailable because ffmpeg is not installed."
+    if not ffmpeg_sandbox.can_protect():
+        return (
+            "MP4 export is off because this server cannot keep the video converter away from Kaya's other files. "
+            "It needs Linux 6.2 or later with Landlock. You can still watch recordings and download them as WebM."
+        )
+    return ""
 
 
 def convert_recording_to_mp4(ffmpeg: str, source: Path, target: Path) -> None:
@@ -1126,9 +1139,9 @@ def recording_download_mp4(request: Request, recording_id: int, db: Session = De
     if not (row.content_type or "").startswith("video/"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only video recordings can be downloaded as MP4")
     source = safe_recording_file(row)
+    if problem := mp4_export_problem():
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=problem)
     ffmpeg = shutil.which("ffmpeg")
-    if not ffmpeg:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="MP4 export is unavailable because ffmpeg is not installed")
     target = source.with_suffix(".mp4")
     if not MP4_EXPORT_SLOT.acquire(timeout=30):
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Another recording is being exported. Try again in a few minutes.")

@@ -6,13 +6,11 @@ or data. Kaya runs this file as a separate program:
     python -I ffmpeg_sandbox.py SOURCE OUTPUT_FOLDER FFMPEG [ARGUMENTS...]
 
 It sets resource limits, limits file access with Landlock, then becomes FFmpeg. Landlock
-is part of Linux and needs no privileges. On a kernel without it, the limits, the empty
-environment and FFmpeg's own format limits still apply.
+is part of Linux and needs no privileges. Without it FFmpeg is never started.
 """
 
 import ctypes
 import os
-import resource
 import struct
 import sys
 
@@ -21,28 +19,46 @@ MEMORY = 4 * 1024**3
 CPU_SECONDS = 1200
 OPEN_FILES = 64
 
+# Linux 6.2. Earlier versions cannot stop a program from emptying files that it may not write.
+MINIMUM_LANDLOCK = 3
+
 # Linux system calls. The numbers are the same on x86-64 and ARM64.
 CREATE_RULESET, ADD_RULE, RESTRICT_SELF = 444, 445, 446
 EXECUTE, WRITE, READ, READ_FOLDER, REMOVE_FILE, CREATE_FILE, TRUNCATE = 1, 2, 4, 8, 32, 256, 1 << 14
 # The file rights that each Landlock version knows.
-FILE_RIGHTS = {1: (1 << 13) - 1, 2: (1 << 14) - 1, 3: (1 << 15) - 1, 4: (1 << 15) - 1}
+FILE_RIGHTS = {3: (1 << 15) - 1, 4: (1 << 15) - 1}
 SYSTEM_FOLDERS = ("/usr", "/lib", "/lib64", "/etc/ld.so.cache", "/etc/alternatives")
 
 
+def landlock_version() -> int:
+    """The version that this kernel offers, or 0 if there is none, it is off or the container blocks it."""
+    if sys.platform != "linux":
+        return 0
+    call = ctypes.CDLL(None).syscall
+    call.restype = ctypes.c_long
+    return max(call(CREATE_RULESET, None, ctypes.c_size_t(0), 1), 0)
+
+
+def can_protect() -> bool:
+    return landlock_version() >= MINIMUM_LANDLOCK
+
+
 def limit_resources() -> None:
+    import resource  # not on Windows, where Kaya's tests can also run
+
     for kind, value in ((resource.RLIMIT_AS, MEMORY), (resource.RLIMIT_CPU, CPU_SECONDS), (resource.RLIMIT_NOFILE, OPEN_FILES), (resource.RLIMIT_CORE, 0)):
         hard = resource.getrlimit(kind)[1]
         resource.setrlimit(kind, (value, value) if hard == resource.RLIM_INFINITY else (min(value, hard),) * 2)
 
 
-def limit_access(source: str, output: str) -> int:
-    """Allow reading the system libraries and SOURCE, and writing in OUTPUT. Returns the version used, or 0."""
+def limit_access(source: str, output: str) -> None:
+    """Allow reading the system libraries and SOURCE, and writing in OUTPUT. Fails if that cannot be enforced."""
+    version = landlock_version()
+    if version < MINIMUM_LANDLOCK:
+        raise OSError("Landlock is not available")
     libc = ctypes.CDLL(None, use_errno=True)
     call = libc.syscall
     call.restype = ctypes.c_long
-    version = call(CREATE_RULESET, None, ctypes.c_size_t(0), 1)
-    if version < 1:
-        return 0
     rights = FILE_RIGHTS.get(version, (1 << 16) - 1)
     # Version 4 can also block TCP: 1 is listening, 2 is connecting.
     rules = struct.pack("QQ", rights, 3) if version >= 4 else struct.pack("Q", rights)
@@ -62,7 +78,6 @@ def limit_access(source: str, output: str) -> int:
     if libc.prctl(38, 1, 0, 0, 0) or call(RESTRICT_SELF, ctypes.c_int(ruleset), 0):
         raise OSError(ctypes.get_errno(), "Landlock could not be set up")
     os.close(ruleset)
-    return version
 
 
 if __name__ == "__main__":

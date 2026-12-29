@@ -5,7 +5,6 @@ Alert numbers refer to GitHub code scanning. docs/release-audit.md explains each
 
 import ast
 import asyncio
-import ctypes
 import os
 from html.parser import HTMLParser
 from pathlib import Path
@@ -25,7 +24,9 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from app.db.session import Base
+from app.main import app
 from app.models.models import AuditLog, ManagedListItem, Rack, RemoteAccess, RemoteSessionRecording, User
+from app.core import ffmpeg_sandbox
 from app.routers import admin, dns_manager, hardware_assets, network_monitor, rack_manager, remote_manager, runbooks, security_centre
 from app.services.modules import grant_all_registered_modules
 
@@ -302,6 +303,7 @@ def test_webm_and_ssh_recordings_are_still_accepted(db, monkeypatch, tmp_path):
 
 def recording(db, monkeypatch, tmp_path, content):
     monkeypatch.setattr(remote_manager, "RECORDING_ROOT", tmp_path)
+    monkeypatch.setattr(remote_manager.ffmpeg_sandbox, "can_protect", lambda: True)
     (tmp_path / "recording.webm").write_bytes(content)
     row = RemoteSessionRecording(user_id=1, remote_label="Synthetic host", protocol="rdp", trigger="manual", status="complete", stored_filename="recording.webm",
                                  content_type="video/webm", size_bytes=len(content), duration_seconds=1, started_at=datetime(2026, 1, 1), ended_at=datetime(2026, 1, 1))
@@ -327,7 +329,7 @@ def test_mp4_export_reads_only_webm_and_hides_the_command(db, monkeypatch, tmp_p
     assert not db.query(AuditLog).filter(AuditLog.action == "export").count()
 
 
-@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg is not installed")
+@pytest.mark.skipif(shutil.which("ffmpeg") is None or not ffmpeg_sandbox.can_protect(), reason="needs ffmpeg and Landlock")
 @pytest.mark.parametrize("codec", ["libvpx", "libvpx-vp9"])
 def test_real_webm_converts_and_disguised_playlists_do_not(db, monkeypatch, tmp_path, codec):
     source = tmp_path / "secret.webm"
@@ -376,18 +378,20 @@ def test_mp4_export_runs_one_at_a_time_and_frees_its_slot_after_a_failure(db, mo
 
 def sandboxed(tmp_path, code):
     """Run Python instead of FFmpeg inside the sandbox."""
+    # From a system folder, as FFmpeg is. GitHub's own Python is in /opt, which the sandbox blocks.
+    python = os.path.realpath(sys.executable)
+    python = python if python.startswith("/usr/") else os.path.realpath("/usr/bin/python3")
     (tmp_path / "out").mkdir(exist_ok=True)
     (tmp_path / "source.webm").write_bytes(b"source")
     (tmp_path / "secret.txt").write_text("synthetic")
-    return subprocess.run([sys.executable, "-I", str(remote_manager.FFMPEG_SANDBOX), str(tmp_path / "source.webm"), str(tmp_path / "out"), os.path.realpath(sys.executable), "-I", "-S", "-c", code],
+    return subprocess.run([sys.executable, "-I", str(remote_manager.FFMPEG_SANDBOX), str(tmp_path / "source.webm"), str(tmp_path / "out"), python, "-I", "-S", "-c", code],
                           cwd=tmp_path, capture_output=True, text=True, timeout=30, env={"PATH": "/usr/bin:/bin"})
 
 
-def landlock_available():
-    return sys.platform == "linux" and ctypes.CDLL(None).syscall(444, None, ctypes.c_size_t(0), 1) > 0
+needs_landlock = pytest.mark.skipif(not ffmpeg_sandbox.can_protect(), reason="Landlock is not available")
 
 
-@pytest.mark.skipif(not landlock_available(), reason="Landlock is not available")
+@needs_landlock
 @pytest.mark.parametrize(("code", "allowed"), [
     ("open('source.webm').read()", True),
     ("open('out/new.mp4', 'w').write('x')", True),
@@ -396,6 +400,10 @@ def landlock_available():
     ("open('/etc/passwd').read()", False),
     ("open('source.webm', 'a')", False),
     ("open('other.webm', 'w')", False),
+    ("import os; os.truncate('secret.txt', 0)", False),
+    ("import os; os.truncate('source.webm', 0)", False),
+    ("import os; os.open('source.webm', os.O_RDONLY | os.O_TRUNC)", False),
+    ("import os; os.unlink('secret.txt')", False),
     ("import os; os.listdir('.')", False),
 ])
 def test_ffmpeg_sandbox_reaches_only_its_recording_and_output(tmp_path, code, allowed):
@@ -404,7 +412,35 @@ def test_ffmpeg_sandbox_reaches_only_its_recording_and_output(tmp_path, code, al
     assert allowed or "Permission denied" in result.stderr
 
 
-@pytest.mark.skipif(sys.platform != "linux", reason="Linux only")
+@needs_landlock
 def test_ffmpeg_sandbox_limits_memory_files_and_core_dumps(tmp_path):
     code = "import resource as r; print(r.getrlimit(r.RLIMIT_AS)[1] <= 4 * 1024**3, r.getrlimit(r.RLIMIT_NOFILE)[1] <= 64, r.getrlimit(r.RLIMIT_CORE)[1])"
     assert sandboxed(tmp_path, code).stdout.split() == ["True", "True", "0"]
+
+
+@pytest.mark.parametrize("version", [0, 1, 2])
+def test_the_sandbox_never_starts_ffmpeg_without_full_file_protection(monkeypatch, tmp_path, version):
+    monkeypatch.setattr(ffmpeg_sandbox, "landlock_version", lambda: version)
+    assert not ffmpeg_sandbox.can_protect()
+    with pytest.raises(OSError, match="Landlock"):
+        ffmpeg_sandbox.limit_access(str(tmp_path / "source.webm"), str(tmp_path))
+
+
+def test_without_file_protection_mp4_is_refused_with_a_reason_and_webm_still_works(db, monkeypatch, tmp_path):
+    row, user = recording(db, monkeypatch, tmp_path, remote_manager.WEBM_SIGNATURE + b"synthetic"), db.get(User, 1)
+    monkeypatch.setattr(remote_manager.shutil, "which", lambda name: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(remote_manager.ffmpeg_sandbox, "can_protect", lambda: False)
+    monkeypatch.setattr(remote_manager.subprocess, "run", lambda *args, **options: pytest.fail("FFmpeg was started"))
+    # Also when an earlier version left a finished export.
+    (tmp_path / "recording.mp4").write_bytes(b"earlier")
+    with pytest.raises(HTTPException) as error:
+        remote_manager.recording_download_mp4(request(), row.id, db=db, user=user)
+    assert error.value.status_code == 503 and "Linux 6.2" in error.value.detail and "WebM" in error.value.detail
+    assert Path(remote_manager.recording_media(request(), row.id, db=db, user=user).path).read_bytes().endswith(b"synthetic")
+    page_request = Request({**request().scope, "method": "GET", "app": app, "router": app.router})
+    for page in (remote_manager.recording_list(page_request, db=db, user=user), remote_manager.recording_detail(page_request, row.id, db=db, user=user)):
+        html = page.body.decode()
+        assert "Linux 6.2" in html and f"/recordings/{row.id}/media" in html and "download.mp4" not in html
+    monkeypatch.setattr(remote_manager.ffmpeg_sandbox, "can_protect", lambda: True)
+    html = remote_manager.recording_list(page_request, db=db, user=user).body.decode()
+    assert "download.mp4" in html and "Linux 6.2" not in html

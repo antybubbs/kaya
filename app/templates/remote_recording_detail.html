@@ -8,10 +8,17 @@
   <div class="topbar-actions">
     <a class="button secondary" href="/remote-manager/recordings">Back</a>
     {% if recording.content_type and recording.content_type.startswith('video/') %}
+    {% if mp4_problem %}
+    <a class="button secondary" href="/remote-manager/recordings/{{ recording.id }}/media">Download WebM</a>
+    {% else %}
     <a class="button secondary" href="/remote-manager/recordings/{{ recording.id }}/download.mp4">Download MP4</a>
+    {% endif %}
     {% endif %}
   </div>
 </div>
+{% if mp4_problem and recording.content_type and recording.content_type.startswith('video/') %}
+<p class="alert warning" role="status">{{ mp4_problem }}</p>
+{% endif %}
 <section class="remote-recording-detail">
   <aside class="remote-recording-meta">
     <div><span>Host</span><strong>{{ recording.remote_label }}</strong></div>
