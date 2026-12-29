@@ -13,7 +13,7 @@ An open-source, self-hosted infrastructure management platform built for homelab
 ![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.1.11-06B6D4?logo=tailwindcss&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.1.18-06B6D4?logo=tailwindcss&logoColor=white)
 
 [Website](https://www.kaya-app.uk) · [Releases](https://github.com/antybubbs/kaya/releases) · [Report a Bug](https://github.com/antybubbs/kaya/issues) · [Documentation](docs/)
 
@@ -47,7 +47,7 @@ Version 0.40.0 marks a significant milestone in the development of Kaya.
 
 A considerable amount of work has gone into rebuilding and consolidating the user interface, improving consistency across the application and establishing a stronger foundation for future development.
 
-The updated interface uses Tailwind CSS v4.1.11 and introduces a consistent design across Kaya's modules.
+The updated interface uses Tailwind CSS v4.1.18 and introduces a consistent design across Kaya's modules.
 
 This is more than just a visual refresh. It is about getting the foundations right, reducing technical debt and creating a platform that can continue to grow.
 
@@ -484,7 +484,7 @@ Kaya makes use of several fantastic open-source technologies.
 | PostgreSQL 16 | Production database |
 | SQLAlchemy | Database access |
 | Alembic | Database schema migrations |
-| Tailwind CSS v4.1.11 | User interface and styling |
+| Tailwind CSS v4.1.18 | User interface and styling |
 | Lucide | Interface icons |
 | JavaScript | Browser-side functionality |
 | Node.js | Supporting services and frontend tooling |
@@ -569,7 +569,7 @@ Kaya is free and open-source software released under the MIT Licence.
 
 You are welcome to use, modify and contribute to Kaya in accordance with the terms of the licence.
 
-See the [LICENSE](LICENSE) file for full details.
+See the [LICENSE](LICENSE) file for full details. Third-party components keep their own licences, listed in the [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ---
 

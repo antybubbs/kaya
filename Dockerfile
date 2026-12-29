@@ -41,6 +41,8 @@ RUN python -m pip install --no-cache-dir "pip==26.2.2" \
 
 COPY --from=node-dependencies /usr/local/bin/node /usr/local/bin/node
 COPY --from=node-dependencies /build/node_modules /app/node_modules
+COPY --from=node-dependencies /usr/local/LICENSE /app/licenses/node/LICENSE
+COPY LICENSE THIRD_PARTY_NOTICES.md ./
 
 COPY app ./app
 ARG BUILD_COMMIT
