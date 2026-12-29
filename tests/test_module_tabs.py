@@ -60,7 +60,6 @@ def test_runbook_hero_uses_standard_search_without_create_actions():
 def test_nested_and_data_management_tabs_keep_shared_tab_styling():
     templates = {
         "network_monitor_detail.html": "module-tabs detail-tabs",
-        "remote_manager_settings.html": "module-tabs remote-manager-settings-tabs",
         "categories.html": "module-tabs",
         "import.html": "module-tabs",
     }

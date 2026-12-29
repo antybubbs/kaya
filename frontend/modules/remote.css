@@ -149,7 +149,6 @@
   .remote-settings-shell { display: grid; gap: 14px; max-width: 1040px; }
   .remote-settings-shell .settings-tab-panel { display: grid; gap: 14px; max-width: 1040px; }
   .remote-settings-shell .settings-tab-panel[hidden] { display: none; }
-  .remote-manager-settings-tabs { max-width: none; }
   .remote-settings-tabs { align-items: center; border-bottom: 1px solid var(--ui-line); display: flex; gap: 8px; overflow-x: auto; padding: 0 0 8px; }
   .remote-settings-tabs a { align-items: center; background: var(--ui-sunken); border: 1px solid var(--ui-line); border-radius: 10px; color: var(--ui-muted); display: inline-flex; font-size: 12px; font-weight: 600; min-height: 34px; padding: 8px 13px; white-space: nowrap; }
   .remote-settings-tabs a:hover, .remote-settings-tabs a.active { background: var(--ui-accent-soft); border-color: var(--ui-accent); box-shadow: inset 0 -2px 0 var(--ui-accent); color: var(--ui-fg); }
