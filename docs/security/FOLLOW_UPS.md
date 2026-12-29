@@ -10,12 +10,12 @@ where a decision and date are given. A decision for an earlier release does not 
 | Risk | Can Kaya reach it? | What limits it | Decision for v0.41.0 | Review when |
 | --- | --- | --- | --- | --- |
 | Pillow CVE-2026-137940 | No | Kaya never loads the affected module | Wait for 13.1.0 (28 December 2026) | 13.1.0 is released |
-| 4 critical and 47 high CVEs in the Kaya image, with no fixes | No known route. One in `libc6` is less certain | Read-only container, unprivileged user, FFmpeg limited to WebM | | Debian publishes fixes |
-| FFmpeg stays in the image | Yes, its WebM, VP8 and VP9 code | Only administrators can export recordings | | An FFmpeg flaw affects those formats |
+| 4 critical and 47 high CVEs in the Kaya image, with no fixes | No known route. One in `libc6` is less certain | Read-only container, unprivileged user, FFmpeg [isolated](#ffmpeg-isolation) | | Debian publishes fixes |
+| FFmpeg stays in the image | Yes, its WebM, VP8 and VP9 code | Only administrators can export recordings. FFmpeg is now [isolated](#ffmpeg-isolation) | | An FFmpeg flaw affects those formats |
 | 16 high CVEs in the Docker Agent image, with no fixes | No known route | None are in the Agent's own code | | Debian publishes fixes |
 | `gosu` and `libxml2` in the PostgreSQL image | Not through Kaya | Not on the host network. Kaya uses no XML features | | A new `postgres:16.x` image |
-| guacd on Alpine 3.18, which is unsupported | Yes, from a hostile RDP or VNC host | Trusted hosts only. No host port. Unprivileged user | | See [the proposal](#guacd-160-on-alpine-318) |
-| 20 of the 27 CodeQL alerts, and 4 newly visible ones | No | See [CodeQL alerts](#codeql-alerts) | | The code changes |
+| guacd on Alpine 3.18, which is unsupported | Yes, from a hostile RDP or VNC host | Trusted hosts only. No host port. Unprivileged user | | The owner answers [the proposal](#proposal-waiting-for-the-owner) |
+| 24 CodeQL alerts | No | See [CodeQL alerts](#codeql-alerts) | | The code changes |
 | Debian security data has no stated licence | Not a security flaw | Kaya does not distribute the data | | Debian answers |
 | No two-node High Availability test on real systems | Not a security flaw | Automated tests only | | The [acceptance test](../release-acceptance.md#c-high-availability) is done |
 
@@ -78,51 +78,97 @@ contain the fix, ask the owner to review this decision.
   user, but other containers on the Kaya network can reach it.
 - **Scanner result:** Trivy reports no vulnerabilities because Alpine 3.18 no
   longer receives advisories. Treat this as unknown, not clean.
-- **No upstream fix:** 1.6.0 is the latest release. The upstream `latest` image, rebuilt
-  on 29 December 2026, and the main branch also use Alpine 3.18.
+- **Upstream:** 1.6.0 is the latest release. The upstream `latest` image, rebuilt on
+  29 December 2026, still uses Alpine 3.18. A move to Alpine 3.24 is proposed in
+  [pull request 740](https://github.com/apache/guacamole-server/pull/740)
+  (GUACAMOLE-1891). It is open since 13 November, one maintainer has approved it, and it
+  has no release date.
 - **Until then:** connect only to trusted hosts, and stop the `guacd` service
   where RDP and VNC are not used.
 - **Earlier decision, 28 December 2026:** the owner declined a custom guacd build and
-  kept the official image. On 29 December the owner asked for supported alternatives.
+  kept the official image. On 29 December the owner asked to resolve this before v0.41.0
+  if possible, and for this comparison.
 
-### Proposal, not implemented
+### Proposal, waiting for the owner
 
-Publish a small `kaya-guacd` image that installs Alpine's own `guacamole-server` 1.6.0
-packages on Alpine 3.25. Nothing is compiled. The existing `KAYA_GUACD_IMAGE` setting
-selects the image, so changing back is one line.
+SSH does not use guacd, so none of this affects it.
 
-A prototype was compared with the official image on 29 December 2026, through Kaya in a
-real browser and with disposable targets:
+| | A. Keep the official image | B. Kaya image from Alpine's packages | C. Wait for pull request 740 |
+| --- | --- | --- | --- |
+| Base | Alpine 3.18, unsupported | Alpine 3.25, supported until about May 2027 | Alpine 3.24, supported |
+| Security | Known and future flaws in the base stay open and unseen | Fixes arrive with a rebuild, and scans are meaningful. FreeRDP stays at 2.11.7 | Like B, once released |
+| Kaya's upkeep | None | Weekly rebuild and scan, and a new Alpine version about every six months | None |
+| Size | 377 MB | 375 MB | Not known |
+| Works with Kaya | Yes | Yes, in the tests below | Not tested |
+| Processors | amd64, arm64 | Packages exist for both. Kaya publishes amd64 only | amd64, arm64 expected |
+| Going back | | One line: `KAYA_GUACD_IMAGE` | |
+| Available | Now | After a Windows RDP test | No date |
 
-| Check | Official | Prototype |
-| --- | --- | --- |
-| RDP with network-level sign-in (NLA) | Works | Works |
-| Changed RDP certificate, or wrong password | Refused | Refused |
-| VNC, and a wrong VNC password | Works, refused | Works, refused |
-| Recording, playback and MP4 export | Works | Works |
-| User without Remote Manager access | 403 | 403 |
-| Trivy | 0, but the base is unsupported | 0 on a supported base |
+Other sources were ruled out:
 
-SSH does not use guacd, so it is unaffected.
+- **AlmaLinux 10 with EPEL packages:** VNC and SSH worked, but every RDP connection failed.
+  The cause was not found. The image was 1.19 GB.
+- **Debian and Ubuntu:** only guacd 1.3.0, in old releases.
+- **Fedora:** has 1.6.0, but each version is supported for about 13 months. Not tested.
+- **Compiling guacd and FreeRDP in Kaya's own build:** Kaya would have to follow every
+  security fix in them by hand.
 
-Points against it:
+**What B was tested with.** A prototype and the official image were compared on
+29 December 2026, through Kaya in a real browser with disposable targets. Both gave the
+same results: RDP with network-level sign-in, VNC, recording, playback and MP4 export
+worked. A changed certificate, a wrong password and a user without access were refused.
+Trivy found nothing in the prototype. A real Windows host, audio and smart cards were not
+tested.
 
-- Kaya would own the image: building, scanning and publishing it for each release.
-- Alpine supports the section with these packages only until its next release, about every
-  six months. The next move would be due around May 2027.
-- It still contains FreeRDP 2.11.7.
-- It has not been tested with a real Windows host, smart cards or audio.
+**What B needs:**
 
-| Choice | Result |
+1. A Dockerfile in this repository. It installs `guacamole-server` 1.6.0 and its RDP and
+   VNC packages, and compiles nothing.
+2. A job in the Docker workflow that builds, scans and publishes it with each release,
+   pinned by digest in `docker-compose.yml`.
+3. A weekly rebuild and scan, because the fixes come from Alpine.
+4. An automatic RDP and VNC connection test before publishing.
+5. Dependabot for the Alpine version, and a reminder for each Alpine release.
+
+**Recommendation:** B before v0.41.0, once the owner approves it and a Windows RDP test
+passes. Treat it as temporary: return to the official image when a release contains
+pull request 740. If B is not approved, the owner must accept the risk of A for v0.41.0.
+
+## FFmpeg isolation
+
+FFmpeg converts RDP and VNC recordings to MP4. A crafted recording could attack its WebM,
+VP8 or VP9 code. No current CVE in the image is known to affect that code.
+
+**Before:** FFmpeg inherited Kaya's environment, including its encryption key, and could
+read every file that Kaya can.
+
+**Now,** without a new service or container, each export runs with:
+
+| Area | Limit |
 | --- | --- |
-| A. Keep the official image and accept the risk | No work. Unsupported base. CI stays red |
-| B. Publish `kaya-guacd`, after a Windows test | Supported base. Regular upkeep |
-| C. Make guacd optional and off by default | Fewer installations exposed. Changes RDP and VNC for current users |
+| Formats | WebM with VP8 or VP9, video only, from a local file |
+| Environment | No Kaya settings or keys |
+| Files | Reads system libraries and that one recording. Writes only to a private folder |
+| Resources | 4 GB of memory, 20 minutes of processor time, 64 open files, four threads |
+| Exports | One at a time. An unfinished file is never served |
+| Network | Only FFmpeg's local file access is allowed. The kernel also blocks TCP where it can |
 
-**Recommendation:** B, as its own change after v0.41.0, with A until then. The owner
-decides.
+These add to the container's own limits: a read-only system, an unprivileged user and no
+way to gain privileges.
+
+**What remains:** the file and TCP limits use Landlock, a Linux kernel feature. On a
+kernel without it, those two do not apply, but the others do. Landlock cannot block UDP.
+
+A separate container was considered. It would add a service, a shared volume and a queue to
+protect a feature that only administrators can use, so it is not recommended. FFmpeg's
+unused libraries still count in scans. Removing them needs a custom FFmpeg build that Kaya
+would have to maintain.
 
 ## gosu in the PostgreSQL image
+
+Checked 29 December 2026: there is no PostgreSQL 16.17, the official image has not been
+rebuilt, and `gosu` 1.20 is the latest version. The owner's decision is to keep the
+official image.
 
 All 66 findings are in the Go code built into `gosu` 1.20, which only switches
 user when the container starts. Fixes need a rebuilt upstream image. Move to
@@ -212,20 +258,65 @@ is a public list.
 >
 > Thank you
 
-If there is no answer, the choices are to accept the risk, replace the excerpts with
-made-up data, or release with the Debian source turned off.
+### Alternatives checked on 29 December 2026
+
+| Source | Stated terms | Effect on Security Centre |
+| --- | --- | --- |
+| Download from Debian at runtime, as now | None | Complete. Kaya redistributes nothing in its image |
+| [OSV.dev](https://osv.dev/), Debian data converted by Google | CC BY 4.0. OSV adds that Debian's website licence covers the original material. That is OSV's view, not a statement by Debian | Less accurate |
+
+For Debian 12 and 13, OSV has the same fixed and open results for almost every package:
+292 of about 137,000 records differ. It lacks Debian's reasons for not fixing an issue in
+11,226 records, such as "minor issue" or "postponed". Kaya shows those reasons in its
+guidance.
+
+**Recommendation:** keep downloading from Debian, send the question above, and do not
+switch to OSV. The test excerpts are the only Debian data that Kaya redistributes. They
+could be replaced with made-up data, which would leave only the two signed release files.
+
+If there is no answer, the owner can accept the risk, replace the excerpts, or release with
+the Debian source turned off.
 
 ## CodeQL alerts
 
-GitHub shows 27 open alerts on `dev` at `cf2d43f`: 8 high and 19 medium. The local commits
-after it resolve 7 of them, including 6 of the high ones. GitHub will show this only after
-a push. The other 20 are false positives or accepted by design.
-
-GitHub scanned only Python until now. Adding JavaScript and the workflows will show 4 more
-alerts, all rated high. The total after a push should be 24: 6 high and 18 medium.
+GitHub's scan of `e4bab45` on 29 December 2026 shows 24 open alerts on `dev`: 6 high and
+18 medium. Before, there were 27, with 8 high. The scan now also covers JavaScript and the
+workflows. The result matches the local scan made before the push.
 
 Each alert, with its cause, evidence and test, is in the
 [release audit](../release-audit.md#codeql-alerts).
 
 **Status:** nothing was suppressed or dismissed. The owner decides whether to dismiss the
 remaining ones in GitHub.
+
+## Performance capture, after v0.41.0
+
+`app/core/performance_1.py` and `app/static/js/performance_capture_controls_1.js` are a
+more complete version of performance capture. Nothing loads them. They are kept, and must
+not be restored in v0.41.0.
+
+**History**
+
+| Date | Commit | What happened |
+| --- | --- | --- |
+| 17 October 2026 | `07277ef` | The complete version went live |
+| 21 October 2026 | `e29455a` | The live file went back to an earlier version (`2f0073b`). The complete version was saved with `_1` in its name, and its discard button and endpoint were removed |
+| 29 October 2026 | `4eb7f32` | Its tests, `test_performance_diagnostics_1.py`, were deleted |
+
+**Why it was replaced is not recorded.** The commit message of `e29455a` is only
+"Commited", and that commit also changes other features. The `_1` names suggest a saved
+copy or an accidental return to the old file, but that is a guess. The owner may remember.
+
+**Differences**
+
+| | Live version | `_1` version |
+| --- | --- | --- |
+| Finished captures | Not kept for later | Up to four, for 15 minutes in the same session |
+| Discard a capture | No | Yes |
+| After it ends by itself, or the page is refreshed | Shown as expired | The result can still be opened |
+| Errors | General message | Error type and database code, without private data |
+| Status checks | Every second | Every two seconds |
+
+**Work required:** decide whether to restore it. If so, restore its endpoint, button and
+tests from Git with it, and check the endpoint's permission and CSRF protection. If not,
+delete both files.

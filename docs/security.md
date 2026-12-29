@@ -129,10 +129,12 @@ critical CVEs. The remaining critical CVEs are:
 | CVE-2026-6653 | `libxml2` 2.9.14 | FFmpeg's Blu-ray, DASH and SVG support needs it | No. Kaya limits FFmpeg to WebM video and has no other XML parser | Debian fixes libxml2 |
 
 FFmpeg converts RDP and VNC recordings to MP4. It brings in three of the four critical
-CVEs and 22 of the 47 high ones. Removing it would also remove MP4 export, so
-that is a decision for the owner. Kaya reads recordings only as WebM with VP8 or VP9
-video, and only administrators can export them. FFmpeg's own code still reads that
-video, so a new flaw in its WebM, VP8 or VP9 support would affect Kaya.
+CVEs and 22 of the 47 high ones. The owner has decided to keep MP4 export. Kaya reads
+recordings only as WebM with VP8 or VP9 video, and only administrators can export them.
+FFmpeg's own code still reads that video, so a new flaw in its WebM, VP8 or VP9 support
+would affect Kaya. To limit the damage, FFmpeg runs without Kaya's keys and with limits on
+files, memory and time. See
+[FFmpeg isolation](security/FOLLOW_UPS.md#ffmpeg-isolation).
 
 The high findings, by package:
 

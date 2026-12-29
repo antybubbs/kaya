@@ -1,6 +1,6 @@
-# Kaya release notes (draft, version to be confirmed)
+# Kaya v0.41.0 release notes (draft)
 
-> Draft. Set the version and rename this file before release. The links below
+> Draft, not released. Rename this file before release. The links below
 > work once this release is on `main`.
 
 ## New: Security Centre
@@ -106,6 +106,8 @@ data from the remote computer. Until a supported image is available:
   stopped scripts. This affects v0.19.0 to v0.40.1.
 - **Session recordings.** Kaya now accepts RDP and VNC recordings only as WebM video. A
   disguised file could make the MP4 export include another media file from the server.
+  The MP4 converter also runs without Kaya's keys and with strict limits. Exports run one
+  at a time, so a second one may ask you to try again.
 - **Kaya's image** now uses Debian 13. This removes eight critical advisories from the
   bundled system packages. The four that remain have no fix yet and are described in the
   [security guide](https://github.com/antybubbs/kaya/blob/main/docs/security.md#kaya-application-image).

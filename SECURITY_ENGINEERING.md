@@ -71,6 +71,10 @@ Every user-influenced outbound request must be reviewed for SSRF, DNS rebinding,
 
 Never trust filenames, paths, extensions or browser-provided content types. Generate storage names, constrain paths, limit sizes, validate content where practical, prevent archive traversal, and authorise every download.
 
+When a separate program reads an uploaded file, give it a minimal environment without
+Kaya's keys, access only to the files that it needs, and limits on memory, time and the
+number of copies. `app/core/ffmpeg_sandbox.py` is the example.
+
 ### 13. Use secure defaults
 
 An inexperienced user following the default installation path must not accidentally deploy Kaya in an obviously unsafe state. Dangerous compatibility options must be explicit and clearly labelled.
