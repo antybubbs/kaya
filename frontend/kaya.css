@@ -341,10 +341,59 @@
   .form-grid { @apply grid gap-4 sm:grid-cols-2; }
   .form-actions { @apply flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4; }
   .check { @apply inline-flex items-center gap-2 text-sm text-fg; }
-  .switch { @apply relative inline-flex h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full bg-control transition-colors; }
-  .switch::before { content: ""; @apply absolute left-0.5 top-0.5 size-4 rounded-full bg-white shadow transition-transform; }
-  .switch:checked { @apply bg-accent; }
-  .switch:checked::before { @apply translate-x-4; }
+  /* Shared rocker for native checkboxes and ARIA switch buttons. */
+  :is(.switch, .remote-switch, .sc-switch, .widget-toggle input[type=checkbox]) {
+    --switch-width: 42px;
+    --switch-height: 24px;
+    --switch-inset: 3px;
+    --switch-thumb: calc(var(--switch-height) - 2 * var(--switch-inset));
+    appearance: none;
+    background: var(--color-zinc-500, #71717a);
+    border: 0;
+    border-radius: calc(var(--switch-height) / 2);
+    cursor: pointer;
+    display: inline-block;
+    flex: none;
+    width: var(--switch-width);
+    height: var(--switch-height);
+    min-height: var(--switch-height);
+    margin: 0;
+    padding: 0;
+    position: relative;
+    vertical-align: middle;
+    transition: background-color 150ms ease;
+  }
+  :is(.switch, .remote-switch, .sc-switch, .widget-toggle input[type=checkbox])::before {
+    content: "";
+    position: absolute;
+    left: var(--switch-inset);
+    top: var(--switch-inset);
+    width: var(--switch-thumb);
+    height: var(--switch-thumb);
+    border-radius: 50%;
+    background: white;
+    transition: left 150ms ease;
+  }
+  :is(.switch, .remote-switch, .sc-switch, .widget-toggle input[type=checkbox]):is(:checked, [aria-checked="true"]) {
+    background: var(--ui-accent);
+  }
+  :is(.switch, .remote-switch, .sc-switch, .widget-toggle input[type=checkbox]):is(:checked, [aria-checked="true"])::before {
+    left: calc(var(--switch-width) - var(--switch-inset) - var(--switch-thumb));
+  }
+  :is(.switch, .remote-switch, .sc-switch, .widget-toggle input[type=checkbox]):focus-visible {
+    outline: 2px solid var(--ui-accent-text);
+    outline-offset: 2px;
+  }
+  :is(.switch, .remote-switch, .sc-switch, .widget-toggle input[type=checkbox]):disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :is(.switch, .remote-switch, .sc-switch, .widget-toggle input[type=checkbox]),
+    :is(.switch, .remote-switch, .sc-switch, .widget-toggle input[type=checkbox])::before {
+      transition: none;
+    }
+  }
 
   /* alerts */
   .alert, .alert-bad, .alert-good, .alert-warn, .alert-info, .alert-neutral { @apply flex items-start gap-3 rounded-lg border px-4 py-3 text-sm; }

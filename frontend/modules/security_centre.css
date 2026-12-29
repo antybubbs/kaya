@@ -109,9 +109,6 @@
   .sc-key-security { @apply inline-block h-0.5 w-4 bg-bad; }
 
   /* Site Administration: polling switch, inline panels and the setup checklist */
-  .sc-switch[aria-checked=true] { @apply bg-accent; }
-  .sc-switch[aria-checked=true]::before { @apply translate-x-4; }
-  .sc-switch:disabled { @apply cursor-not-allowed opacity-50; }
   .page-stack > .grid > .page-header { @apply mb-0; }
   .sc-facts { @apply gap-4; }
   .sc-facts > .kv { @apply py-1; }

@@ -227,11 +227,6 @@
   .remote-setting-row > span { @apply grid min-w-0 gap-0.5; }
   .remote-setting-row > span strong { @apply text-sm font-medium text-strong; }
   .remote-setting-row > span small { @apply text-xs font-normal text-muted; }
-  .remote-switch { @apply relative inline-flex h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full border-0 bg-control transition-colors; }
-  .remote-switch::before { content: ""; @apply absolute left-0.5 top-0.5 size-4 rounded-full bg-white shadow transition-transform; }
-  .remote-switch:checked { @apply bg-accent; }
-  .remote-switch:checked::before { @apply translate-x-4; }
-  .remote-switch:disabled { @apply opacity-50; }
 
   /* ------------------------------------------------ tables */
   .content table, .popover table { @apply w-full border-separate border-spacing-0 text-sm; }
