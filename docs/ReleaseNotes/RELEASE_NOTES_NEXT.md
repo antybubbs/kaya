@@ -3,6 +3,24 @@
 > Draft. Set the version and rename this file before release. The links below
 > work once this release is on `main`.
 
+## New: Security Centre
+
+Security Centre is an optional module that shows which of your hosts need updates.
+It is off until an administrator sets it up.
+
+- **Patch compliance.** Connect one or more PatchMon servers, read-only, to see
+  outstanding updates, reboots and package history for each host.
+- **Vulnerability intelligence.** Kaya can download public CVE, CISA, Ubuntu and
+  Debian advisories and compare them with your packages. This happens inside Kaya,
+  which sends nothing about your hosts. It can download up to 800 MB.
+- **Guidance only.** Kaya shows which updates fix which CVEs and the commands to
+  use. It never installs updates or runs commands on your hosts.
+
+If you restore a backup later, Security Centre pauses with **Needs revalidation**.
+Test each integration's connection again, then activate it. The same happens once
+if you upgrade from a DEV build that already had it set up. See the
+[Security Centre guide](https://github.com/antybubbs/kaya/blob/main/docs/guides/security-centre.md).
+
 ## Before you upgrade
 
 Most installations can use the updated `upgrade-kaya.sh`. Check this table first:
@@ -96,3 +114,10 @@ data from the remote computer. Until a supported image is available:
   that checks are not running. Before the first successful check, a security
   status with nothing recorded shows **Unknown**. See
   [Checks not running](https://github.com/antybubbs/kaya/blob/main/docs/modules/site-administration.md#checks-not-running).
+- About Kaya now has separate tabs for system status, software, diagnostics and
+  sessions.
+- Settings switches now look and behave the same across Kaya, in both themes. Your
+  saved settings are unchanged.
+- Bundled Python and JavaScript libraries and the Docker Agent have been updated.
+  Known security issues that remain are listed in the
+  [security follow-ups](https://github.com/antybubbs/kaya/blob/main/docs/security/FOLLOW_UPS.md).

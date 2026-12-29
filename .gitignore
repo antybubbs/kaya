@@ -1,6 +1,6 @@
 .env
-data/
-uploads/
+/data/
+/uploads/
 postgres-backups/
 postgres-backups/*
 !postgres-backups/.gitkeep
@@ -34,7 +34,7 @@ migration-workspace-*/
 sqlite-tmp/
 test-data-temp/
 .sqlite-integration/
-tmp/
+/tmp/
 .stage*-tmp/
 .stage*-validation-venv/
 .phase*-validation/
@@ -42,9 +42,14 @@ stage4-artifacts/
 stage4a-artifacts/
 stage4b-artifacts/
 stage5-artifacts/
-node_modules/
 
 # Local design work and browser logs. Design artefacts live outside the
 # repository (kaya-design-archive); publish finished guidance under docs/.
 /docs/design/
 /debug.log
+/.env.*
+!/.env.example
+!/.env.*.example
+/kaya.db
+/kaya.db-*
+/artifacts/phasea-validation-*/

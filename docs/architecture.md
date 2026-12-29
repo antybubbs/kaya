@@ -3,7 +3,7 @@
 **Kaya version:** `dev`  
 **Documentation version:** `dev`
 
-Kaya is a FastAPI application using server-rendered Jinja templates, SQLAlchemy models, SQLite by default, and local JavaScript/CSS assets.
+Kaya is a FastAPI application using server-rendered Jinja templates, SQLAlchemy models, PostgreSQL for production, and local JavaScript and CSS. SQLite supports legacy migration, recovery and development.
 
 ## Technology Stack
 
@@ -72,11 +72,7 @@ Routing is modular but centrally registered in `app/main.py`. Routers are includ
 
 Templates are server-rendered from `app/templates`. `base.html` provides the main navigation, header, account menu, theme toggle, sidebar, and shared static asset includes.
 
-Static assets are local under `app/static`. The main CSS files are:
-
-- `app.css`
-- `imports.css`
-- `kaya.css`
+Static assets are local under `app/static`. The application loads `app/static/css/kaya-ui.css`. Run `npm run css` to regenerate it from `frontend/kaya.css` and its module stylesheets.
 
 Shared JavaScript includes sidebar state, table sorting/filtering/column settings, and inline editing. Module-specific JavaScript lives in `app/static/js`.
 

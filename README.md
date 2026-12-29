@@ -249,14 +249,14 @@ cp .env.example .env
 
 ## 2. Select a Release
 
-Choose an appropriate published latest release from the [Releases page](https://github.com/antybubbs/kaya/releases).
+Choose a published stable release from the [Releases page](https://github.com/antybubbs/kaya/releases).
 
 Check out the corresponding release tag and create a `.env` file alongside `docker-compose.yml` with the matching image tag.
 
-For example, v0.40.0:
+For example, v0.40.1:
 
 ```env
-KAYA_VERSION=v0.40.0
+KAYA_VERSION=v0.40.1
 ```
 
 For production installations, I recommend using an explicit release tag rather than an unpinned development image.

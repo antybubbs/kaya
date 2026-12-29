@@ -27,7 +27,7 @@ Authorisation is implemented with FastAPI dependencies:
 
 ## Sessions
 
-Session handling uses Starlette `SessionMiddleware`, so session data is stored client-side in a signed cookie. The `AppSession` table is an activity ledger, not the source of session validity.
+Session handling uses Starlette `SessionMiddleware`, so session data is stored client-side in a signed cookie. Authenticated requests require a matching active `AppSession` row for an enabled user. Revoked, expired or missing sessions are denied.
 
 Session cookies use `same_site=strict`. The secure flag can be configured and is reinforced for HTTPS requests.
 

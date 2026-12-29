@@ -905,7 +905,7 @@ Security Centre's background work waits and Kaya logs
 check needs no extra database privileges.
 
 The manual `pg_dump` above makes a complete backup. To leave out the same data as
-the worker, add `--exclude-table-data=public.<table>` for each of the seven
+the worker, add `--exclude-table-data=public.<table>` for each of the eight
 tables.
 
 Do not point an existing SQLite installation at an empty PostgreSQL database

@@ -1,6 +1,6 @@
 # Security follow-ups
 
-Open items that Kaya's code cannot close alone. Reviewed 28 December 2026.
+Open items that Kaya's code cannot close alone. Reviewed 29 December 2026.
 
 ## Release security evidence (NOT MET / DEFERRED)
 
@@ -124,3 +124,34 @@ All 342 tests normally skipped for lack of a connection passed.
 Work required: run these files in CI with a fresh, migrated database for each
 file. Some fail or clash when they share one. Until then, repeat the manual run
 before each release.
+
+## Debian security data licence
+
+Kaya downloads Debian Security Tracker, DSA and DLA data. No licence for that data
+could be found. Kaya does not redistribute it, apart from short excerpts in
+`tests/fixtures/vulnerability/`. See
+[Sources and licences](../modules/vulnerability-intelligence.md#sources-and-licences).
+
+**Status:** no decision yet. Before a public release, ask Debian for its terms, or
+have the owner record that the risk is accepted.
+
+## CodeQL alerts
+
+GitHub shows 27 open alerts on `dev` at commit `cf2d43f`: 8 high and 19 medium. The
+CodeQL job still passes, because it reports alerts without failing. 23 of them are
+also on `main` in v0.40.1. The four new ones are 76, 77, 78 and 79.
+
+Each alert was checked by hand on 29 December 2026. None was found to be
+exploitable:
+
+| Alerts | Rule | Why it is not exploitable |
+| --- | --- | --- |
+| 2, 3, 4, 6, 24, 25, 26, 31, 34, 39, 40, 41, 60, 66, 73, 76, 77 | URL redirection | Each redirect starts with a fixed Kaya path. The variable part is a number, an allowed value, a cleaned page name, an encoded value or a token with a fixed format. Alert 31 accepts a return address only below `/networking/dns-manager/clients/` |
+| 12, 13, 14, 17 | Path injection | An administrator chooses a backup folder. Kaya resolves the path, including symbolic links, and refuses anything outside `/mnt/backups` |
+| 27 | Stack trace exposure | The response contains one fixed sentence, not a stack trace |
+| 68, 69 | Sensitive data in logs | A test script that refuses to run without a marker for a disposable database. It prints made-up data |
+| 74 | Binding to all interfaces | The High Availability helper looks for other DHCP servers, which needs the broadcast address. The socket is tied to one network interface and closes after the check |
+| 78, 79 | URL substring check | Test code only |
+
+**Status:** all 27 stay open. Nothing was suppressed or dismissed. The owner can
+dismiss them in GitHub with these reasons.
