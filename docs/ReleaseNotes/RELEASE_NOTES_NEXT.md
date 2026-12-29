@@ -88,7 +88,7 @@ backup. Then delete older folders by name.
 
 Remote Manager uses the official guacd 1.6.0 image. That image is built on Alpine
 3.18, which no longer receives security fixes. This concerns the image's base
-system, not the Apache Guacamole project. No official image on a
+system, not the Apache Guacamole project. No official release on a
 supported version exists yet. Vulnerability scanners may report no findings for
 it. Treat that as unknown, not safe.
 
@@ -108,6 +108,10 @@ data from the remote computer. Until a supported image is available:
   disguised file could make the MP4 export include another media file from the server.
   The MP4 converter also runs without Kaya's keys and with strict limits. Exports run one
   at a time, so a second one may ask you to try again.
+- **MP4 export needs Linux 6.2 or later** on the Docker host, because it relies on a kernel
+  feature called Landlock. Debian 12's standard kernel (6.1) and the original kernel of
+  Ubuntu 22.04 (5.15) are too old. Check yours with `uname -r`. On an older kernel, Kaya
+  explains why MP4 is off, and you can still play recordings and download them as WebM.
 - **Kaya's image** now uses Debian 13. This removes eight critical advisories from the
   bundled system packages. The four that remain have no fix yet and are described in the
   [security guide](https://github.com/antybubbs/kaya/blob/main/docs/security.md#kaya-application-image).

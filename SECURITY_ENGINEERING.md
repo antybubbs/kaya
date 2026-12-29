@@ -73,7 +73,8 @@ Never trust filenames, paths, extensions or browser-provided content types. Gene
 
 When a separate program reads an uploaded file, give it a minimal environment without
 Kaya's keys, access only to the files that it needs, and limits on memory, time and the
-number of copies. `app/core/ffmpeg_sandbox.py` is the example.
+number of copies. If the host cannot enforce the file limits, refuse the action, say why, and
+offer a safe alternative. `app/core/ffmpeg_sandbox.py` is the example.
 
 ### 13. Use secure defaults
 

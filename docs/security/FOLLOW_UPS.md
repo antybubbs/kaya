@@ -4,20 +4,71 @@ Open items that Kaya's code cannot close alone. Reviewed 29 December 2026.
 
 ## Risks waiting for the owner
 
-The owner decides each one separately for v0.41.0. Nothing here is accepted yet, except
-where a decision and date are given. A decision for an earlier release does not carry over.
+This is the complete list of open security findings for v0.41.0. Nothing here is accepted
+yet: the owner decides each one, and a decision for an earlier release does not carry over.
+The recommendations and review dates are proposals.
 
-| Risk | Can Kaya reach it? | What limits it | Decision for v0.41.0 | Review when |
-| --- | --- | --- | --- | --- |
-| Pillow CVE-2026-137940 | No | Kaya never loads the affected module | Wait for 13.1.0 (28 December 2026) | 13.1.0 is released |
-| 4 critical and 47 high CVEs in the Kaya image, with no fixes | No known route. One in `libc6` is less certain | Read-only container, unprivileged user, FFmpeg [isolated](#ffmpeg-isolation) | | Debian publishes fixes |
-| FFmpeg stays in the image | Yes, its WebM, VP8 and VP9 code | Only administrators can export recordings. FFmpeg is now [isolated](#ffmpeg-isolation) | | An FFmpeg flaw affects those formats |
-| 16 high CVEs in the Docker Agent image, with no fixes | No known route | None are in the Agent's own code | | Debian publishes fixes |
-| `gosu` and `libxml2` in the PostgreSQL image | Not through Kaya | Not on the host network. Kaya uses no XML features | | A new `postgres:16.x` image |
-| guacd on Alpine 3.18, which is unsupported | Yes, from a hostile RDP or VNC host | Trusted hosts only. No host port. Unprivileged user | | The owner answers [the proposal](#proposal-waiting-for-the-owner) |
-| 24 CodeQL alerts | No | See [CodeQL alerts](#codeql-alerts) | | The code changes |
-| Debian security data has no stated licence | Not a security flaw | Kaya does not distribute the data | | Debian answers |
-| No two-node High Availability test on real systems | Not a security flaw | Automated tests only | | The [acceptance test](../release-acceptance.md#c-high-availability) is done |
+### Release blocker
+
+| Reference | Component | Severity | Exposure in Kaya | Controls | Upstream fix | Recommended decision | Review |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| CVE-2026-137940 | Pillow 13.0.0 | Medium | Not reachable. Kaya never loads `ImageMath` | Photos are limited to PNG, JPEG, GIF and WebP | None released. Merged for 13.1.0 | Hold the release until a fixed version is confirmed and tested. If it is late, review this row again | 2 January 2027, then weekly |
+
+### Findings that can be considered for acceptance
+
+These have no fix that Kaya can install today.
+
+| Reference | Component | Severity | Exposure in Kaya | Controls | Upstream fix | Recommended decision | Review |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Unsupported base, no CVE list | Official `guacamole/guacd:1.6.0`, Alpine 3.18 | Unknown | **Reachable** from a hostile RDP or VNC host | No host port, unprivileged user, [isolated container](#guacd-160-on-alpine-318). Connect only to trusted hosts | No release. [Pull request 740](https://github.com/apache/guacamole-server/pull/740) is open | Accept with the trusted-hosts condition | Monthly, first on 29 January 2027, and at each guacd release |
+| No CVE: FFmpeg reads recordings | FFmpeg in Kaya's image | Not rated | **Reachable** through its WebM, VP8 and VP9 code. No known flaw there | Administrators only. [Isolated](#ffmpeg-isolation), and off when it cannot be | Not applicable | Accept | At each FFmpeg advisory for those formats |
+| CVE-2026-146838 | `libc6` in the Kaya, Agent and PostgreSQL images | High | No known route. Less certain than the others, because every program uses this library | Read-only Kaya container, no privileges | None from Debian | Accept | 29 January 2027 |
+| CVE-2026-115490, CVE-2026-116375 | `libmbedcrypto16` in Kaya's image | Critical | Not reachable. FFmpeg's streaming support is blocked | FFmpeg isolation | None from Debian | Accept | 29 January 2027 |
+| CVE-2026-60002 | `openssh-client` in Kaya's image | Critical | Not reachable. Kaya runs only `ssh-keyscan`, not `ssh` | Sessions use another library | None from Debian | Accept | 29 January 2027 |
+| CVE-2026-6653 | `libxml2` in the Kaya and PostgreSQL images | Critical | Not reachable. Kaya parses no XML and uses no XML features of PostgreSQL | FFmpeg isolation. PostgreSQL has no host port | None from Debian | Accept | 29 January 2027 |
+| [46 other CVEs](#high-cves-by-package) | Debian packages in Kaya's image | High | No known route | Read-only container, unprivileged user, no new privileges | None from Debian | Accept as a group | 29 January 2027 |
+| [15 other CVEs](#high-cves-by-package) | Debian packages in the Docker Agent image | High | No known route | None are in the Agent's own code | None from Debian | Accept as a group | 29 January 2027 |
+| CVE-2025-68121 and [29 more](#high-cves-by-package) | `gosu` in `postgres:16.16` | 1 critical, 29 high | Not reachable. `gosu` only switches user at start | PostgreSQL has no host port | Fixed in Go, but no official image has it | Accept. Install the next official 16.x image after testing | 29 January 2027, and at each 16.x image |
+| [25 other CVEs](#high-cves-by-package) | Debian packages in `postgres:16.16` | High | Not through Kaya | PostgreSQL has no host port and needs a password | None from Debian | Accept as a group | 29 January 2027 |
+| CodeQL 68, 69, 80, 81, 82, 83 | Developer script, release workflow, runbook editor | High | False positives | [Evidence for each](../release-audit.md#codeql-alerts) | Not applicable | Agree to dismiss them in GitHub as false positives | When the code changes |
+| CodeQL 2, 3, 4, 6, 24, 25, 26, 31, 34, 39, 40, 41, 60, 66, 73, 76, 77 | Redirects inside Kaya | Medium | False positives. Every redirect starts with a fixed Kaya path | [Evidence for each](../release-audit.md#codeql-alerts), with tests | Not applicable | The same | When the code changes |
+| CodeQL 74 | High Availability helper listens on all addresses | Medium | Intended. DHCP needs it | Tied to one interface, and closes after the check | Not applicable | Dismiss in GitHub as intended | When the code changes |
+
+"Reachable" and "not reachable" describe Kaya's code on 29 December 2026. The scans also
+list medium, low and unrated CVEs: 442 in Kaya's image (including Pillow's), 118 in the Agent's and 209 in
+PostgreSQL's. Kaya's release checks cover high and critical findings only, so those were not
+examined one by one.
+
+`npm audit` and the secret scan report nothing.
+
+### High CVEs by package
+
+Kaya's exposure to each package is in the
+[security guide](../security.md#kaya-application-image).
+
+| Package | CVEs | Images |
+| --- | --- | --- |
+| `util-linux` | CVE-2026-76642, 78408, 78409, 78410 | Kaya, Agent, PostgreSQL |
+| `libsqlite3-0` | CVE-2026-119373, 119374, 119379, 119586, 154739, 154740 | Kaya, Agent, PostgreSQL |
+| `dpkg`, `libacl1`, `systemd` libraries, `perl-base` | CVE-2026-91094, 54369, 16742, 9538 | Kaya, Agent, PostgreSQL |
+| `ncurses` | CVE-2025-69720 | Kaya, Agent, PostgreSQL |
+| `gpgv` or `gnupg` | CVE-2026-24882 | Kaya, PostgreSQL |
+| Kerberos libraries | CVE-2026-137717, 144713, 144715 | Kaya, PostgreSQL |
+| `libxml2` | CVE-2026-74860, 86138, 86140, 86142, 86143, 86144 | Kaya, PostgreSQL |
+| `libexpat1` | CVE-2026-113351, 115506, 117610, 118370, 137992 | Kaya |
+| `openssh-client` | CVE-2026-59999, 60000, 106553, 106555, 106583 | Kaya |
+| `libcjson1` | CVE-2026-16554, 29036, 67215, 67216, 87933 | Kaya |
+| `libsndfile1`, `libtiff6` | CVE-2026-37555, 52490 | Kaya |
+| `libx11-6`, `libxi6`, `libxrender1` | CVE-2026-88806, 109089, 109090, 88807 | Kaya |
+| `gosu` (Go) | CVE-2025-61726, CVE-2025-61729, CVE-2026-25679, 27145, 32280, 32281, 32283, 33811, 33814, 33818, 39820, 39821, 39822, 39836, 42499, 42504, 56853, 56858, 56859, 56860, 56862, 78667, 78669, 97031, 97044, 97048, 97049, 97053, 111943 | PostgreSQL |
+
+### Other decisions
+
+| Item | Needed | Blocks the release? |
+| --- | --- | --- |
+| Origin and rights of the [brand images](../release-audit.md#brand-images) | The owner confirms them | Yes |
+| [Owner acceptance tests](../release-acceptance.md#owner-checklist), including High Availability on two real nodes | The owner completes them | Yes |
+| [Debian security data](#debian-security-data-licence) has no stated licence | Accept, or wait for Debian's answer | The owner decides |
 
 ## Release security evidence (NOT MET / DEFERRED)
 
@@ -46,6 +97,7 @@ files, and a mismatched manifest is rejected by a test.
 - **Reachable:** no. The flaw is in `ImageMath` division and modulo, which Kaya
   and its libraries never load. Photo uploads are also limited to the decoder
   for their validated type, so TIFF files are not parsed.
+- **Status:** release blocker, for the owner to review.
 - **Decision, 28 December 2026:** wait for the official Pillow 13.1.0 release,
   which upstream has scheduled for 2 January 2027. The fix is already merged
   ([pull request 10641](https://github.com/python-pillow/Pillow/pull/10641),
@@ -85,54 +137,29 @@ contain the fix, ask the owner to review this decision.
   has no release date.
 - **Until then:** connect only to trusted hosts, and stop the `guacd` service
   where RDP and VNC are not used.
-- **Earlier decision, 28 December 2026:** the owner declined a custom guacd build and
-  kept the official image. On 29 December the owner asked to resolve this before v0.41.0
-  if possible, and for this comparison.
+- **Decision, 29 December 2026:** the owner keeps the official image. Kaya will not build or
+  maintain its own. Move to the first official release on a supported base, after RDP and
+  VNC tests.
 
-### Proposal, waiting for the owner
+**Isolation, checked on 29 December 2026**
 
-SSH does not use guacd, so none of this affects it.
+| Area | Result |
+| --- | --- |
+| User | `guacd`, number 1000, with no active Linux capabilities |
+| Privileges | Not privileged. Docker's default system call filter applies |
+| Host access | No published port and no mounted folder |
+| Secrets | None in its environment |
+| Network | Only the Kaya network. Port 4822 has no sign-in of its own, so other containers there can use it. It can also reach them, including PostgreSQL, which needs a password |
+| File system | Writable, but the user cannot change system files |
 
-| | A. Keep the official image | B. Kaya image from Alpine's packages | C. Wait for pull request 740 |
-| --- | --- | --- | --- |
-| Base | Alpine 3.18, unsupported | Alpine 3.25, supported until about May 2027 | Alpine 3.24, supported |
-| Security | Known and future flaws in the base stay open and unseen | Fixes arrive with a rebuild, and scans are meaningful. FreeRDP stays at 2.11.7 | Like B, once released |
-| Kaya's upkeep | None | Weekly rebuild and scan, and a new Alpine version about every six months | None |
-| Size | 377 MB | 375 MB | Not known |
-| Works with Kaya | Yes | Yes, in the tests below | Not tested |
-| Processors | amd64, arm64 | Packages exist for both. Kaya publishes amd64 only | amd64, arm64 expected |
-| Going back | | One line: `KAYA_GUACD_IMAGE` | |
-| Available | Now | After a Windows RDP test | No date |
+Kaya's own services set `no-new-privileges`, but guacd does not, and its image has programs
+such as `su` that can raise privileges. Setting it for guacd is a possible small improvement.
+A test container started normally with it, but sessions were not tested. It was not changed
+for v0.41.0.
 
-Other sources were ruled out:
-
-- **AlmaLinux 10 with EPEL packages:** VNC and SSH worked, but every RDP connection failed.
-  The cause was not found. The image was 1.19 GB.
-- **Debian and Ubuntu:** only guacd 1.3.0, in old releases.
-- **Fedora:** has 1.6.0, but each version is supported for about 13 months. Not tested.
-- **Compiling guacd and FreeRDP in Kaya's own build:** Kaya would have to follow every
-  security fix in them by hand.
-
-**What B was tested with.** A prototype and the official image were compared on
-29 December 2026, through Kaya in a real browser with disposable targets. Both gave the
-same results: RDP with network-level sign-in, VNC, recording, playback and MP4 export
-worked. A changed certificate, a wrong password and a user without access were refused.
-Trivy found nothing in the prototype. A real Windows host, audio and smart cards were not
-tested.
-
-**What B needs:**
-
-1. A Dockerfile in this repository. It installs `guacamole-server` 1.6.0 and its RDP and
-   VNC packages, and compiles nothing.
-2. A job in the Docker workflow that builds, scans and publishes it with each release,
-   pinned by digest in `docker-compose.yml`.
-3. A weekly rebuild and scan, because the fixes come from Alpine.
-4. An automatic RDP and VNC connection test before publishing.
-5. Dependabot for the Alpine version, and a reminder for each Alpine release.
-
-**Recommendation:** B before v0.41.0, once the owner approves it and a Windows RDP test
-passes. Treat it as temporary: return to the official image when a release contains
-pull request 740. If B is not approved, the owner must accept the risk of A for v0.41.0.
+**Alternatives that were considered:** a Kaya image from Alpine's packages worked in tests, but
+Kaya would have to rebuild and check it every week. RDP failed with AlmaLinux packages. Debian
+and Ubuntu have only guacd 1.3.0. None is planned.
 
 ## FFmpeg isolation
 
@@ -156,11 +183,18 @@ read every file that Kaya can.
 These add to the container's own limits: a read-only system, an unprivileged user and no
 way to gain privileges.
 
-**What remains:** the file and TCP limits use Landlock, a Linux kernel feature. On a
-kernel without it, those two do not apply, but the others do. Landlock cannot block UDP.
+**Required protection:** the file limits use Landlock version 3, which needs Linux 6.2 or
+later on the Docker host. Older versions cannot stop a file from being emptied. Kaya checks
+this before each export, and the converter checks it again before FFmpeg starts. Without it,
+MP4 export is off, with a message that says why. Recordings can still be played and downloaded
+as WebM. Debian 12's standard kernel (6.1) and the original kernel of Ubuntu 22.04 (5.15) are
+too old.
+
+**What remains:** Landlock cannot block UDP, and TCP only from version 4. FFmpeg runs as the
+same user as Kaya, so a taken-over FFmpeg could stop Kaya's process.
 
 A separate container was considered. It would add a service, a shared volume and a queue to
-protect a feature that only administrators can use, so it is not recommended. FFmpeg's
+protect a feature that only administrators can use, so it is not planned. FFmpeg's
 unused libraries still count in scans. Removing them needs a custom FFmpeg build that Kaya
 would have to maintain.
 
@@ -230,9 +264,9 @@ installation. No licence for that data could be found, and public access is not 
 See [Sources and licences](../modules/vulnerability-intelligence.md#sources-and-licences).
 
 - **In Kaya's image:** none.
-- **In Kaya's repository:** short test excerpts with package names, versions and statuses
-  only, and two signed release files. Debian's written explanations were removed on
-  29 December 2026. Earlier commits still contain them.
+- **In Kaya's repository:** none in the current files. On 29 December 2026 the test excerpts
+  and signed release files were replaced with invented data in the same formats. Earlier
+  commits still contain the excerpts.
 
 **Status:** no decision yet. Ask Debian before the public release. The owner can send this
 to `debian-legal@lists.debian.org`, with a copy to `team@security.debian.org`. The first
@@ -248,12 +282,12 @@ is a public list.
 > A coming release can compare installed Debian packages with your security data. Each
 > installation downloads the Security Tracker JSON, the DSA and DLA lists and the package
 > index directly from Debian, and shows results with attribution. Kaya's source code
-> contains short excerpts (package names, versions and statuses) for automated tests.
+> and its container image do not contain the data.
 >
 > I could not find a licence for this data. Could you tell me:
 >
 > 1. Which licence or terms apply to the tracker data and the DSA and DLA lists?
-> 2. May we include short excerpts in our MIT-licensed source code?
+> 2. Is it acceptable that each installation downloads and stores a copy for its own use?
 > 3. Is there attribution wording that you prefer, or a limit on how often to download?
 >
 > Thank you
@@ -271,11 +305,8 @@ For Debian 12 and 13, OSV has the same fixed and open results for almost every p
 guidance.
 
 **Recommendation:** keep downloading from Debian, send the question above, and do not
-switch to OSV. The test excerpts are the only Debian data that Kaya redistributes. They
-could be replaced with made-up data, which would leave only the two signed release files.
-
-If there is no answer, the owner can accept the risk, replace the excerpts, or release with
-the Debian source turned off.
+switch to OSV. If there is no answer before the release, the owner can accept the risk, or
+release with the Debian source turned off.
 
 ## CodeQL alerts
 

@@ -62,5 +62,5 @@ their publishers. Kaya does not change or republish them.
 Kaya installations download this data directly from its publishers. No Kaya image
 contains it. The sources and their terms are in the
 [Vulnerability Intelligence guide](docs/modules/vulnerability-intelligence.md#sources-and-licences).
-The repository has short excerpts for tests, described in
+The repository has short CVE, CISA and Ubuntu excerpts for tests, described in
 [their README](tests/fixtures/vulnerability/README.md).

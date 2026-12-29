@@ -59,6 +59,10 @@ stack. It remains idle with minimal resource use until flow collection is
 enabled and a NetFlow v9 or Cisco NSEL source has an exact exporter IP
 allowlist. No additional Compose profile or startup argument is required.
 
+Exporting session recordings as MP4 needs Linux 6.2 or later on the Docker host,
+with Landlock turned on. Check the version with `uname -r`. Everything else works
+on older kernels, and recordings can still be downloaded as WebM.
+
 When the NetFlow v9/Cisco NSEL protocol implementation changes, refresh the
 main Kaya image and the `flow-collector` image from the same release
 tag before restarting either service. Both services use the shared application

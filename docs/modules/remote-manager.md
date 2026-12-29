@@ -39,7 +39,7 @@ Remote Manager provides browser-based SSH, RDP and VNC access to configured host
 - Start RDP sessions through Guacamole bridge and guacd.
 - Start VNC sessions through the same Guacamole bridge and guacd; the browser never connects directly to port 5900.
 - Upload and manage session recordings.
-- Download recordings, including MP4 conversion path for WebM recordings.
+- Download recordings as WebM, or as MP4 for administrators. MP4 export needs Linux 6.2 or later on the Docker host, with Landlock, so that Kaya can keep the converter away from its other files. Without it, the recordings pages explain why MP4 is off and offer WebM instead.
 
 ## Permissions
 

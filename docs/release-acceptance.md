@@ -171,7 +171,9 @@ directly to port 8080. Use test accounts.
 **Fail:** a connection to a host with a changed certificate or key, a session opened by a user
 without access, or a recording that does not play.
 
-If the owner approves a new guacd image, repeat steps 2 to 8 with it.
+**MP4 needs Linux 6.2 or later** on the Docker host. Check with `uname -r`. On an older kernel,
+step 8 has a different expected result: the recordings pages say why MP4 export is off, and
+**WebM** downloads a file that plays in a browser. That is a pass.
 
 ### E. Security Centre and PatchMon
 

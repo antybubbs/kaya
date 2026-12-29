@@ -18,5 +18,12 @@ When hosts exist but no session is open, use the host rail to choose one; the
 console remains available for active sessions and is not replaced by setup
 guidance.
 
+## Recordings
+
+Administrators can play recordings and download them. If the page says that MP4 export is
+off, the Docker host's Linux kernel is older than 6.2 or does not have Landlock turned on.
+Check the version with `uname -r`. You can still play recordings and download them as WebM,
+which opens in a browser and most video players.
+
 See the [Remote Manager module reference](../modules/remote-manager.md) for
 protocol details, permissions and certificate handling.

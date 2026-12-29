@@ -4,33 +4,48 @@ Reviewed 29 December 2026. The last public release is v0.40.1.
 
 | | |
 | --- | --- |
-| Tested code | `7b3ab33` on `dev`. Later commits change only documentation |
-| On GitHub | `e4bab45`, pushed on 29 December. The commits after it are local and wait for review |
+| Tested code | `1a8e23c` on `dev`. The commit after it changes only documentation. One line of the licence notices is the only part of it in the image |
 | Proposed version | v0.41.0, starting with v0.41.0-rc.1. Neither is approved for publication |
 
-**Assessment: not ready to publish yet.** The automated results are good, and no known flaw
-in Kaya's own code is open. What remains needs the owner or upstream projects.
+**Assessment: ready for the owner's acceptance tests, not ready to publish.** The automated
+results are good, and no known flaw in Kaya's own code is open. What remains needs the owner
+or an upstream release.
 
-| Before | Needed | Who |
+| Before v0.41.0 | Needed | Who |
 | --- | --- | --- |
-| v0.41.0-rc.1 | Review and push the local commits, then check GitHub again | Owner approves, maintainer |
-| v0.41.0-rc.1 | Decide on [guacd](security/FOLLOW_UPS.md#proposal-waiting-for-the-owner), so that the candidate has the final image | Owner |
-| v0.41.0-rc.1 | Confirm the rights to the [brand images](#brand-images) | Owner |
-| v0.41.0 | Pass the [acceptance checklist](release-acceptance.md#owner-checklist) on real systems | Owner |
-| v0.41.0 | Install Pillow 13.1.0 once its fix is confirmed. Planned upstream for 2 January | Maintainer |
-| v0.41.0 | Decide each [remaining risk](security/FOLLOW_UPS.md#risks-waiting-for-the-owner) and the [Debian data](security/FOLLOW_UPS.md#debian-security-data-licence) | Owner |
+| Acceptance | Pass the [checklist](release-acceptance.md#owner-checklist) on real systems | Owner |
+| Pillow | [Release blocker](security/FOLLOW_UPS.md#release-blocker). Install a fixed version once one is released and tested | Maintainer, then owner |
+| Other security findings | Decide on each row of the [risk table](security/FOLLOW_UPS.md#findings-that-can-be-considered-for-acceptance) | Owner |
+| Brand images | Confirm their [origin and rights](#brand-images) | Owner |
+| Debian data | Send the [question to Debian](security/FOLLOW_UPS.md#debian-security-data-licence), and decide whether to wait for the answer | Owner |
+
+**Decisions made by the owner on 29 December 2026**
+
+- Keep the official guacd and PostgreSQL images. Kaya will not build its own guacd image.
+- Keep MP4 export, but only where the server can enforce its file protection.
+- Leave the performance capture files until after v0.41.0.
 
 ## GitHub results
 
-Commit `e4bab45`, 29 December 2026.
+The results for the newest commit are on
+[its checks page](https://github.com/antybubbs/kaya/commits/dev).
 
-| Workflow | Result |
-| --- | --- |
-| CI | Passed |
-| Docker | Passed. Published only `dev` and `dev-e4bab4578703` |
-| Database Integration | Passed |
-| RC Release Readiness | Passed, Tier A and Tier B |
-| Security checks | **Failed**, for the three documented upstream findings below |
+| Workflow | `e4bab45` | `f592ea0` |
+| --- | --- | --- |
+| CI | Passed | Failed: three new sandbox tests |
+| Docker | Passed | Passed |
+| Database Integration | Passed | Failed: a false alarm in one check |
+| RC Release Readiness, Tier A and B | Passed | Passed |
+| Security checks | Failed, as documented below | The same |
+
+Both failures were in the tests, not in Kaya, and are fixed:
+
+- **CI:** the tests run Python in place of FFmpeg. GitHub keeps its Python in `/opt`, which the
+  sandbox blocks, as it should. The tests now use a Python in a system folder.
+- **Database Integration:** the check for a fallback to SQLite failed on any log line with the
+  word "fallback". During the planned database outage, a function named
+  `fallback_due_monitors` was logged. The check now compares the SQLite file and Kaya's
+  recorded database state.
 
 | Security job | Result | Reason |
 | --- | --- | --- |
@@ -40,8 +55,8 @@ Commit `e4bab45`, 29 December 2026.
 | PostgreSQL image | Failed | Fixable findings, all in `gosu` |
 | guacd image | Failed | Unsupported base system |
 
-There was no unexpected failure. No gate, threshold or alert was changed. The security
-workflow stays red until upstream fixes arrive, so read its report instead of its colour.
+No gate, threshold or alert was changed. The security workflow stays red until upstream
+fixes arrive, so read its report instead of its colour.
 
 ## Security before and after
 
@@ -73,7 +88,7 @@ Image details are in the [security guide](security.md#kaya-application-image).
 | --- | --- | --- |
 | Runbook text could add HTML attributes to a page. Since v0.19.0 | Needs an account that can edit runbooks. In a test page the script ran. With Kaya's browser policy it was blocked, but styling and other attributes were not | Both the server and the live preview changed. 20,000 random texts tested |
 | A disguised RDP or VNC recording could pull another media file into the MP4 export | Needs access to Remote Manager, and an administrator to export it. Local media files only | Kaya checks uploads for WebM, and limits FFmpeg to local WebM, VP8 and VP9 |
-| The MP4 converter ran with Kaya's keys and could read all of Kaya's files | Only together with a flaw in FFmpeg. None is known in the formats that it accepts | FFmpeg is [isolated](security/FOLLOW_UPS.md#ffmpeg-isolation) |
+| The MP4 converter ran with Kaya's keys and could read all of Kaya's files | Only together with a flaw in FFmpeg. None is known in the formats that it accepts | FFmpeg is [isolated](security/FOLLOW_UPS.md#ffmpeg-isolation). MP4 export is off where the server cannot do that |
 | Flagging a DNS query from a client's page returned an error after saving | A fault, not a security flaw. Also in v0.40.1 | Fixed, with a test |
 
 The runbook flaw was in no CodeQL alert. It was found while checking whether the
@@ -84,7 +99,7 @@ then checked, and all of them escape their values.
 
 Tests are in `tests/test_security_alert_regressions.py` unless another file is named.
 
-These are GitHub's results for `e4bab45`. They match the local scan made before the push:
+These are GitHub's results. The scan of the tested code on this machine finds the same ones:
 6 high and 18 medium. Nothing was dismissed.
 
 **Resolved.** GitHub closed these.
@@ -131,24 +146,26 @@ Every redirect starts with a fixed Kaya path. The tests send hostile addresses s
 | ECharts | `NOTICE` was missing. Added |
 | Other scripts, fonts and icons | Checked and listed in [Third-party notices](../THIRD_PARTY_NOTICES.md). The exact version of the Inter font could not be confirmed |
 | Python, npm and Debian packages in the image | Their licence files are in the image. All allow distribution with an MIT application |
-| Debian security data | **Open.** No licence found. Kaya already downloads it from Debian at runtime, and the image has none. The [alternatives](security/FOLLOW_UPS.md#alternatives-checked-on-29-december-2026) are less accurate. A question to Debian is drafted, not sent |
+| Debian security data | **Open.** No licence found. Kaya downloads it from Debian at runtime. The image and the current source files have none: the test samples are now invented. The [alternatives](security/FOLLOW_UPS.md#alternatives-checked-on-29-december-2026) are less accurate. A question to Debian is drafted, not sent |
 | Brand images | **Open.** The owner must confirm the rights to the files [below](#brand-images) |
 
-A test now fails if a bundled component has no licence or notice.
+A test fails if a bundled component has no licence or notice. It passes for this version.
 
 ### Brand images
 
 All files in `app/static/brand/` were added by the owner's Git account. "Origin" is what the
 file itself says.
 
-| File | Size | Added | Used for | Origin |
-| --- | --- | --- | --- | --- |
-| `Login page image.png` | 1536 × 1024 | 14 July 2026 | Sign-in page | Made with OpenAI's image generator on 14 July 2026, according to its signed content credentials. No logo or text in it |
-| `kaya-app-icon-1024.png` | 1024 × 1024 | 27 June 2026 | Installed app icon | Nothing stated |
-| `kaya-apple-touch-icon-180.png` | 180 × 180 | 27 June 2026 | iPhone and iPad icon | Nothing stated |
-| `kaya-favicon-512.png`, `-192.png`, `-32.png` | As named | 27 June 2026 | Browser and app icons | Nothing stated |
-| `kaya-favicon.svg` | | 27 June 2026 | Browser icon | Nothing stated. It contains a JPEG, not a drawing |
-| `kaya-favicon-192-transparent.png` | 192 × 192 | 14 July 2026 | Logo in Kaya, Secure Send and emails | Nothing stated |
+| Image | File | Size | Added | Used for | Origin |
+| --- | --- | --- | --- | --- | --- |
+| <img src="../app/static/brand/Login%20page%20image.png" width="160" alt="Sign-in page picture"> | `Login page image.png` | 1536 × 1024 | 14 July 2026 | Sign-in page | Made with OpenAI's image generator on 14 July 2026, according to its signed content credentials. No logo or text in it |
+| <img src="../app/static/brand/kaya-app-icon-1024.png" width="64" alt="App icon"> | `kaya-app-icon-1024.png` | 1024 × 1024 | 27 June 2026 | Installed app icon | Nothing stated |
+| <img src="../app/static/brand/kaya-apple-touch-icon-180.png" width="64" alt="Apple touch icon"> | `kaya-apple-touch-icon-180.png` | 180 × 180 | 27 June 2026 | iPhone and iPad icon | Nothing stated |
+| <img src="../app/static/brand/kaya-favicon-512.png" width="64" alt="Icon, 512 pixels"> | `kaya-favicon-512.png` | 512 × 512 | 27 June 2026 | Browser and app icon | Nothing stated |
+| <img src="../app/static/brand/kaya-favicon-192.png" width="64" alt="Icon, 192 pixels"> | `kaya-favicon-192.png` | 192 × 192 | 27 June 2026 | Browser and app icon | Nothing stated |
+| <img src="../app/static/brand/kaya-favicon-32.png" width="32" alt="Icon, 32 pixels"> | `kaya-favicon-32.png` | 32 × 32 | 27 June 2026 | Browser icon | Nothing stated |
+| <img src="../app/static/brand/kaya-favicon.svg" width="64" alt="Browser icon"> | `kaya-favicon.svg` | SVG | 27 June 2026 | Browser icon | Nothing stated. It contains a JPEG, not a drawing |
+| <img src="../app/static/brand/kaya-favicon-192-transparent.png" width="64" alt="Transparent logo"> | `kaya-favicon-192-transparent.png` | 192 × 192 | 14 July 2026 | Logo in Kaya, Secure Send and emails | Nothing stated |
 
 The commits call the icons the "approved Kaya logo image". The README also shows a logo that
 is stored on GitHub, not in the repository.
@@ -159,39 +176,39 @@ should be covered by the MIT licence or kept separate as a trademark.
 
 ## Test results
 
-All data was made up. No live system was used. These runs used the code at `7b3ab33`, after
-every fix.
+All data was made up. No live system was used. These runs used the code at `1a8e23c`.
 
 **Automated**
 
 | Check | Result |
 | --- | --- |
-| Full suite with PostgreSQL 16.16 | 3,292 passed, 0 failed, 11 skipped |
-| Full suite without PostgreSQL | 2,682 passed, 0 failed, 353 skipped |
+| Full suite with PostgreSQL 16.16 | 3,301 passed, 0 failed, 11 skipped |
+| Full suite without PostgreSQL | 2,691 passed, 0 failed, 353 skipped |
 | Three tests that need special set-ups | Passed separately |
 | Docker Agent tests | 7 passed |
-| Ruff, compile check, documentation links | Passed |
+| Ruff, compile check, rebuilt CSS, release files, documentation links | Passed |
 | CodeQL on this machine | 24 alerts, the same ones as on GitHub |
 | Trivy, `pip-audit`, `npm audit` | No new findings |
-| Secret scan of the 11 newest code commits | No leaks. The earlier full scan of the history found only test values and ordinary code |
+| Secret scan of the 15 newest commits | No leaks. The earlier full scan of the history found only test values and ordinary code |
 
-The skipped tests need the other database or a special set-up. No test was weakened. One
-line that only read the removed template was deleted, and tests for the live page were
-added.
+The full suite covers sign-in, permissions, Security Centre, PatchMon, Pi-hole, VLAN/IP Manager,
+network discovery and High Availability with sample data. The skipped tests need the other
+database or a special set-up. No test was weakened.
 
 **Simulated**
 
 | Check | Result |
 | --- | --- |
-| Install v0.40.1 from GitHub, then upgrade with the unmodified `upgrade-kaya.sh` | Passed. All 133 tables unchanged. The saved secret, password and custom file still work |
+| Install v0.40.1 from GitHub, then upgrade with the unmodified `upgrade-kaya.sh` | Passed. No row changed in the 133 existing tables. The saved secret, password and custom file still work |
 | Documented rollback | Passed. v0.40.1 runs, and no table differs |
 | New installation with `install-kaya.sh` | Passed |
 | `phase7d`: install, SQLite upgrade, restart, outage, backup and restore | Passed |
 | `phase9`: SQLite upgrade and recovery | All 45 scenarios passed |
 | SSH, RDP with NLA, and VNC through Kaya in Chrome | Passed. An untrusted certificate, a wrong VNC password and a user without access were refused |
-| Record an RDP session, play it and export it as MP4 with the isolated converter | Passed, with a read-only container |
-| Remote Manager settings page in both themes, on desktop and phone sizes | Passed |
-| Documented DEV upgrade with GitHub's own images, `cf2d43f` to `e4bab45`, and back | Passed. No table differs |
+| Record an RDP session, play it and export it as MP4 | Passed, with a read-only container |
+| Recordings without the kernel protection | Passed. MP4 is refused with the reason, and WebM downloads. Checked in both themes, on desktop and phone sizes |
+| Every page of an installation without integrations | 110 pages opened without an error |
+| Documented DEV upgrade with GitHub's own images, `cf2d43f` to `e4bab45`, and back | Passed on an earlier commit. No table differs |
 
 The image for v0.41.0 came from a local copy of the registry, because it is not published.
 
@@ -200,23 +217,16 @@ The image for v0.41.0 came from a local copy of the registry, because it is not 
 - Two-node High Availability on real nodes, and Windows RDP.
 - A real PatchMon, Pi-hole or router, and every other real integration.
 - The upgrade of a copy of a real installation.
-- An image that GitHub built from the local commits. They are not pushed yet.
 
 ## DEV build for acceptance
 
-GitHub published the image for the pushed commit:
+GitHub publishes an image for every pushed commit, for amd64 only:
 
-`ghcr.io/antybubbs/kaya:dev-e4bab4578703`
-(`sha256:7addc1345916d41a5281926ccee1041861293a098c13e8a27785ae854b6886d0`, amd64)
+`ghcr.io/antybubbs/kaya:dev-<first 12 characters of the commit>`
 
-Follow [Upgrade a DEV installation](deployment.md#upgrade-a-dev-installation), then the
-[owner checklist](release-acceptance.md#owner-checklist). The owner's installation was not
-touched.
-
-This image does not have the isolated MP4 converter. Test recording and MP4 export (steps 7
-to 9 of [Remote Manager](release-acceptance.md#d-remote-manager)) with the image that GitHub
-builds after the local commits are pushed. To avoid testing twice, wait for that image and
-for the guacd decision before you start.
+Follow [Upgrade a DEV installation](deployment.md#upgrade-a-dev-installation), which finds the
+newest one, then the [owner checklist](release-acceptance.md#owner-checklist). The owner's
+installation was not touched.
 
 ## Repository cleanup
 
@@ -252,16 +262,21 @@ still contains them.
 | `2f8c038` | Add release acceptance and rules from this audit |
 | `51ed05f` | Stop runbook text adding HTML attributes |
 | `e4bab45` | Add the release readiness report |
-| `c286a49` | Run MP4 export with only the access it needs. **Not pushed** |
-| `7b3ab33` | Remove the unused settings template and test the live page. **Not pushed** |
+| `c286a49` | Run MP4 export with only the access it needs |
+| `7b3ab33` | Remove the unused settings template and test the live page |
+| `f592ea0` | Report GitHub results and prepare owner acceptance |
+| `3b3ba31` | Refuse MP4 export without file protection |
+| `79fd246` | Replace Debian excerpts with invented data |
+| `1a8e23c` | Check SQLite fallback by state, not by a word in the log |
 
-The commit with this report follows them and is not pushed.
+The commit with this report follows them.
 `git diff --stat cf2d43f..dev` lists every file.
 
 **Migrations and compatibility:** these commits add no migration. The head is
 `20261223_01`. Upgrading from v0.40.1 runs the migrations that were already on `dev`. API,
 settings and Compose files for users are unchanged. RDP and VNC recordings that are not
-WebM are now refused. Kaya's own recorder makes only WebM.
+WebM are now refused. Kaya's own recorder makes only WebM. MP4 export now needs Linux 6.2 or
+later on the Docker host.
 
 **Version:** `v0.41.0`, starting with `v0.41.0-rc.1`, because Security Centre is a new
 module. The [release notes](ReleaseNotes/RELEASE_NOTES_NEXT.md) are drafted. The install and
@@ -278,6 +293,7 @@ Merge the code and documentation together. The README tells users to download
 - **Sign-in and permissions:** unchanged.
 - **Input checks:** stricter for runbook text, recordings and DNS return addresses.
 - **Secrets and personal data:** none added. The MP4 converter no longer receives Kaya's
-  keys, and export errors no longer show server paths.
+  keys, and export errors no longer show server paths. Export is refused where its file limits
+  cannot be enforced.
 - **Tests:** hostile input tests added for every fix and for the application alerts.
-- **Remaining risk:** the table at the top of this page.
+- **Remaining risk:** the [risk table](security/FOLLOW_UPS.md#risks-waiting-for-the-owner).

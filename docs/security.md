@@ -133,7 +133,7 @@ CVEs and 22 of the 47 high ones. The owner has decided to keep MP4 export. Kaya 
 recordings only as WebM with VP8 or VP9 video, and only administrators can export them.
 FFmpeg's own code still reads that video, so a new flaw in its WebM, VP8 or VP9 support
 would affect Kaya. To limit the damage, FFmpeg runs without Kaya's keys and with limits on
-files, memory and time. See
+files, memory and time. If the host cannot enforce the file limits, MP4 export is off. See
 [FFmpeg isolation](security/FOLLOW_UPS.md#ffmpeg-isolation).
 
 The high findings, by package:
@@ -180,7 +180,10 @@ the full results.
 `guacamole/guacd:1.6.0` contains Alpine 3.18.12, which is past
 [end of support](https://alpinelinux.org/releases/). Zero reported HIGH or
 CRITICAL findings on this base cannot establish patch coverage. Keep guacd
-internal and retest RDP and VNC when a supported stable image is available.
+internal, connect only to trusted hosts, and retest RDP and VNC when a supported official image
+is available. The owner decided to keep the official image. Its
+[isolation and remaining risk](security/FOLLOW_UPS.md#guacd-160-on-alpine-318) are recorded in
+the follow-ups.
 
 ### Python dependencies
 
@@ -189,7 +192,7 @@ checks workflow fails until a fixed release is installed.
 
 | CVE | Component | Remediation status | Practical exposure and mitigation | Review trigger |
 |---|---|---|---|---|
-| CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9) | Pillow 13.0.0, installed through `qrcode[pil]` | Open. Fixed upstream (Pillow pull request 10641) but not yet released: no Pillow release after 13.0.0 existed on 27 December 2026 | The flaw is in `ImageMath` integer division and modulo, which can crash on a crafted 32-bit integer TIFF. Kaya never calls `ImageMath`. Pillow is used only to draw TOTP QR codes and to read hardware asset photos. Photos must be PNG, JPEG, GIF or WebP with matching file signatures, and each photo is decoded only by its own format's decoder, so a TIFF is never parsed. This restriction reduces exposure; it does not fix the flaw. | A Pillow release containing the fix: pin it directly in `requirements.txt` |
+| CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9) | Pillow 13.0.0, installed through `qrcode[pil]` | Open. Fixed upstream (Pillow pull request 10641) but not yet released: no Pillow release after 13.0.0 existed on 29 December 2026 | The flaw is in `ImageMath` integer division and modulo, which can crash on a crafted 32-bit integer TIFF. Kaya never calls `ImageMath`. Pillow is used only to draw TOTP QR codes and to read hardware asset photos. Photos must be PNG, JPEG, GIF or WebP with matching file signatures, and each photo is decoded only by its own format's decoder, so a TIFF is never parsed. This restriction reduces exposure; it does not fix the flaw. | A Pillow release containing the fix: pin it directly in `requirements.txt` |
 
 ### Dependency locking improvement
 
