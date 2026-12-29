@@ -147,6 +147,7 @@ SETTING_KEYS = set(SETTINGS)
 DEFAULT_RDP_TOKEN_TTL_MINUTES = 10
 GUACAMOLE_LITE_URL = "ws://127.0.0.1:30008"
 RECORDING_ROOT = Path(get_settings().recording_dir)
+WEBM_SIGNATURE = b"\x1a\x45\xdf\xa3"  # The EBML header that starts every WebM file.
 
 
 @dataclass
@@ -341,7 +342,7 @@ def recording_extension(content_type: str, protocol: str) -> str:
     return ".txt"
 
 
-async def stream_recording_upload(file: UploadFile, path: Path) -> int:
+async def stream_recording_upload(file: UploadFile, path: Path, signature: bytes = b"") -> int:
     app_settings = get_settings()
     max_bytes = max(1, int(app_settings.max_recording_upload_mb)) * 1024 * 1024
     min_free_bytes = max(0, int(app_settings.min_recording_free_mb)) * 1024 * 1024
@@ -355,6 +356,8 @@ async def stream_recording_upload(file: UploadFile, path: Path) -> int:
                 chunk = await file.read(1024 * 1024)
                 if not chunk:
                     break
+                if total == 0 and not chunk.startswith(signature):
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Graphical recordings must be WebM video")
                 total += len(chunk)
                 if total > max_bytes:
                     raise HTTPException(
@@ -1075,7 +1078,17 @@ def recording_download_mp4(request: Request, recording_id: int, db: Session = De
             subprocess.run(
                 [
                     ffmpeg,
+                    "-nostdin",
                     "-y",
+                    # Read the upload only as the WebM video that Kaya records. Without
+                    # this, ffmpeg guesses the format, and a disguised playlist can
+                    # make it open other files.
+                    "-protocol_whitelist",
+                    "file",
+                    "-codec_whitelist",
+                    "vp8,vp9",
+                    "-f",
+                    "matroska",
                     "-i",
                     str(source),
                     "-c:v",
@@ -1096,7 +1109,8 @@ def recording_download_mp4(request: Request, recording_id: int, db: Session = De
         except (subprocess.SubprocessError, OSError) as exc:
             if target.exists():
                 target.unlink()
-            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"MP4 export failed: {exc}") from exc
+            logger.warning("MP4 export failed recording_id=%s error=%s", row.id, type(exc).__name__)
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="MP4 export failed. The recording may be damaged or not a WebM video.") from exc
     write_audit(db, user, "export", "remote_session_recording", entity_id=str(row.id), ip_address=request.client.host if request.client else None, detail=f"Downloaded MP4 recording for {row.remote_label}")
     return FileResponse(target, media_type="video/mp4", filename=recording_download_name(row, "mp4"))
 
@@ -1515,7 +1529,8 @@ async def upload_recording(
     extension = recording_extension(content_type, row.protocol)
     stored_name = str(folder / f"{uuid4().hex}{extension}").replace("\\", "/")
     path = RECORDING_ROOT / stored_name
-    size_bytes = await stream_recording_upload(file, path)
+    signature = WEBM_SIGNATURE if row.protocol in {"rdp", "vnc"} else b""
+    size_bytes = await stream_recording_upload(file, path, signature)
 
     recording = RemoteSessionRecording(
         remote_access_id=row.id,

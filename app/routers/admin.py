@@ -822,23 +822,16 @@ def read_saved_backup_password(db: Session, fallback_password: str = "") -> str:
 
 
 def _resolve_backup_path(path_value: str, base_dir: str = "/mnt/backups") -> Path:
-    base = Path(base_dir).resolve()
-    raw_path = (path_value or "").strip()
-
-    if not raw_path:
-        candidate = base
-    else:
-        # Force user input to remain relative to base, even if an absolute
-        # path is supplied.
-        relative_input = raw_path.lstrip("/\\")
-        candidate = base / Path(relative_input)
-
-    resolved = candidate.resolve(strict=False)
-    try:
-        resolved.relative_to(base)
-    except ValueError:
+    base = os.path.realpath(base_dir)
+    # Force user input to remain relative to base, even if an absolute path is
+    # supplied. realpath also follows symbolic links before the check below.
+    relative_input = (path_value or "").strip().lstrip("/\\")
+    resolved = os.path.realpath(os.path.join(base, relative_input))
+    if resolved == base:
+        return Path(base)
+    if not resolved.startswith(base + os.sep):
         raise ValueError(f"Path must stay within {base}.")
-    return resolved
+    return Path(resolved)
 
 
 def resolve_backup_storage_path(path_value: str) -> tuple[Path | None, str | None]:
