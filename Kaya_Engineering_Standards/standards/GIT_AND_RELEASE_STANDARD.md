@@ -97,6 +97,35 @@ Before release:
 - canonical guide links resolve before an RC or Stable release is considered
   ready.
 
+### Repository hygiene
+
+- Do not commit test output, logs, screenshots made for review, databases or dumps.
+  Add an ignore rule when a tool creates them inside the repository. Limit the rule to
+  the top folder with a leading `/`, so it cannot hide source folders.
+- Before a release candidate, look for files that nothing uses. Check imports,
+  templates, tests, workflows, Compose files, scripts and documentation, not only the
+  application. Record each removal and its reason.
+- Never remove migrations, historical fixtures, release notes, or install, upgrade,
+  backup and recovery tools as unused files.
+
+### Release candidate acceptance
+
+- Record results for the exact commit and image digest, using
+  [the release acceptance plan](../../docs/release-acceptance.md).
+- State for each check whether it was automated, simulated or run on real systems. A
+  simulated result does not replace a required test on real systems.
+- If the code or an image changes after a check, repeat that check.
+- The recommendation is PASS, CONDITIONAL PASS or FAIL. Use CONDITIONAL PASS only when
+  every condition is named and has an owner.
+
+### Remaining security risks
+
+The owner approves each remaining risk separately, before the release. Blanket approval
+is not valid. Record it in
+[the security follow-ups](../../docs/security/FOLLOW_UPS.md) with the finding, whether
+Kaya can reach it, what limits it, the decision and date, and what will trigger another
+review. Accepting a risk in an earlier release does not carry it into the next one.
+
 The release workflow must validate these properties from the checked-out release
 commit. A local Compose file or manually edited artifact is not evidence that the
 published release bundle is complete.

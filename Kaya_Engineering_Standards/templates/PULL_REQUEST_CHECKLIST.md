@@ -16,6 +16,8 @@
 - [ ] Authorisation is enforced server-side.
 - [ ] Secrets and sensitive data are not logged or exposed.
 - [ ] CSRF, XSS, SSRF, file and redirect risks were considered where relevant.
+- [ ] New CodeQL and image findings were reviewed one by one, and none was dismissed without owner approval.
+- [ ] New third-party files have a licence that allows distribution, and are listed in `THIRD_PARTY_NOTICES.md`.
 
 ## Data and compatibility
 
@@ -29,6 +31,7 @@
 - [ ] Tests were actually run and the command/result is recorded.
 - [ ] Logging and auditing are appropriate.
 - [ ] Performance impact was considered.
+- [ ] No replaced files, copies, test output or logs were left behind.
 
 ## UI
 

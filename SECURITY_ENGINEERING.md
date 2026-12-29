@@ -146,4 +146,5 @@ For a genuinely security-neutral change, state why it does not alter trust bound
 
 ## Review and exceptions
 
-Any exception to this standard requires an explicit, documented owner decision recording the affected commandment, threat model, compensating controls, expiry/review date and tests. A scanner suppression must be narrow and explain why the result is a false positive or accepted risk.
+Any exception to this standard requires an explicit, documented owner decision recording the affected commandment, threat model, compensating controls, expiry/review date and tests. Record accepted risks in
+[the security follow-ups](docs/security/FOLLOW_UPS.md). A scanner suppression must be narrow and explain why the result is a false positive or accepted risk.

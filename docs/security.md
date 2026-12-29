@@ -197,8 +197,9 @@ improvement and are intentionally outside this maintenance change.
 
 ### Production release checklist
 
-Before production release, obtain owner acceptance for the residual container
-findings above and complete:
+Before production release, obtain owner acceptance for each residual finding above and
+in the [security follow-ups](security/FOLLOW_UPS.md). Then complete the steps below. The
+[release acceptance plan](release-acceptance.md) has instructions and expected results:
 
 1. Two-node HA replication, synchronisation, failover and recovery validation
    using disposable or approved non-production nodes.
