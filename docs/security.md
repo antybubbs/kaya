@@ -80,10 +80,19 @@ The shared public evaluation deployment and its cross-cutting application mode w
 
 ## Runtime maintenance residual risks
 
-On 27 December 2026 the Kaya build used Python 3.12.16 and Node 24.24.0.
-Trivy reported no fixable HIGH or CRITICAL findings for the local Kaya and
-updated Agent builds. Unfixed findings remain open. These scans cover image
-contents only. Recheck the exact release images before approval.
+On 29 December 2026 the Kaya build used Debian 13, Python 3.12.16 and Node
+24.24.0. Trivy reported no fixable HIGH or CRITICAL findings for the local Kaya and
+Agent builds. Unfixed findings remain open and are listed below. These scans cover
+image contents only. Recheck the exact release images before approval.
+
+| Image | Base | Critical CVEs | High CVEs |
+|---|---|---|---|
+| Kaya | Debian 13 (was Debian 12) | 4 (was 12) | 47 (was 114) |
+| Kaya Docker Agent | Debian 13 | 0 | 16 |
+| `postgres:16.16` | Debian 13 | 2 | 55 |
+| `guacamole/guacd:1.6.0` | Alpine 3.18, out of support | Unknown | Unknown |
+
+Kaya, Flow Collector and Secure Send use the same Kaya image.
 
 Kaya's maintainers, not its users, keep bundled dependencies current. Dependabot
 proposes weekly updates for Python, npm, Docker, Compose and GitHub Actions, and
@@ -110,20 +119,43 @@ Kaya now pins the updated Agent at `ca1f190`.
 
 ### Kaya application image
 
-The unique CRITICAL findings currently reported by Trivy are:
+Debian lists no fix for any of these. Moving from Debian 12 to Debian 13 removed eight
+critical CVEs. The remaining critical CVEs are:
 
-| CVE | Component | Remediation status | Practical exposure and mitigation | Review trigger |
+| CVE | Package | Why it is installed | Can Kaya reach it? | Review when |
 |---|---|---|---|---|
-| CVE-2023-45853 | zlib1g | No fixed version reported by current Debian metadata | Relevant to crafted compressed input. Kaya does not expose a general decompression endpoint; keep package current and constrain upload/media processing. | Debian fix or Trivy vendor-status change |
-| CVE-2023-6879 | libaom3 | No fixed version reported | Relevant to crafted AV1/media input through ffmpeg. Media conversion is bounded and authenticated; update Debian multimedia packages when fixed. | Debian/ffmpeg security update |
-| CVE-2025-47917 | libmbedcrypto7 | No fixed version reported | Transitive multimedia/crypto exposure, not a Kaya protocol endpoint. Keep image refreshed and avoid untrusted media sources. | Debian fix or affected feature change |
-| CVE-2025-7458 | libsqlite3-0 | No fixed version reported | Local database parsing only; no attacker-controlled database file is accepted by normal deployment. Keep database files owner-controlled. | Debian SQLite fix |
-| CVE-2026-135736 | ffmpeg libraries | No fixed version reported | Media parsing risk if an authenticated user submits crafted media. Preserve authentication, size limits and isolated conversion. | Debian/ffmpeg fix |
-| CVE-2026-34873 / CVE-2026-34875 | libmbedcrypto7 | No fixed version reported | Same transitive crypto exposure as above; no direct network listener. | Debian fix |
-| CVE-2026-115490 / CVE-2026-116375 | libmbedcrypto7 | No fixed version reported | TLS handshake findings in the transitive media stack. Review upstream applicability and refresh the image when patched. | Debian fix |
-| CVE-2026-58016 | libglib2.0-0 | No fixed version reported | Transitive multimedia dependency; exposure depends on crafted media processing. | Debian/ffmpeg fix |
-| CVE-2026-60002 | openssh-client | No fixed version reported | Client-only package used for outbound Remote Manager connections; not an SSH server. Restrict destination, credentials and host-key policy. | Debian OpenSSH fix |
-| CVE-2026-6653 | libxml2 | No fixed version reported | XML parsing is limited to supported application/integration inputs; retain size and format validation. | Debian libxml2 fix |
+| CVE-2026-115490, CVE-2026-116375 | `libmbedcrypto16` 3.6.6 | FFmpeg's SRT and RIST streaming support needs it | No. Both are in TLS 1.3 connections. Kaya limits FFmpeg to local files | Debian fixes mbedTLS |
+| CVE-2026-60002 | `openssh-client` 10.0p1 | Kaya runs `ssh-keyscan` to read a host's SSH key | No. The flaw is in the `ssh` program, when a server renews its keys during a session. Kaya never runs `ssh`: sessions use the Node.js `ssh2` library | Debian fixes OpenSSH |
+| CVE-2026-6653 | `libxml2` 2.9.14 | FFmpeg's Blu-ray, DASH and SVG support needs it | No. Kaya limits FFmpeg to WebM video and has no other XML parser | Debian fixes libxml2 |
+
+FFmpeg converts RDP and VNC recordings to MP4. It brings in three of the four critical
+CVEs and 22 of the 47 high ones. Removing it would also remove MP4 export, so
+that is a decision for the owner. Kaya reads recordings only as WebM with VP8 or VP9
+video, and only administrators can export them. FFmpeg's own code still reads that
+video, so a new flaw in its WebM, VP8 or VP9 support would affect Kaya.
+
+The high findings, by package:
+
+| Packages | CVEs | Can Kaya reach them? |
+|---|---|---|
+| `libexpat1`, `libxml2` | 11 | No. Kaya parses no XML |
+| `libsqlite3-0` | 6 | No. They need full-text search, changesets or the `.recover` command, which Kaya does not use |
+| `openssh-client` | 5 | No. They concern the SSH server, Kerberos sign-in or the `ssh` command line |
+| `libcjson1`, `libsndfile1`, `libtiff6` | 7 | No. They are FFmpeg libraries for other formats. Kaya's photo library, Pillow, has its own copies |
+| `libx11-6`, `libxi6`, `libxrender1` | 4 | No. They need a graphical desktop connection |
+| `libgssapi-krb5-2` and related | 3 | No. Kaya does not use Kerberos |
+| `util-linux`, `libacl1`, `dpkg`, `perl-base`, `gpgv`, `ncurses`, `systemd` libraries | 10 | No. They need commands that Kaya does not run, or local access to the container. `gpgv` is used, but the flaw is in a separate TPM program that is not installed |
+| `libc6` | 1 | Not known to be. The flaw is in glibc's character conversion. Python uses its own |
+
+"No" describes Kaya's code on 29 December 2026. It does not fix the flaw. The
+container's root file system is read-only, processes cannot gain privileges, and Kaya
+runs as an unprivileged user.
+
+### Kaya Docker Agent image
+
+There are no critical CVEs. The 16 high ones are in Debian base packages that the Kaya
+image also has: `util-linux`, `libsqlite3-0`, `dpkg`, `libacl1`, `libc6`, `ncurses`,
+`systemd` libraries and `perl-base`. Debian lists no fixes.
 
 ### Official PostgreSQL image
 

@@ -240,7 +240,7 @@ def inventory() -> list[dict]:
                 "Kaya container · Debian build inventory",
                 supported=version,
                 base_package=True,
-                link="https://packages.debian.org/bookworm/" + name,
+                link="https://packages.debian.org/trixie/" + name,
             )
         )
     return rows

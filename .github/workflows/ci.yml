@@ -113,11 +113,11 @@ jobs:
       - name: Install Debian's archive keyring for the signature tests
         # Ubuntu's copy of debian-archive-keyring lacks the Debian 13 signing key,
         # so Debian's own release files fail to verify on this runner. Install the
-        # exact Debian 12 keyring that Kaya's image ships, from Debian's snapshot
+        # exact Debian 13 keyring that Kaya's image ships, from Debian's snapshot
         # archive, pinned by hash. Signature checking itself is unchanged.
         env:
-          KEYRING_DEB_URL: https://snapshot.debian.org/archive/debian/20250416T024450Z/pool/main/d/debian-archive-keyring/debian-archive-keyring_2023.3%2Bdeb12u2_all.deb
-          KEYRING_DEB_SHA256: f699e2f88dca05212f2a452b58475f2993cb6993dfbafb1d0205a3291eb8b4b8
+          KEYRING_DEB_URL: https://snapshot.debian.org/archive/debian/20250410T023313Z/pool/main/d/debian-archive-keyring/debian-archive-keyring_2025.1_all.deb
+          KEYRING_DEB_SHA256: 9ea7778e443144ca490668737a8ab22dd3e748bb99e805e22ec055abeb3c7fac
           KEYRING_SHA256: 506b815cbb32d9b6066b4a2aa524071e071761e7e7f68c3ac74f3061ba852017
         run: |
           sudo apt-get update

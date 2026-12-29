@@ -1,11 +1,11 @@
-FROM node:24-bookworm-slim AS node-dependencies
+FROM node:24-trixie-slim AS node-dependencies
 
 WORKDIR /build
 
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 
-FROM python:3.12.16-slim-bookworm
+FROM python:3.12.16-slim-trixie
 
 ARG APP_VERSION=dev
 

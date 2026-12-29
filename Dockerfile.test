@@ -1,6 +1,6 @@
-FROM node:24-bookworm-slim AS node-runtime
+FROM node:24-trixie-slim AS node-runtime
 
-FROM python:3.12.16-slim-bookworm
+FROM python:3.12.16-slim-trixie
 
 WORKDIR /workspace
 COPY requirements.txt /tmp/requirements.txt
