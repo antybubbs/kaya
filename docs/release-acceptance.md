@@ -21,7 +21,7 @@ Each check is one of:
 | PostgreSQL and SQLite | Full suite with and without PostgreSQL | `phase7d` and `phase9` runtime scripts | |
 | Backup, restore and rollback | Backup tests | Documented rollback steps | [B](#b-backup-and-restore) |
 | Two-node High Availability | HA tests | | [C](#c-high-availability) |
-| SSH, RDP and VNC sessions | Remote Manager tests | Sessions to disposable targets | [D](#d-remote-manager) |
+| SSH, RDP and VNC sessions | Remote Manager tests | Browser sessions through Kaya to disposable targets, including RDP recording and MP4 export | [D](#d-remote-manager) |
 | Security Centre | Security Centre tests | | [E](#e-security-centre) |
 | Integrations and standalone use | Module tests | | [F](#f-integrations-and-everyday-use) |
 | Images | Trivy on Kaya, Agent, PostgreSQL and guacd | | |

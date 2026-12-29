@@ -2,6 +2,23 @@
 
 Open items that Kaya's code cannot close alone. Reviewed 29 December 2026.
 
+## Risks waiting for the owner
+
+The owner decides each one separately for v0.41.0. Nothing here is accepted yet, except
+where a decision and date are given. A decision for an earlier release does not carry over.
+
+| Risk | Can Kaya reach it? | What limits it | Decision for v0.41.0 | Review when |
+| --- | --- | --- | --- | --- |
+| Pillow CVE-2026-137940 | No | Kaya never loads the affected module | Wait for 13.1.0 (28 December 2026) | 13.1.0 is released |
+| 4 critical and 47 high CVEs in the Kaya image, with no fixes | No known route. One in `libc6` is less certain | Read-only container, unprivileged user, FFmpeg limited to WebM | | Debian publishes fixes |
+| FFmpeg stays in the image | Yes, its WebM, VP8 and VP9 code | Only administrators can export recordings | | An FFmpeg flaw affects those formats |
+| 16 high CVEs in the Docker Agent image, with no fixes | No known route | None are in the Agent's own code | | Debian publishes fixes |
+| `gosu` and `libxml2` in the PostgreSQL image | Not through Kaya | Not on the host network. Kaya uses no XML features | | A new `postgres:16.x` image |
+| guacd on Alpine 3.18, which is unsupported | Yes, from a hostile RDP or VNC host | Trusted hosts only. No host port. Unprivileged user | | See [the proposal](#guacd-160-on-alpine-318) |
+| 20 of the 27 CodeQL alerts, and 4 newly visible ones | No | See [CodeQL alerts](#codeql-alerts) | | The code changes |
+| Debian security data has no stated licence | Not a security flaw | Kaya does not distribute the data | | Debian answers |
+| No two-node High Availability test on real systems | Not a security flaw | Automated tests only | | The [acceptance test](../release-acceptance.md#c-high-availability) is done |
+
 ## Release security evidence (NOT MET / DEFERRED)
 
 About Kaya cannot collect GitHub Actions security reports by itself. GitHub
@@ -23,6 +40,9 @@ files, and a mismatched manifest is rejected by a test.
 
 ## Pillow CVE-2026-137940
 
+- **Checked 29 December 2026:** the advisory (GHSA-rr9w-vmjp-9cg9) covers 13.0.0 and
+  earlier and lists no fixed version. 13.0.0 is still the latest release on PyPI. The
+  2 January date is upstream's plan, not proof, so step 1 below comes first.
 - **Reachable:** no. The flaw is in `ImageMath` division and modulo, which Kaya
   and its libraries never load. Photo uploads are also limited to the decoder
   for their validated type, so TIFF files are not parsed.
@@ -58,17 +78,49 @@ contain the fix, ask the owner to review this decision.
   user, but other containers on the Kaya network can reach it.
 - **Scanner result:** Trivy reports no vulnerabilities because Alpine 3.18 no
   longer receives advisories. Treat this as unknown, not clean.
-- **No upstream fix:** the upstream `latest` image and main branch also use
-  Alpine 3.18, because the FreeRDP 2 build needs its OpenSSL 1.1 package.
+- **No upstream fix:** 1.6.0 is the latest release. The upstream `latest` image, rebuilt
+  on 29 December 2026, and the main branch also use Alpine 3.18.
 - **Until then:** connect only to trusted hosts, and stop the `guacd` service
   where RDP and VNC are not used.
-- **Decision, 28 December 2026:** the owner declined a custom guacd build. Kaya
-  keeps the official image and accepts this risk for now.
-- **Revisit when:** upstream publishes an image on a supported Alpine release, or
-  a serious flaw is reported in guacd or a library it uses. Check both before
-  each Kaya release, because the scanner cannot report them. Retest RDP
-  certificate pinning, NLA, RDP and VNC before adopting a new image. CI keeps
-  failing on the unsupported base until then.
+- **Earlier decision, 28 December 2026:** the owner declined a custom guacd build and
+  kept the official image. On 29 December the owner asked for supported alternatives.
+
+### Proposal, not implemented
+
+Publish a small `kaya-guacd` image that installs Alpine's own `guacamole-server` 1.6.0
+packages on Alpine 3.25. Nothing is compiled. The existing `KAYA_GUACD_IMAGE` setting
+selects the image, so changing back is one line.
+
+A prototype was compared with the official image on 29 December 2026, through Kaya in a
+real browser and with disposable targets:
+
+| Check | Official | Prototype |
+| --- | --- | --- |
+| RDP with network-level sign-in (NLA) | Works | Works |
+| Changed RDP certificate, or wrong password | Refused | Refused |
+| VNC, and a wrong VNC password | Works, refused | Works, refused |
+| Recording, playback and MP4 export | Works | Works |
+| User without Remote Manager access | 403 | 403 |
+| Trivy | 0, but the base is unsupported | 0 on a supported base |
+
+SSH does not use guacd, so it is unaffected.
+
+Points against it:
+
+- Kaya would own the image: building, scanning and publishing it for each release.
+- Alpine supports the section with these packages only until its next release, about every
+  six months. The next move would be due around May 2027.
+- It still contains FreeRDP 2.11.7.
+- It has not been tested with a real Windows host, smart cards or audio.
+
+| Choice | Result |
+| --- | --- |
+| A. Keep the official image and accept the risk | No work. Unsupported base. CI stays red |
+| B. Publish `kaya-guacd`, after a Windows test | Supported base. Regular upkeep |
+| C. Make guacd optional and off by default | Fewer installations exposed. Changes RDP and VNC for current users |
+
+**Recommendation:** B, as its own change after v0.41.0, with A until then. The owner
+decides.
 
 ## gosu in the PostgreSQL image
 
@@ -127,31 +179,53 @@ before each release.
 
 ## Debian security data licence
 
-Kaya downloads Debian Security Tracker, DSA and DLA data. No licence for that data
-could be found. Kaya does not redistribute it, apart from short excerpts in
-`tests/fixtures/vulnerability/`. See
-[Sources and licences](../modules/vulnerability-intelligence.md#sources-and-licences).
+Kaya downloads Debian Security Tracker, DSA and DLA data from Debian to each
+installation. No licence for that data could be found, and public access is not a licence.
+See [Sources and licences](../modules/vulnerability-intelligence.md#sources-and-licences).
 
-**Status:** no decision yet. Before a public release, ask Debian for its terms, or
-have the owner record that the risk is accepted.
+- **In Kaya's image:** none.
+- **In Kaya's repository:** short test excerpts with package names, versions and statuses
+  only, and two signed release files. Debian's written explanations were removed on
+  29 December 2026. Earlier commits still contain them.
+
+**Status:** no decision yet. Ask Debian before the public release. The owner can send this
+to `debian-legal@lists.debian.org`, with a copy to `team@security.debian.org`. The first
+is a public list.
+
+> Subject: Licence of the Security Tracker, DSA and DLA data
+>
+> Hello,
+>
+> I maintain Kaya, an open source (MIT) tool for managing home and small business
+> infrastructure: https://github.com/antybubbs/kaya
+>
+> A coming release can compare installed Debian packages with your security data. Each
+> installation downloads the Security Tracker JSON, the DSA and DLA lists and the package
+> index directly from Debian, and shows results with attribution. Kaya's source code
+> contains short excerpts (package names, versions and statuses) for automated tests.
+>
+> I could not find a licence for this data. Could you tell me:
+>
+> 1. Which licence or terms apply to the tracker data and the DSA and DLA lists?
+> 2. May we include short excerpts in our MIT-licensed source code?
+> 3. Is there attribution wording that you prefer, or a limit on how often to download?
+>
+> Thank you
+
+If there is no answer, the choices are to accept the risk, replace the excerpts with
+made-up data, or release with the Debian source turned off.
 
 ## CodeQL alerts
 
-GitHub shows 27 open alerts on `dev` at commit `cf2d43f`: 8 high and 19 medium. The
-CodeQL job still passes, because it reports alerts without failing. 23 of them are
-also on `main` in v0.40.1. The four new ones are 76, 77, 78 and 79.
+GitHub shows 27 open alerts on `dev` at `cf2d43f`: 8 high and 19 medium. The local commits
+after it resolve 7 of them, including 6 of the high ones. GitHub will show this only after
+a push. The other 20 are false positives or accepted by design.
 
-Each alert was checked by hand on 29 December 2026. None was found to be
-exploitable:
+GitHub scanned only Python until now. Adding JavaScript and the workflows will show 4 more
+alerts, all rated high. The total after a push should be 24: 6 high and 18 medium.
 
-| Alerts | Rule | Why it is not exploitable |
-| --- | --- | --- |
-| 2, 3, 4, 6, 24, 25, 26, 31, 34, 39, 40, 41, 60, 66, 73, 76, 77 | URL redirection | Each redirect starts with a fixed Kaya path. The variable part is a number, an allowed value, a cleaned page name, an encoded value or a token with a fixed format. Alert 31 accepts a return address only below `/networking/dns-manager/clients/` |
-| 12, 13, 14, 17 | Path injection | An administrator chooses a backup folder. Kaya resolves the path, including symbolic links, and refuses anything outside `/mnt/backups` |
-| 27 | Stack trace exposure | The response contains one fixed sentence, not a stack trace |
-| 68, 69 | Sensitive data in logs | A test script that refuses to run without a marker for a disposable database. It prints made-up data |
-| 74 | Binding to all interfaces | The High Availability helper looks for other DHCP servers, which needs the broadcast address. The socket is tied to one network interface and closes after the check |
-| 78, 79 | URL substring check | Test code only |
+Each alert, with its cause, evidence and test, is in the
+[release audit](../release-audit.md#codeql-alerts).
 
-**Status:** all 27 stay open. Nothing was suppressed or dismissed. The owner can
-dismiss them in GitHub with these reasons.
+**Status:** nothing was suppressed or dismissed. The owner decides whether to dismiss the
+remaining ones in GitHub.

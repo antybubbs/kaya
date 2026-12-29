@@ -99,6 +99,22 @@ data from the remote computer. Until a supported image is available:
 - if you do not use RDP or VNC, stop the service with `docker compose stop guacd`,
   and repeat this after each upgrade or `docker compose up`
 
+## Security fixes
+
+- **Runbooks.** Someone who can edit runbooks could write text that added hidden HTML
+  attributes to a page, for example to disguise part of it. Kaya's browser policy already
+  stopped scripts. This affects v0.19.0 to v0.40.1.
+- **Session recordings.** Kaya now accepts RDP and VNC recordings only as WebM video. A
+  disguised file could make the MP4 export include another media file from the server.
+- **Kaya's image** now uses Debian 13. This removes eight critical advisories from the
+  bundled system packages. The four that remain have no fix yet and are described in the
+  [security guide](https://github.com/antybubbs/kaya/blob/main/docs/security.md#kaya-application-image).
+
+## Fixed
+
+- Flagging a DNS query from a client's page saved the flag but then showed an error.
+- An image used as a link in a runbook now shows the image.
+
 ## Improved
 
 - The [upgrade guide](https://github.com/antybubbs/kaya/blob/main/docs/deployment.md#installation-and-upgrade)
@@ -121,3 +137,5 @@ data from the remote computer. Until a supported image is available:
 - Bundled Python and JavaScript libraries and the Docker Agent have been updated.
   Known security issues that remain are listed in the
   [security follow-ups](https://github.com/antybubbs/kaya/blob/main/docs/security/FOLLOW_UPS.md).
+- Kaya now lists the third-party software, fonts and icons that it includes, with their
+  licences, in [Third-party notices](https://github.com/antybubbs/kaya/blob/main/THIRD_PARTY_NOTICES.md).
