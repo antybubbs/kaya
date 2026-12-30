@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "security_centre/_macros.html" import chip %}
 {% from "security_centre/_host_actions.html" import host_actions, host_result %}
-{% from "security_centre/_vulnerabilities.html" import severity, exploited, fix_chip, versions, pager %}
+{% from "security_centre/_vulnerabilities.html" import severity, exploited, fix_chip, versions, pager, outdated %}
 
 {% macro tile(icon_name, tone) %}<span class="grid size-8 shrink-0 place-items-center rounded-lg {{ tone }}">{{ icon(icon_name, "size-4") }}</span>{% endmacro %}
 {% macro known(value) %}{% if value is none or value == "" %}<span class="text-muted">Unknown</span>{% else %}{{ value }}{% endif %}{% endmacro %}
@@ -194,8 +194,10 @@
       {% set found = vulnerabilities %}
       {% if not intelligence.enabled %}
       <div class="empty">{{ icon("shield-alert", "size-6") }}<span class="empty-title">Vulnerability intelligence is off</span><p>An administrator can turn it on in Site Administration.</p></div>
-      {% elif (not intelligence.results_ready or found.coverage == "waiting") and found and found.counts.confirmed + found.counts.potential %}
-      <div class="empty">{{ icon("clock", "size-6") }}<span class="empty-title">This host is being checked again</span><p class="max-w-lg">Public vulnerability data is being downloaded again. The {{ found.counts.confirmed + found.counts.potential }} result{{ "" if found.counts.confirmed + found.counts.potential == 1 else "s" }} found earlier {{ "is" if found.counts.confirmed + found.counts.potential == 1 else "are" }} kept and none is treated as fixed meanwhile.</p></div>
+      {% else %}
+      {% if (intelligence.results_outdated or intelligence.matching.state == "failing") and not host.retired_at %}<div class="px-5 pt-5 max-sm:px-4">{{ outdated(intelligence) }}</div>{% endif %}
+      {% if (not intelligence.results_ready or found.coverage == "waiting") and found and found.counts.confirmed + found.counts.potential %}
+      <div class="empty">{{ icon("clock", "size-6") }}<span class="empty-title">{{ "No results while this host is retired" if host.retired_at else "This host is being checked again" }}</span><p class="max-w-lg">Its packages or the public vulnerability data changed. The {{ found.counts.confirmed + found.counts.potential }} result{{ "" if found.counts.confirmed + found.counts.potential == 1 else "s" }} found earlier {{ "is" if found.counts.confirmed + found.counts.potential == 1 else "are" }} kept and none is treated as fixed meanwhile.</p></div>
       {% elif not intelligence.results_ready or not found or found.coverage == "waiting" %}
       <div class="empty">{{ icon("clock", "size-6") }}<span class="empty-title">This host hasn't been checked yet</span><p>Results appear once the advisories for its system are imported and matched.</p></div>
       {% elif found.coverage == "unsupported" %}
@@ -203,6 +205,7 @@
       {% elif found.coverage == "no_packages" %}{{ no_evidence() }}
       {% else %}
       {% include "security_centre/_host_remediation.html" %}
+      {% endif %}
       {% endif %}
       {{ read_only() }}
 

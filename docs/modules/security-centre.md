@@ -77,7 +77,9 @@ deleted. A host's package list is stored again only when it changes.
 **Host retirement and deletion.** A host is identified only by its integration and
 PatchMon host ID, never by hostname or IP address. Retiring sets `retired_at`; queries
 for current figures leave those hosts out, and the totals on each CVE are worked out
-again at once. Deleting removes the host row, and the database
+again at once. Matching leaves a retired host's results as they were and works them out
+when it is reinstated (see
+[Interrupted matching](vulnerability-intelligence.md#interrupted-matching)). Deleting removes the host row, and the database
 removes its imports, package lists, inventory subject and findings with it. Package
 versions shared with other hosts stay until matching finds that none uses them. An
 entry in `security_centre_deleted_hosts` makes imports skip the host.

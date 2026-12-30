@@ -47,7 +47,16 @@
 </div>
 {% endmacro %}
 
+{# Matching hasn't finished with the newest package lists or advisories, or couldn't. #}
+{% macro outdated(state) %}
+{% set failing = state.inventory and state.matching.state == "failing" %}
+{% if state.results_outdated or failing %}
+<div class="{{ 'alert-warn' if failing else 'alert-info' }}" role="status" data-results-outdated>{{ icon("triangle-alert" if failing else "clock", "size-4 shrink-0") }}<div class="min-w-0 flex-1"><strong>{% if failing %}Your hosts couldn't be checked.{% elif state.pending_hosts %}{{ state.pending_hosts }} host{{ " is" if state.pending_hosts == 1 else "s are" }} still being checked.{% else %}Newer package lists or advisories are about to be checked.{% endif %}</strong>{% if state.results_ready %} These results may be incomplete or out of date until that finishes.{% endif %}{% if failing %} {{ state.matching.error }}. Kaya will retry by itself.{% endif %}</div></div>
+{% endif %}
+{% endmacro %}
+
 {% macro problems(state) %}
+{{ outdated(state) }}
 {% for item in state.problems %}
 <div class="alert-warn" role="status">{{ icon("triangle-alert", "size-4 shrink-0") }}<div class="min-w-0 flex-1"><strong>{{ item.label }} {{ "couldn't be updated" if item.state == "failing" else "is out of date" }}.</strong> {% if item.error %}{{ item.error }}. {% endif %}{% if item.is_ready %}The last complete copy, from {{ local_time(item.last_success_at, "short", "earlier") }}, is still in use.{% else %}It hasn't been imported yet.{% endif %}{% if item.next_due_at and item.state == "failing" %} Kaya will retry {{ local_time(item.next_due_at, "short") }}.{% endif %}</div></div>
 {% endfor %}

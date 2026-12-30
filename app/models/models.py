@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from uuid import uuid4
-from sqlalchemy import BigInteger, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint, false, text
+from sqlalchemy import BigInteger, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint, false, text, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.session import Base
 from app.services.user_names import user_display_name
@@ -1309,6 +1309,8 @@ class SecurityInventorySubject(Base):
     inventory_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     observed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     matched_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Set with every change that can alter this host's findings. Cleared only together with saving them.
+    findings_pending: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     kernel_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     kernel_version: Mapped[str | None] = mapped_column(String(255), nullable=True)
     kernel_fixed_version: Mapped[str | None] = mapped_column(String(160), nullable=True)

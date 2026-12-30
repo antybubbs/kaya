@@ -70,7 +70,7 @@
       {% elif has_filters %}
       <div class="empty">{{ icon("search", "size-6") }}<span class="empty-title">Nothing matches these filters</span><p>Try fewer filters, or look under another result.</p><a class="btn-secondary btn-sm" href="/security-centre/vulnerabilities">Clear filters</a></div>
       {% elif filters.show == "affected" %}
-      <div class="empty">{{ icon("shield-check", "size-6") }}<span class="empty-title">No vulnerable versions found</span><p class="max-w-lg">No package Kaya could check has a version its vendor lists as vulnerable. {% if summary.potential %}{{ summary.potential }} CVEs are potential matches.{% endif %} See the coverage below for what couldn't be checked.</p>{% if summary.potential %}<a class="btn-secondary btn-sm" href="{{ link(show='potential') }}">View potential matches</a>{% endif %}</div>
+      <div class="empty">{{ icon("clock" if intelligence.results_outdated else "shield-check", "size-6") }}<span class="empty-title">No vulnerable versions found{{ " so far" if intelligence.results_outdated }}</span><p class="max-w-lg">No package Kaya could check has a version its vendor lists as vulnerable. {% if summary.potential %}{{ summary.potential }} CVEs are potential matches.{% endif %} See the coverage below for what couldn't be checked.</p>{% if summary.potential %}<a class="btn-secondary btn-sm" href="{{ link(show='potential') }}">View potential matches</a>{% endif %}</div>
       {% else %}
       <div class="empty">{{ icon("list-checks", "size-6") }}<span class="empty-title">Nothing here</span><p>No CVEs have this result.</p></div>
       {% endif %}

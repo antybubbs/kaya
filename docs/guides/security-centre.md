@@ -40,6 +40,7 @@ If the agent of a retired or deleted host checks in again, administrators see **
 Things to know:
 
 - Your retention setting still applies to retired hosts, so older import history expires as it does for any host.
+- A retired host's vulnerability results stay as they were. Kaya checks it again if you reinstate it, so it keeps downloading advisories for the host's Ubuntu or Debian release. Deleting the host stops that if no other host needs them.
 - If Kaya is checking hosts for vulnerabilities, deleting waits: try again a few minutes later.
 - Restoring a backup brings back the hosts, and the retired and deleted entries, as they were when it was made. A host deleted after that returns, and you need to delete it again.
 - Removing an integration also removes its retired and deleted hosts. If you add the same server again, all of its hosts are imported.
@@ -119,6 +120,7 @@ Each update shows the version to install, how many CVEs it addresses, their seve
 ### If something goes wrong
 
 - **Debian security notices are failing.** Results are complete without them. Updates just don't show their DSA or DLA numbers until the list downloads again.
+- **Hosts are still being checked.** Kaya has newer package lists or advisories and is working through your hosts. Results may be incomplete until the message goes, usually within a minute. If Kaya is restarted meanwhile, it continues where it stopped. **Your hosts couldn't be checked** means the last attempt failed; Kaya retries by itself.
 - **A source is failing.** The settings page shows why. Kaya keeps using the last complete copy and retries by itself, waiting from 5 minutes up to 4 hours. **Update now** skips the wait.
 - **Not enough free disk space.** The first import needs about 1 GB free in Kaya's data folder while it runs.
 - **Waiting for the background worker.** Check Kaya's service logs.

@@ -210,3 +210,23 @@ def test_remediation_columns_keep_every_finding_and_its_history(database):
         engine.dispose()
     run_migration(database, "upgrade", "20261223_01")
     assert tuple(_execute(database, "SELECT exposure FROM security_findings")) == ("source",)
+
+
+def test_every_existing_host_is_matched_once_more_and_keeps_its_findings(database):
+    """20261230_02 only adds. Hosts that an interrupted run missed before the upgrade are checked too."""
+    run_migration(database, "upgrade", "20261230_01")
+    _execute(database, "INSERT INTO security_centre_sources (id, source_key, provider_key, display_name, is_enabled, validation_state, capabilities_json, "
+                       "network_scope_json, created_at, updated_at) VALUES (1, 'fixture', 'patchmon', 'Fixture', true, 'validated', '[]', '[]', '2026-01-01', '2026-01-01')")
+    _execute(database, "INSERT INTO security_inventory_subjects (id, source_id, external_id, coverage, package_count, identified_count, kernel_fixed_cves, "
+                       "kernel_open_cves, inventory_hash) VALUES (1, 1, 'minimal', 'checked', 1, 1, 0, 0, 'fixture')")
+    _execute(database, "INSERT INTO security_findings (id, subject_id, cve_id, detector, component, package_name, needs_subscription, state, reason, "
+                       "first_seen_at, last_seen_at) VALUES (5, 1, 'CVE-2026-151128', 'kaya', 'perl', 'perl-base', false, 'confirmed', 'essential', "
+                       "'2026-12-01', '2026-12-20')")
+    kept = "SELECT f.id, f.state, s.coverage, s.inventory_hash FROM security_findings f JOIN security_inventory_subjects s ON s.id = f.subject_id"
+    run_migration(database, "upgrade", "20261230_02")
+    assert bool(_execute(database, "SELECT findings_pending FROM security_inventory_subjects")[0]) is True
+    assert tuple(_execute(database, kept)) == (5, "confirmed", "checked", "fixture")
+    run_migration(database, "downgrade", "20261230_01")
+    assert tuple(_execute(database, kept)) == (5, "confirmed", "checked", "fixture")
+    run_migration(database, "upgrade", "20261230_02")
+    assert tuple(_execute(database, kept)) == (5, "confirmed", "checked", "fixture")

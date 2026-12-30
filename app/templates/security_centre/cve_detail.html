@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "security_centre/_macros.html" import chip %}
-{% from "security_centre/_vulnerabilities.html" import attribution, severity, exploited, fix_chip, versions, commands, installed_from %}
+{% from "security_centre/_vulnerabilities.html" import attribution, severity, exploited, fix_chip, versions, commands, installed_from, outdated %}
 {% set v = vulnerability %}
 {% macro external(url, label) %}<a class="inline-flex max-w-full items-center gap-1.5" href="{{ url }}" target="_blank" rel="noopener noreferrer nofollow"><span class="wrap-anywhere">{{ label }}</span>{{ icon("external-link", "size-3.5 shrink-0") }}</a>{% endmacro %}
 {% macro steps(block, keys) %}{% if block %}{{ commands({"steps": block.steps|selectattr("key", "in", keys)|list, "skipped": block.skipped}) }}{% endif %}{% endmacro %}
@@ -22,6 +22,8 @@
   </div>
 
   {% if v.is_rejected %}<div class="alert-neutral">{{ icon("info", "size-4 shrink-0") }}<div><strong>This CVE was rejected.</strong> Its number shouldn't be used, and Kaya doesn't report it against your hosts.</div></div>{% endif %}
+
+  {% if local %}{{ outdated(intelligence) }}{% endif %}
 
   {# 1 and 2: what it is, and what could happen #}
   <section class="card" aria-labelledby="cve-meaning">
