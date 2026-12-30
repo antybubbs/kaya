@@ -19,7 +19,7 @@ the maintainer on the commit that will be tagged.
 | Area | Automated | Simulated | Owner |
 | --- | --- | --- | --- |
 | New installation | Fresh database tests | `install-kaya.sh` in an empty Docker engine | [A](#a-installation-and-upgrade) |
-| Upgrade from the latest stable release | Historical upgrade tests | Unmodified `upgrade-kaya.sh`, from the public release | [A](#a-installation-and-upgrade) |
+| Upgrade from the latest stable release | Historical upgrade tests | The documented command, and the saved v0.40.1 `upgrade-kaya.sh` | [A](#a-installation-and-upgrade) |
 | Settings and data kept | Migration tests | Every table compared before and after | [A](#a-installation-and-upgrade) |
 | PostgreSQL and SQLite | Full suite with and without PostgreSQL | `phase7d` and `phase9` runtime scripts | Not needed |
 | Backup, restore and rollback | Backup tests | Documented rollback steps | [B](#b-backup-and-recovery) |

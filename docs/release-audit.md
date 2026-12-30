@@ -200,8 +200,8 @@ database or a special set-up. No test was weakened.
 
 | Check | Result |
 | --- | --- |
-| Install v0.40.1 from GitHub, then upgrade with the unmodified `upgrade-kaya.sh` | Passed. No row changed in the 133 existing tables. The saved secret, password and custom file still work |
-| Documented rollback | Passed. v0.40.1 runs, and no table differs |
+| Install v0.40.1 from GitHub, then upgrade with the unmodified `upgrade-kaya.sh` | Passed. The saved secret, password and custom file still work. The table comparison was not valid, see [below](#integrity-review-30-december-2026) |
+| Documented rollback | Passed. v0.40.1 runs. The table comparison was not valid, see [below](#integrity-review-30-december-2026) |
 | New installation with `install-kaya.sh` | Passed |
 | `phase7d`: install, SQLite upgrade, restart, outage, backup and restore | Passed |
 | `phase9`: SQLite upgrade and recovery | All 45 scenarios passed |
@@ -209,7 +209,7 @@ database or a special set-up. No test was weakened.
 | Record an RDP session, play it and export it as MP4 | Passed, with a read-only container |
 | Recordings without the kernel protection | Passed. MP4 is refused with the reason, and WebM downloads. Checked in both themes, on desktop and phone sizes |
 | Every page of an installation without integrations | 110 pages opened without an error |
-| Documented DEV upgrade with GitHub's own images, `cf2d43f` to `e4bab45`, and back | Passed on an earlier commit. No table differs |
+| Documented DEV upgrade with GitHub's own images, `cf2d43f` to `e4bab45`, and back | Passed on an earlier commit. The table comparison may not have been valid, and was not repeated for these builds |
 
 The image for v0.41.0 came from a local copy of the registry, because it is not published.
 
@@ -309,8 +309,53 @@ module. The [release notes](ReleaseNotes/RELEASE_NOTES_NEXT.md) are drafted. The
 upgrade scripts accept only stable versions, so the checklist has separate steps for the
 `-rc` build.
 
-Merge the code and documentation together. The README tells users to download
-`upgrade-kaya.sh` from `main`, which has the old version until then.
+Merge the code and documentation together, and publish the release straight afterwards. The
+README's upgrade command runs `upgrade-kaya.sh` from `main`. That script hands over to the
+newest release's own script. Until v0.41.0 is published, it stops without changing anything,
+because the v0.40.1 script is too old to hand over to.
+
+## Integrity review, 30 December 2026
+
+This covers the changes on `dev` after the results above: `17b8f24`, with the corrections
+listed here. All data was made up, and no live system was used.
+
+**Corrected**
+
+| Problem | Effect | Correction |
+| --- | --- | --- |
+| Matching noticed withdrawn CVEs only by their number | One CVE withdrawn while another was reinstated was missed. Any change in the number rechecked every host | Kaya compares the CVEs themselves, and rechecks only the hosts that they concern |
+| CodeQL alerts 84 and 85 | None. See the [register](security/FOLLOW_UPS.md#codeql-alerts) | The redirects use the stored host |
+| A saved `upgrade-kaya.sh` could be older than the release it installs | Newer checks and progress messages were missing | The documented command always uses the target version's own script |
+| The first draft of that command passed the download straight to `sudo bash` | A download ran as root without being checked | The command saves the script, compares it with GitHub's record and checks its syntax before it uses `sudo` |
+| A stable upgrade relied on tags to keep the files and the image together | A mismatch would not have been noticed | The script uses the release's exact commit, checks every file against GitHub's record of it, and refuses an image from another commit |
+| The rollback guide did not find the backup made by the v0.40.1 script | The restore step failed | The guide finds both kinds of backup |
+
+**A correction to this report.** The table comparisons above were made with a command that
+could not report a difference. They were repeated with one that does, which was confirmed by
+changing a record on purpose.
+
+| Check | Result |
+| --- | --- |
+| Full suite with PostgreSQL 16.16 | 3,539 passed, 0 failed, 20 skipped |
+| Full suite without PostgreSQL | 2,848 passed, 0 failed, 363 skipped |
+| v0.40.1 to this version, 134 tables compared by column | Only the schema version differs. Restoring the new backup, and rolling back, gave identical tables |
+| Documented upgrade from v0.40.1 in `/home/homelab`, then the documented rollback | Passed. Only records that Kaya writes while it runs differ, such as the audit log |
+| The saved v0.40.1 script, then the documented rollback and command | Passed. After the rollback every table was identical |
+| Stable to a chosen DEV build, then to the newest, with GitHub's own images | Passed |
+| Interrupted downloads, invalid settings, an unpublished commit, an older build, two upgrades at once, and a script replaced while it runs | Stopped safely, or finished correctly |
+| The final command on v0.40.1 in `/home/homelab`, as a normal user. The first download was interrupted, cut short, and altered | `sudo` was never used, according to its own log. Nothing changed |
+| The same faults in the script that the upgrade fetches next, and an image from another commit | Stopped. The altered script never ran, and Kaya was not changed |
+| The final command without faults, with `--check`, and repeated | Passed |
+| New installation, `phase7d`, and all 45 `phase9` scenarios | Passed |
+| CodeQL on this machine | 24 alerts, the earlier ones. The same scan finds 84 and 85 in `17b8f24` |
+| Retire and reinstate in a signed-in browser, both themes, desktop and phone sizes | Passed. A viewer is refused |
+| Ruff, rebuilt CSS, one migration head, links, secret scan of the changes | Passed |
+| `pip-audit` | Pillow CVE-2026-137940 only, as before |
+
+The image for v0.41.0 came from a local copy of the registry, and its scripts from this
+computer, because neither is published. The rows about the final command were run after the
+others, which used an earlier form of it. GitHub's record is not a signature. It shows that a
+file is the one in the repository, not who put it there. The assessment at the top has not changed.
 
 ## Security impact
 
