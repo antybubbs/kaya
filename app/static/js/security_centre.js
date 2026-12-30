@@ -55,6 +55,34 @@
     });
   });
 
+  // Actions menus. Without JavaScript they still open and close from their button.
+  const menus = Array.from(document.querySelectorAll("details[data-menu]"));
+  const closeMenus = (except) => menus.forEach((menu) => { if (menu !== except) menu.open = false; });
+  menus.forEach((menu) => {
+    const panel = menu.querySelector(".popover");
+    menu.addEventListener("toggle", () => {
+      if (!menu.open) return;
+      closeMenus(menu);
+      if (!menu.closest(".table-wrap")) return;
+      const button = menu.querySelector("summary").getBoundingClientRect();
+      panel.style.position = "fixed";
+      panel.style.right = `${document.documentElement.clientWidth - button.right}px`;
+      const below = button.bottom + panel.offsetHeight + 8 <= window.innerHeight;
+      panel.style.top = `${below ? button.bottom : button.top - panel.offsetHeight - 8}px`;
+    });
+  });
+  if (menus.length) {
+    document.addEventListener("click", (event) => closeMenus(event.target.closest("details[data-menu]")));
+    document.addEventListener("keydown", (event) => {
+      const open = event.key === "Escape" && menus.find((menu) => menu.open);
+      if (!open) return;
+      open.open = false;
+      open.querySelector("summary").focus();
+    });
+    window.addEventListener("scroll", () => closeMenus(), { capture: true, passive: true });
+    window.addEventListener("resize", () => closeMenus());
+  }
+
   // Copy a command shown on the page. Kaya never runs it: the text is only put on the clipboard.
   document.querySelectorAll("[data-copy-command]").forEach((button) => {
     const code = button.closest("[data-command]")?.querySelector("code");

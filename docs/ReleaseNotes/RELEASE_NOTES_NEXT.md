@@ -15,6 +15,9 @@ It is off until an administrator sets it up.
   which sends nothing about your hosts. It can download up to 800 MB.
 - **Guidance only.** Kaya shows which updates fix which CVEs and the commands to
   use. It never installs updates or runs commands on your hosts.
+- **Reinstalled a machine?** Administrators can retire its old record, which keeps the
+  evidence but takes it out of every total, or delete it. It doesn't come back at the
+  next synchronisation, and PatchMon isn't changed.
 
 If you restore a backup later, Security Centre pauses with **Needs revalidation**.
 Test each integration's connection again, then activate it. The same happens once

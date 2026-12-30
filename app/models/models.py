@@ -1088,10 +1088,28 @@ class SecurityCentrePatchMonHost(Base):
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     asset_id: Mapped[int | None] = mapped_column(ForeignKey("hardware_assets.id", ondelete="SET NULL"), nullable=True, index=True)
     mapping_state: Mapped[str] = mapped_column(String(30), default="unmatched", index=True)
+    # Set by an administrator. A retired host keeps its evidence, but imports skip it and no current figure counts it.
+    retired_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # The agent's latest check-in with PatchMon since the host was retired, if there was one.
+    reported_again_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     source = relationship("SecurityCentreSource")
     asset = relationship("HardwareAsset")
+
+
+class SecurityCentreDeletedHost(Base):
+    """A PatchMon host an administrator deleted from Kaya, so that later imports don't bring it back."""
+    __tablename__ = "security_centre_deleted_hosts"
+    __table_args__ = (UniqueConstraint("source_id", "provider_host_id", name="uq_sc_deleted_hosts_source_provider"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("security_centre_sources.id", ondelete="CASCADE"))
+    provider_host_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    # Only so that an administrator can recognise it.
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    deleted_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    reported_again_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    source = relationship("SecurityCentreSource")
 
 
 class SecurityCentrePatchMonSnapshot(Base):

@@ -31,6 +31,7 @@ from app.models.models import (
     SecurityCentreSource,
     SecurityCentreSyncState,
 )
+from app.services.security_centre_hosts import held_back, note_report
 from app.services.security_centre import (
     acquire_lease, complete_lease, release_lease, renew_lease, sync_is_requested, validate_source_origin,
 )
@@ -669,14 +670,17 @@ def sync_patchmon_source(db: Session, source_id: int, worker_id: str) -> dict[st
         if not _keep_lease(db, lease, deadline, LEASE_SECONDS, (0, len(hosts))):
             return _fenced(db, lease)
         renewed = time.monotonic()
-        rows: list[tuple[dict, list[dict]]] = []
+        # Nothing is read for retired or deleted hosts beyond the host list itself.
+        skipped = set(held_back(db, source_id))
+        rows: list[tuple[dict, list[dict] | None]] = []
         for row in hosts:
             _check_time_limit(deadline)
             if time.monotonic() - renewed >= LEASE_RENEW_SECONDS:
                 if not _keep_lease(db, lease, deadline, LEASE_SECONDS, (len(rows), len(hosts))):
                     return _fenced(db, lease)
                 renewed = time.monotonic()
-            rows.append((row, client.packages(_host_id(row))))
+            provider_id = _host_id(row)
+            rows.append((row, None if provider_id in skipped else client.packages(provider_id)))
         # The last renewal: saving has one fixed allowance and cannot extend it.
         if not _keep_lease(db, lease, deadline, SAVE_LEASE_SECONDS, (len(hosts), len(hosts))):
             return _fenced(db, lease)
@@ -687,6 +691,9 @@ def sync_patchmon_source(db: Session, source_id: int, worker_id: str) -> dict[st
         snapshot = SecurityCentrePatchMonSnapshot(source_id=source_id, status="running")
         db.add(snapshot)
         db.flush()
+        # Read again under the lock: an administrator may have retired, reinstated or deleted a host meanwhile.
+        held = held_back(db, source_id)
+        host_count = 0
         imported_provider_ids = set()
         update_counts: list[int | None] = []
         security_counts: list[int | None] = []
@@ -694,6 +701,12 @@ def sync_patchmon_source(db: Session, source_id: int, worker_id: str) -> dict[st
         for row, packages in rows:
             provider_id = _host_id(row)
             imported_provider_ids.add(provider_id)
+            if provider_id in held:
+                note_report(db, held[provider_id], row.get("last_update"))
+                continue
+            if packages is None:
+                continue  # reinstated while this import was reading; the next one has its packages
+            host_count += 1
             host = db.query(SecurityCentrePatchMonHost).filter_by(source_id=source_id, provider_host_id=provider_id).one_or_none()
             if host is None:
                 host = SecurityCentrePatchMonHost(source_id=source_id, provider_host_id=provider_id, mapping_state="unmatched")
@@ -728,7 +741,7 @@ def sync_patchmon_source(db: Session, source_id: int, worker_id: str) -> dict[st
             host.last_synced_at = now
             db.flush()
             _save_packages(db, snapshot.id, host.id, provider_id, packages)
-        snapshot.host_count = len(rows)
+        snapshot.host_count = host_count
         snapshot.outdated_count = sum(update_counts) if all(value is not None for value in update_counts) else None
         snapshot.security_update_count = sum(security_counts) if all(value is not None for value in security_counts) else None
         snapshot.up_to_date_count = sum(value is True for value in up_to_date_values) if all(value is not None for value in up_to_date_values) else None
@@ -738,6 +751,7 @@ def sync_patchmon_source(db: Session, source_id: int, worker_id: str) -> dict[st
         source.validation_error = None
         for missing in db.query(SecurityCentrePatchMonHost).filter(
             SecurityCentrePatchMonHost.source_id == source_id,
+            SecurityCentrePatchMonHost.retired_at.is_(None),
             ~SecurityCentrePatchMonHost.provider_host_id.in_(imported_provider_ids or [""]),
         ).all():
             missing.reporting_state = "stale"
@@ -753,7 +767,7 @@ def sync_patchmon_source(db: Session, source_id: int, worker_id: str) -> dict[st
         if not complete_lease(db, lease, checkpoint_cursor=str(snapshot.id)):
             return _fenced(db, lease)
         db.commit()
-        return {"status": "complete", "snapshot_id": snapshot.id, "host_count": len(rows)}
+        return {"status": "complete", "snapshot_id": snapshot.id, "host_count": host_count}
     except PatchMonError as exc:
         db.rollback()
         _record_fenced_failure(db, lease, str(exc), exc.code)

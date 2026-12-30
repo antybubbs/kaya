@@ -18,7 +18,7 @@ from app.core.csrf import csrf_context, validate_csrf_token
 from app.core.templating import templates
 from app.db.session import get_db
 from app.models.models import (
-    HardwareAsset, SecurityCentreConfiguration, SecurityCentrePatchMonHost, SecurityCentreSource, SecurityCentreSyncState,
+    HardwareAsset, SecurityCentreConfiguration, SecurityCentreDeletedHost, SecurityCentrePatchMonHost, SecurityCentreSource, SecurityCentreSyncState,
     User, UserModulePermission,
 )
 from app.routers.auth import require_admin, require_module_access, require_user
@@ -49,6 +49,7 @@ from app.services.vulnerability.views import (
     intelligence_state,
     vulnerability_overview,
 )
+from app.services.security_centre_hosts import reporting_again
 from app.services.modules import enabled_module_keys, has_module_access
 from app.services.security_centre_evidence import (
     PACKAGES_PER_PAGE,
@@ -151,6 +152,13 @@ SYNC_MESSAGES = {
     "too_soon": "This integration was synchronised less than a minute ago. Try again shortly.",
     "unavailable": "This integration isn't ready to synchronise.",
 }
+HOST_MESSAGES = {
+    "retired": {"text": "Host retired. Its evidence is kept until your retention setting removes it."},
+    "reinstated": {"text": "Host reinstated. Its evidence is out of date until the next synchronisation."},
+    "deleted": {"text": "Host and its evidence deleted. Later imports skip it."},
+    "allowed": {"text": "The next synchronisation can import this host again, as a new host without its earlier evidence."},
+    "changed": {"text": "Nothing was changed, because this host has changed since you opened the page.", "warn": True},
+}
 
 
 def _expired(source, configuration):
@@ -182,6 +190,8 @@ def _source_views(db: Session) -> list[dict[str, object]]:
 
 
 def _host_freshness(host: SecurityCentrePatchMonHost, source: SecurityCentreSource | None, configuration: SecurityCentreConfiguration, failed=False) -> tuple[bool, str]:
+    if host.retired_at is not None:
+        return False, "retired"
     if source is None or not source.is_enabled or source.validation_state != "validated":
         return False, "unavailable"
     if configuration.lifecycle_state != "active" or source.last_success_at is None:
@@ -332,12 +342,14 @@ def _live_sync(db: Session, sources, statuses: dict[int, dict[str, object]]) -> 
     }
 
 
-def _module_state(db: Session) -> dict[str, object]:
-    """Hosts, integrations and the freshness notice shared by both module pages."""
+def _module_state(db: Session, user) -> dict[str, object]:
+    """Active hosts, integrations and the freshness notice shared by both module pages. Retired hosts are kept apart."""
     configuration = get_or_create_configuration(db)
-    hosts = db.query(SecurityCentrePatchMonHost).join(SecurityCentreSource).filter(
+    imported = db.query(SecurityCentrePatchMonHost).join(SecurityCentreSource).filter(
         SecurityCentreSource.provider_key == "patchmon"
     ).all()
+    hosts = [host for host in imported if host.retired_at is None]
+    retired = [host for host in imported if host.retired_at is not None]
     _, freshness = _host_views(db, hosts, configuration)
     rows = _host_rows(hosts, freshness)
     now = datetime.utcnow()
@@ -358,7 +370,11 @@ def _module_state(db: Session) -> dict[str, object]:
     return {
         "hosts": hosts,
         "rows": rows,
+        "retired": retired,
         "page": {
+            "retired_count": len(retired),
+            "has_deleted": user.role == "admin" and db.query(SecurityCentreDeletedHost.id).first() is not None,
+            "reporting_again": reporting_again(db) if user.role == "admin" else 0,
             "integrations": integrations,
             "syncable_count": len(syncable),
             "single": syncable[0] if len(syncable) == 1 else None,
@@ -378,7 +394,7 @@ def overview(
     db: Session = Depends(get_db),
     user=Depends(require_module_page(MODULE_KEY)),
 ):
-    state = _module_state(db)
+    state = _module_state(db, user)
     rows = state["rows"]
     attention = attention_list(rows)
     return templates.TemplateResponse(
@@ -409,23 +425,30 @@ def _compliance_query(
     freshness: str = Query("", max_length=1000),
     reboot: str = Query("", max_length=1000),
     sort: str = Query("", max_length=1000),
+    view: str = Query("", max_length=1000),
 ) -> dict[str, str]:
     """Allow-list every fixed value; group and OS are checked against known hosts later."""
+    retired = view == "retired"
     return {
+        "view": "retired" if retired else "",
         "q": q.strip()[:120],
         "group": group,
         "os": os,
-        "patch": patch if patch in PATCH_FILTERS else "",
-        "freshness": freshness if freshness in FRESHNESS_STATES else "",
+        # Retired hosts have no current status to filter by.
+        "patch": patch if patch in PATCH_FILTERS and not retired else "",
+        "freshness": freshness if freshness in FRESHNESS_STATES and not retired else "",
         "reboot": "1" if reboot == "1" else "",
         "sort": sort if parse_sort(sort) else "",
     }
 
 
 def _compliance_rows(db: Session, user, state: dict[str, object], query: dict[str, str]) -> dict[str, object]:
-    """Label assets for this viewer, then filter and sort. The page and the export share this."""
-    rows = state["rows"]
-    asset_ids = {host.id: host.asset_id for host in state["hosts"] if host.asset_id is not None}
+    """Choose active or retired hosts, label assets for this viewer, then filter and sort. The page and the export share this."""
+    hosts, rows = state["hosts"], state["rows"]
+    if query["view"] == "retired":
+        hosts = state["retired"]
+        rows = _host_rows(hosts, _host_views(db, hosts, get_or_create_configuration(db))[1])
+    asset_ids = {host.id: host.asset_id for host in hosts if host.asset_id is not None}
     names = {}
     if asset_ids and has_module_access(db, user, "asset_manager"):
         names = dict(db.query(HardwareAsset.id, HardwareAsset.name).filter(HardwareAsset.id.in_(set(asset_ids.values()))))
@@ -435,8 +458,9 @@ def _compliance_rows(db: Session, user, state: dict[str, object], query: dict[st
     systems = sorted({row["os_label"] for row in rows}, key=str.casefold)
     query["group"] = query["group"] if query["group"] in groups else ""
     query["os"] = query["os"] if query["os"] in systems else ""
-    filters = {key: value for key, value in query.items() if key != "sort"}
+    filters = {key: value for key, value in query.items() if key not in ("sort", "view")}
     return {
+        "listed": len(rows),
         "groups": groups,
         "systems": systems,
         "filters": filters,
@@ -454,11 +478,12 @@ def patch_compliance(
     request: Request,
     page: str = Query("", max_length=1000),
     rows: str = Query("", max_length=1000),
+    done: str = Query("", max_length=1000),
     query: dict = Depends(_compliance_query),
     db: Session = Depends(get_db),
     user=Depends(require_module_page(MODULE_KEY)),
 ):
-    state = _module_state(db)
+    state = _module_state(db, user)
     result = _compliance_rows(db, user, state, query)
     matches = result["matches"]
     per_page = int(rows) if rows in {str(value) for value in ROWS_PER_PAGE} else DEFAULT_ROWS
@@ -480,13 +505,18 @@ def patch_compliance(
             "user": user,
             "title": "Patch Compliance",
             **state["page"],
+            "listed": result["listed"],
+            "result": HOST_MESSAGES.get(done),
+            "deleted_hosts": db.query(SecurityCentreDeletedHost).order_by(
+                SecurityCentreDeletedHost.reported_again_at.is_(None), SecurityCentreDeletedHost.deleted_at.desc(),
+            ).all() if query["view"] == "retired" and user.role == "admin" else [],
             "groups": result["groups"],
             "systems": result["systems"],
             "filters": result["filters"],
             "has_filters": any(result["filters"].values()),
             "applied": applied,
             "patch_filters": PATCH_FILTERS,
-            "freshness_filters": {key: value["label"] for key, value in FRESHNESS_DISPLAY.items()},
+            "freshness_filters": {key: FRESHNESS_DISPLAY[key]["label"] for key in FRESHNESS_STATES},
             "quick": quick_filters(state["rows"]),
             "sort": sort,
             "sort_columns": SORT_COLUMNS,
@@ -513,7 +543,7 @@ def export_patch_compliance(
     user=Depends(require_module_access(MODULE_KEY)),
 ):
     """Every host matching the current filters, with the columns this user can already see."""
-    result = _compliance_rows(db, user, _module_state(db), query)
+    result = _compliance_rows(db, user, _module_state(db, user), query)
     matches = result["matches"]
     write_audit(
         db, user, "export", "security_centre", None, client_ip(request),
@@ -546,6 +576,7 @@ def host_detail(
     updates: str = Query("", max_length=1000),
     show: str = Query("", max_length=1000),
     page: str = Query("", max_length=1000),
+    done: str = Query("", max_length=1000),
     db: Session = Depends(get_db),
     user=Depends(require_module_page(MODULE_KEY)),
 ):
@@ -613,6 +644,7 @@ def host_detail(
             "title": row["name"],
             "host": row,
             "warning": evidence_warning(row),
+            "result": HOST_MESSAGES.get(done),
             "friendly_name": host.friendly_name,
             "source_name": host.source.display_name,
             "provider_host_id": host.provider_host_id,

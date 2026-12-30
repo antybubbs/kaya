@@ -21,6 +21,29 @@ The integration consumes the documented PatchMon host and package response shape
 
 Security Centre access is a separate per-user module permission; administrator status alone does not grant module access. While the module is inactive, administrators who open it see setup guidance and other users are refused. PatchMon hosts are retained as read-only evidence. The **Overview** lists up to eight hosts that need attention: security updates first, then hosts without current evidence, then other updates. Its charts and **View all** link open the matching **Patch Compliance** filter. **Patch Compliance** lists every host in the same priority order. Search by name, hostname or IP address; filter by host group, operating system, patch status, reporting state or reboot required; and select a column heading to sort. Filters and sorting stay in place as you change page. **Export CSV** downloads every host that matches the current filters, not just the page on screen, and each export is recorded in the audit log. Asset names appear only for users with Asset Manager access; other users see **Mapped** or **Not mapped**. Unknown or stale provider data is shown as unknown or stale, not as a clean result. A host page shows its summary, security updates, other updates, installed packages and import history in separate tabs. **History** covers up to 20 recent imports that Kaya still retains. Failed imports in a row share one entry, which gives the number of attempts and a short reason. A failed import never changes the last successful evidence, and Kaya keeps only its times and reason. PatchMon supplies a package category but not the repository an update comes from. Asset Manager associations are never automatic: an administrator with Asset Manager permission must explicitly select an existing asset from the host detail page. Kaya does not install agents, change PatchMon state, or execute package updates.
 
+## Retire or delete a host
+
+When you reinstall a machine, PatchMon gives it a new record, and the old one stays in Kaya as a stale host. An administrator with Security Centre access can put the old one away. Open the **…** menu on the host's row in **Patch Compliance**, or on its page. On a phone, use the host's page.
+
+Check the **PatchMon host ID** and the last check-in first: both records can have the same name and address. Kaya never decides from a name or address that two records are the same machine.
+
+| Action | What it does |
+|---|---|
+| **Retire host** | Takes the host out of compliance totals, vulnerability counts, recommended actions and stale warnings. Its evidence and asset link are kept, and imports leave it alone. Everyone with Security Centre access can find it under **Retired hosts** |
+| **Reinstate host** | Makes a retired host active again. Its evidence is out of date until the next synchronisation |
+| **Delete permanently** | Only for retired hosts. Deletes the host, its import history, package lists, vulnerability history and asset link, after showing how much there is. Other hosts, the asset itself and PatchMon aren't changed |
+
+A deleted host doesn't come back at the next synchronisation. Kaya keeps its name and PatchMon host ID under **Deleted hosts** to skip it. **Allow import** removes that entry, so the next synchronisation can import the host as a new one.
+
+If the agent of a retired or deleted host checks in again, administrators see **Reporting again** on Overview and Patch Compliance. Kaya still doesn't import it until you reinstate it or allow it.
+
+Things to know:
+
+- Your retention setting still applies to retired hosts, so older import history expires as it does for any host.
+- If Kaya is checking hosts for vulnerabilities, deleting waits: try again a few minutes later.
+- Restoring a backup brings back the hosts, and the retired and deleted entries, as they were when it was made. A host deleted after that returns, and you need to delete it again.
+- Removing an integration also removes its retired and deleted hosts. If you add the same server again, all of its hosts are imported.
+
 ## Vulnerabilities and threat intelligence
 
 Security Centre can download public security advisories and check your packages against them. This happens inside Kaya: it downloads public files and sends nothing about your hosts or packages. Kaya reports problems but never installs updates or scans hosts.

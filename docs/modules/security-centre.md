@@ -2,7 +2,7 @@
 
 **Kaya version:** `dev`
 **Documentation version:** `dev`
-**Last inspected:** 2026-12-22
+**Last inspected:** 2026-12-30
 
 Security Centre shows patch compliance and vulnerabilities for the hosts that an
 inventory source reports, and publicly known vulnerabilities whether or not they
@@ -34,8 +34,10 @@ detail for vulnerabilities is in [Vulnerability Intelligence](vulnerability-inte
 - Mapping a host to an asset needs an administrator who also has Security Centre
   and Asset Manager access. Asset names are shown only to users with Asset Manager
   access.
+- Retiring, reinstating and deleting hosts needs an administrator who also has
+  Security Centre access.
 - Every form needs a CSRF token. Settings changes, synchronisation requests,
-  update requests, mappings, integration removal and data removal are audited.
+  update requests, mappings, host retirement and deletion, integration removal and data removal are audited.
 
 ## Pages and routes
 
@@ -50,6 +52,9 @@ detail for vulnerabilities is in [Vulnerability Intelligence](vulnerability-inte
 | `/security-centre/sync-status`, `/security-centre/intelligence/status` | GET | Module permission | Progress as JSON, in fixed wording |
 | `/security-centre/sources/{id}/sync` | POST | Module permission | Ask for a PatchMon import now |
 | `/security-centre/hosts/{id}/map` | POST | Administrator with both modules | Link a host to an asset |
+| `/security-centre/hosts/{id}/retire`, `…/reinstate` | POST | Administrator with the module | Retire a host, or make it active again |
+| `/security-centre/hosts/{id}/delete` | GET, POST | Administrator with the module | Confirm, then delete a retired host and its evidence |
+| `/security-centre/deleted-hosts/{id}/allow` | POST | Administrator with the module | Let a deleted host be imported again |
 | `/system/site-administration/security-centre` | GET, POST | Administrator | Integrations, activation, permissions, schedule and retention |
 | `…/security-centre/test`, `…/sources/{id}/enabled`, `…/sources/{id}/remove` | POST | Administrator | Test, enable or remove an integration |
 | `…/security-centre/intelligence` | POST | Administrator | Turn intelligence on or off; save sources, schedule and CVE scope |
@@ -68,6 +73,23 @@ schedule, in the background, under a lease so only one import runs at a time.
 reports them. Failed imports are kept as failures, without replacing the last
 good evidence. Data older than the retention setting (90 days by default) is
 deleted. A host's package list is stored again only when it changes.
+
+**Host retirement and deletion.** A host is identified only by its integration and
+PatchMon host ID, never by hostname or IP address. Retiring sets `retired_at`; queries
+for current figures leave those hosts out, and the totals on each CVE are worked out
+again at once. Deleting removes the host row, and the database
+removes its imports, package lists, inventory subject and findings with it. Package
+versions shared with other hosts stay until matching finds that none uses them. An
+entry in `security_centre_deleted_hosts` makes imports skip the host.
+
+Every change takes the configuration lock. An import takes the same lock before it
+saves, and only then reads which hosts are retired or deleted, so an import already
+under way can't undo a change. Deleting is refused while matching runs, and holds
+matching's row until it is saved, so a run can't start in between. The change and its
+audit entry are saved together. PatchMon is only read: Kaya doesn't ask it for a
+retired or deleted host's packages, but compares the check-in time in the host list to
+notice that one is reporting again. That is audited once
+(`security_centre_host_reporting_again`).
 
 **Vulnerability intelligence.** Off until an administrator turns it on. Kaya then
 downloads public data (CVE List, CISA known exploited list, and Ubuntu or Debian
@@ -117,7 +139,8 @@ existing results are kept unchanged until hosts are checked again.
 | `security_centre_configurations` | Lifecycle, schedule, retention, intelligence choices, and the database it last ran in | No |
 | `security_centre_sources` | Integrations, with the encrypted credential | No |
 | `security_centre_sync_states` | Import leases, progress and retry timing | No |
-| `security_centre_patchmon_hosts` | Hosts, with any asset mapping | No |
+| `security_centre_patchmon_hosts` | Hosts, with any asset mapping, and when they were retired | No |
+| `security_centre_deleted_hosts` | Name and PatchMon ID of each deleted host, so that imports skip it | No |
 | `security_centre_patchmon_snapshots` | Each import, complete or failed | No |
 | `security_centre_patchmon_host_imports` | Each host in each import, with counts | No |
 | `security_centre_patchmon_packages` | Package lists, stored once per change | No |

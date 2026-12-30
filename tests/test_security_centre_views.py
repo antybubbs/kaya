@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.icons import icon
 from app.db.session import Base
-from app.models.models import HardwareAsset, SecurityCentrePatchMonHost, SecurityCentreSource, SecurityCentreSyncState
+from app.models.models import HardwareAsset, SecurityCentrePatchMonHost, SecurityCentreSource, SecurityCentreSyncState, User
 from app.services.security_centre import get_or_create_configuration
 from app.services.security_centre_views import (
     COVERAGE_LABELS,
@@ -35,7 +35,7 @@ def _view(host_id=1, freshness="current", *, total=0, security=0, name=None, os_
         id=host_id, friendly_name=name or f"fixture-{host_id}", hostname=None, provider_host_id=str(host_id),
         ip_address="192.0.2.1", os_type=os_type, os_version="1.0" if os_type else None, agent_version=None,
         host_groups_json="[]", stats_json=json.dumps(stats), last_update_at=NOW - timedelta(minutes=5),
-        last_synced_at=NOW, asset_id=None,
+        last_synced_at=NOW, asset_id=None, retired_at=None, reported_again_at=None,
     )
     return host_view(host, freshness, NOW)
 
@@ -76,7 +76,7 @@ def test_malformed_stored_json_becomes_unknown():
     host = SimpleNamespace(
         id=1, friendly_name=None, hostname=None, provider_host_id="fixture-id", ip_address=None, os_type=None,
         os_version=None, agent_version=None, host_groups_json='{"name": "not a list"}', stats_json="not json",
-        last_update_at=None, last_synced_at=None, asset_id=7,
+        last_update_at=None, last_synced_at=None, asset_id=7, retired_at=None, reported_again_at=None,
     )
     view = host_view(host, "current", NOW)
     assert (view["name"], view["status"], view["groups"]) == ("fixture-id", "unknown", [])
@@ -173,6 +173,7 @@ def test_state_vocabulary():
         "stale": ("Stale", "chip-muted", "clock"),
         "unavailable": ("Unavailable", "chip-muted", "cloud-off"),
         "unknown": ("Unknown", "chip-muted", "circle-help"),
+        "retired": ("Retired", "chip-muted", "archive"),
     }
     assert shown(PATCH_STATUS_DISPLAY) == {
         "security": ("Security updates", "chip-bad", "shield-alert"),
@@ -213,14 +214,15 @@ def test_routes_supply_view_models_without_asset_details(monkeypatch):
                 stats_json=json.dumps({"updates_count": security, "security_updates_count": security}),
             ))
         db.flush()
-        overview = routes.overview(None, db=db, user=None)
+        viewer = User(email="viewer@example.invalid", role="user", is_active=True)
+        overview = routes.overview(None, db=db, user=viewer)
         assert overview["summary"]["coverage"] == "complete"
         assert [row["name"] for row in overview["attention"]] == ["fixture-b"]
-        rows = routes.patch_compliance(None, page="", rows="", query=dict.fromkeys(("q", "group", "os", "patch", "freshness", "reboot", "sort"), ""), db=db, user=None)["hosts"]
+        rows = routes.patch_compliance(None, page="", rows="", done="", query=dict.fromkeys(("view", "q", "group", "os", "patch", "freshness", "reboot", "sort"), ""), db=db, user=viewer)["hosts"]
         assert [row["name"] for row in rows] == ["fixture-b", "fixture-a"]
         assert "fixture-private-asset" not in repr(rows)
 
         db.add(SecurityCentreSyncState(source_id=source.id, last_error_code="provider_failure"))
         db.flush()
-        failed = routes.overview(None, db=db, user=None)["summary"]
+        failed = routes.overview(None, db=db, user=viewer)["summary"]
         assert failed["coverage"] == "unavailable" and failed["is_last_known"]

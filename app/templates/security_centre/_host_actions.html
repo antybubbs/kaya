@@ -1,0 +1,30 @@
+{# What an administrator can do with one host. The caller checks the role; every route checks it again. #}
+{% macro host_actions(csrf_token, host) %}
+<details class="sc-menu" data-menu>
+  <summary class="btn-secondary btn-sm" aria-label="Actions for {{ host.name }}">{{ icon("ellipsis", "size-4") }}</summary>
+  <div class="popover sc-menu-panel">
+    {% if host.retired_at %}
+    <form method="post" action="/security-centre/hosts/{{ host.id }}/reinstate">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="provider_host_id" value="{{ host.provider_host_id }}">
+      <button class="menu-item" type="submit">{{ icon("rotate-ccw", "size-4 shrink-0") }}Reinstate host</button>
+    </form>
+    <a class="menu-item" href="/security-centre/hosts/{{ host.id }}/delete">{{ icon("trash-2", "size-4 shrink-0 text-bad") }}Delete permanently…</a>
+    {% else %}
+    <form method="post" action="/security-centre/hosts/{{ host.id }}/retire" data-confirm-action="Retire {{ host.name }}? It leaves compliance and vulnerability figures, and its evidence is kept. You can reinstate it at any time. Nothing changes in PatchMon.">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="provider_host_id" value="{{ host.provider_host_id }}">
+      <button class="menu-item" type="submit">{{ icon("archive", "size-4 shrink-0") }}Retire host…</button>
+    </form>
+    {% endif %}
+  </div>
+</details>
+{% endmacro %}
+
+{# The result of an action, in fixed wording. #}
+{% macro host_result(message) %}
+{% if message %}<div class="{{ 'alert-warn' if message.warn else 'alert-good' }}" role="status" data-host-result>{{ icon("triangle-alert" if message.warn else "circle-check", "size-4 shrink-0") }}<div>{{ message.text }}</div></div>{% endif %}
+{% endmacro %}
+
+{# Shown to administrators only. #}
+{% macro reporting_again_notice(count) %}
+{% if count %}<div class="alert-warn" role="status" data-reporting-again>{{ icon("triangle-alert", "size-4 shrink-0") }}<div class="min-w-0 flex-1"><strong>{{ count }} retired or deleted host{{ " is" if count == 1 else "s are" }} reporting to PatchMon again.</strong> Kaya hasn't imported {{ "it" if count == 1 else "them" }}. Check whether {{ "it is" if count == 1 else "they are" }} still in use.</div><a class="btn-secondary btn-sm" href="/security-centre/patch-compliance?view=retired">Review</a></div>{% endif %}
+{% endmacro %}

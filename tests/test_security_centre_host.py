@@ -208,10 +208,10 @@ def test_asset_record_follows_permissions(imported, role, asset_access, sees_nam
     assert ("Asset details need Asset Manager access." in page) is not sees_name
 
 
-def test_mapping_is_the_only_form_that_changes_data_and_stays_audited(imported, monkeypatch):
+def test_only_mapping_and_retiring_change_data_and_mapping_stays_audited(imported, monkeypatch):
     client = imported(MIXED)
     page = _mapped(client, "admin", asset_access=True).split("<main", 1)[1].split("</main>", 1)[0]
-    assert re.findall(r'<form method="post" action="([^"]+)"', page) == [f"{URL}/map"]
+    assert re.findall(r'<form method="post" action="([^"]+)"', page) == [f"{URL}/retire", f"{URL}/map"]
     assert re.findall(r"<button[^>]*>([^<]*)</button>", page) == ["Save mapping"]
     monkeypatch.setattr(auth, "current_user", lambda *_: client.user)
     assert client.post(f"{URL}/map", data={"asset_id": 1, "csrf_token": "wrong"}).status_code != 303

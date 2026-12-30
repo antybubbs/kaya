@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "security_centre/_macros.html" import chip, count, status_bar, sync_form, sync_panel %}
+{% from "security_centre/_host_actions.html" import reporting_again_notice %}
 {% from "components/guided_empty_state.html" import guided_empty_state %}
 
 {% macro stat_card(label, icon_name, tone, bar, value, unit, percent, note) %}
@@ -34,6 +35,8 @@
   </div>
 
   {% if sync_message %}<div class="alert-info" role="status" data-sync-message>{{ icon("info", "size-4 shrink-0") }}<div>{{ sync_message }}</div></div>{% endif %}
+
+  {{ reporting_again_notice(reporting_again) }}
 
   {% if not integrations and intelligence.enabled %}
   {% include "security_centre/_vulnerability_overview.html" %}

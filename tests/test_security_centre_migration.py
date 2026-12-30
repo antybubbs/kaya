@@ -158,6 +158,29 @@ def test_host_import_summaries_are_added_without_changing_stored_packages(databa
     assert tuple(_execute(database, "SELECT COUNT(*) FROM security_centre_patchmon_host_imports")) == (3,)
 
 
+def test_host_retirement_only_adds_and_can_be_removed(database):
+    """20261230_01 leaves every host active, with its evidence, in both directions."""
+    run_migration(database, "upgrade", "20261223_01")
+    _execute(database, "INSERT INTO security_centre_sources (id, source_key, provider_key, display_name, is_enabled, validation_state, capabilities_json, "
+                       "network_scope_json, created_at, updated_at) VALUES (1, 'fixture', 'patchmon', 'Fixture', true, 'validated', '[]', '[]', '2026-01-01', '2026-01-01')")
+    _execute(database, "INSERT INTO security_centre_patchmon_hosts (id, source_id, provider_host_id, host_groups_json, system_info_json, stats_json, mapping_state, "
+                       "created_at, updated_at) VALUES (1, 1, 'host-1', '[]', '{}', '{}', 'unmatched', '2026-01-01', '2026-01-01')")
+    _execute(database, "INSERT INTO security_centre_patchmon_snapshots (id, source_id, started_at, completed_at, status, host_count) "
+                       "VALUES (1, 1, '2026-01-01', '2026-01-01', 'complete', 1)")
+    _execute(database, "INSERT INTO security_centre_patchmon_packages (snapshot_id, host_id, package_name, is_security_update, evidence_json, observed_at) "
+                       "VALUES (1, 1, 'bash', false, '{}', '2026-01-01')")
+    run_migration(database, "upgrade", "20261230_01")
+    assert tuple(_execute(database, "SELECT retired_at, reported_again_at FROM security_centre_patchmon_hosts")) == (None, None)
+    _execute(database, "UPDATE security_centre_patchmon_hosts SET retired_at = '2026-01-02'")
+    _execute(database, "INSERT INTO security_centre_deleted_hosts (source_id, provider_host_id, name, deleted_at) VALUES (1, 'host-2', 'Gone', '2026-01-02')")
+    run_migration(database, "downgrade", "20261223_01")
+    kept = "SELECT (SELECT COUNT(*) FROM security_centre_patchmon_hosts), (SELECT COUNT(*) FROM security_centre_patchmon_packages)"
+    assert tuple(_execute(database, kept)) == (1, 1)
+    run_migration(database, "upgrade", "20261230_01")
+    assert tuple(_execute(database, kept)) == (1, 1)
+    assert tuple(_execute(database, "SELECT COUNT(*) FROM security_centre_deleted_hosts")) == (0,)
+
+
 def test_remediation_columns_keep_every_finding_and_its_history(database):
     """20261223_01 only adds. Existing findings read as source-level matches until matching runs again."""
     run_migration(database, "upgrade", "20261222_01")

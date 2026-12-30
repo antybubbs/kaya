@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "security_centre/_macros.html" import chip %}
+{% from "security_centre/_host_actions.html" import host_actions, host_result %}
 {% from "security_centre/_vulnerabilities.html" import severity, exploited, fix_chip, versions, pager %}
 
 {% macro tile(icon_name, tone) %}<span class="grid size-8 shrink-0 place-items-center rounded-lg {{ tone }}">{{ icon(icon_name, "size-4") }}</span>{% endmacro %}
@@ -20,10 +21,14 @@
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2"><h1 class="page-title min-w-0 wrap-anywhere" data-nav-parent="/security-centre/patch-compliance">{{ host.name }}</h1>{{ chip(host.status_display) }}{{ chip(host.freshness_display) }}</div>
         <p class="page-desc wrap-anywhere">{% if host.hostname %}<span class="mono">{{ host.hostname }}</span>{% endif %}{% if host.ip_address %}{% if host.hostname %} · {% endif %}<span class="mono">{{ host.ip_address }}</span>{% endif %}{% if host.os_known %}{% if host.hostname or host.ip_address %} · {% endif %}{{ host.os_label }}{% endif %}{% if host.groups %}{% if host.hostname or host.ip_address or host.os_known %} · {% endif %}{{ host.groups|join(", ") }}{% endif %}</p>
       </div>
-      <span class="chip chip-muted">{{ icon("lock", "size-3") }}Read-only evidence</span>
+      <div class="flex items-center gap-2 max-sm:w-full max-sm:justify-between"><span class="chip chip-muted">{{ icon("lock", "size-3") }}Read-only evidence</span>{% if user.role == "admin" %}{{ host_actions(csrf_token, host) }}{% endif %}</div>
     </div>
   </div>
 
+  {{ host_result(result) }}
+  {% if user.role == "admin" and host.reported_again_at %}
+  <div class="alert-warn" role="status">{{ icon("triangle-alert", "size-4 shrink-0") }}<div><strong>This host is reporting to PatchMon again.</strong> Its agent checked in on {{ local_time(host.reported_again_at, "short") }}, after it was retired. If it is still in use, reinstate it.</div></div>
+  {% endif %}
   {% if warning %}
   <div class="alert-neutral" role="status">{{ icon("clock", "size-4 shrink-0") }}<div><strong>{{ warning.title }}</strong> {{ warning.detail }} The packages below are historical and must not be treated as current compliance.</div></div>
   {% endif %}

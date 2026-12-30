@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 import inspect
 import json
 
+from types import SimpleNamespace
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -337,6 +338,7 @@ def test_freshness_and_partial_totals(db, monkeypatch):
     from app.routers import security_centre as routes
     from app.models.models import SecurityCentreSyncState
 
+    viewer = SimpleNamespace(role="user")
     source = _source(db)
     config = get_or_create_configuration(db)
     config.sync_interval_seconds = 60
@@ -349,21 +351,21 @@ def test_freshness_and_partial_totals(db, monkeypatch):
     db.flush()
     monkeypatch.setattr(routes, "csrf_context", lambda _: {})
     monkeypatch.setattr(routes.templates, "TemplateResponse", lambda req, name, context: context)
-    view = routes.overview(None, db=db, user=None)
+    view = routes.overview(None, db=db, user=viewer)
     assert view["summary"]["outstanding_updates"] == 0 and view["summary"]["security_updates"] is None
     assert view["summary"]["coverage"] == "incomplete"
     assert view["integrations"][0]["health"] == "healthy"
     for state in ["overdue", "stale", None]:
         host.reporting_state = state
-        summary = routes.overview(None, db=db, user=None)["summary"]
+        summary = routes.overview(None, db=db, user=viewer)["summary"]
         assert summary["coverage"] != "complete" and summary["is_last_known"]
     host.reporting_state = "reporting"
     source.last_success_at = host.last_synced_at = now - timedelta(seconds=121)
-    view = routes.overview(None, db=db, user=None)
+    view = routes.overview(None, db=db, user=viewer)
     assert view["integrations"][0]["health"] == "stale" and view["notice"]["kind"] == "stale_source"
     source.last_success_at = host.last_synced_at = now
     db.add(SecurityCentreSyncState(source_id=source.id, last_error_code="provider_failure"))
     db.flush()
-    view = routes.overview(None, db=db, user=None)
+    view = routes.overview(None, db=db, user=viewer)
     assert view["summary"]["coverage"] == "unavailable" and view["summary"]["is_last_known"]
     assert view["integrations"][0]["health"] == "degraded" and view["notice"]["kind"] == "failed"

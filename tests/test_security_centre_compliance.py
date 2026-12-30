@@ -159,13 +159,13 @@ def test_export_covers_every_match_and_is_audited(fleet):
     assert len(entries) == 2 and "extra" not in (entries[0].detail or "")
 
 
-def test_empty_module_and_read_only_controls(site):  # noqa: F811
+def test_empty_module_and_available_controls(site):  # noqa: F811
     assert "No hosts imported yet" in _get(site)
     site.add_host("fixture-risky", 6, 5)
     page = _get(site)
     assert "alert-" not in page.split("<main", 1)[1]  # everything is current
     posts = re.findall(r'<form method="post" action="([^"]+)"', page.split("<main", 1)[1])
-    assert posts == ["/security-centre/sources/1/sync"]
+    assert sorted(posts) == ["/security-centre/hosts/1/retire", "/security-centre/sources/1/sync"]
 
 
 def test_paging_and_sort_helpers():

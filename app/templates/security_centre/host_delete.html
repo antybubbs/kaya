@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-stack">
+  <div class="grid gap-3">
+    <a class="inline-flex items-center gap-1.5 justify-self-start text-sm" href="/security-centre/hosts/{{ host.id }}">{{ icon("arrow-left", "size-4") }}{{ name }}</a>
+    <div class="min-w-0"><h1 class="page-title wrap-anywhere" data-nav-parent="/security-centre/patch-compliance">Delete {{ name }}</h1>
+    <p class="page-desc">This permanently deletes a retired host from Kaya. PatchMon isn't changed.</p></div>
+  </div>
+  {% if error %}<div class="alert-bad" role="alert">{{ icon("circle-x", "size-4 shrink-0") }}<div>{{ error }}</div></div>{% endif %}
+  <section class="card">
+    <div class="card-body grid gap-6">
+      <div>
+        <h2 class="text-sm font-semibold text-strong">Check that this is the right host</h2>
+        <dl class="kv">
+          <div><dt>Hostname</dt><dd class="mono">{{ host.hostname or "Unknown" }}</dd></div>
+          <div><dt>IP address</dt><dd class="mono">{{ host.ip_address or "Unknown" }}</dd></div>
+          <div><dt>PatchMon host ID</dt><dd class="mono text-xs">{{ host.provider_host_id }}</dd></div>
+          <div><dt>Integration</dt><dd>{{ host.source.display_name }}</dd></div>
+          <div><dt>Last agent check-in</dt><dd>{{ local_time(host.last_update_at, "daytime", "Unknown") }}</dd></div>
+          <div><dt>Retired</dt><dd>{{ local_time(host.retired_at, "daytime") }}</dd></div>
+        </dl>
+      </div>
+      {% if host.reported_again_at %}
+      <div class="alert-warn">{{ icon("triangle-alert", "size-4 shrink-0") }}<div><strong>This host is still in use.</strong> Its agent checked in with PatchMon on {{ local_time(host.reported_again_at, "short") }}, after it was retired.</div></div>
+      {% endif %}
+      {% if others %}
+      <div class="alert-info">{{ icon("info", "size-4 shrink-0") }}<div class="min-w-0"><strong>Other hosts have the same hostname.</strong> They are separate PatchMon records and won't be changed:
+        <ul class="mt-1 grid gap-0.5">{% for item in others %}<li class="wrap-anywhere"><a href="/security-centre/hosts/{{ item.id }}">{{ item.name }}</a> · <span class="mono text-xs">{{ item.provider_host_id }}</span> · {{ "retired" if item.retired else "active" }}, last check-in {{ local_time(item.last_update_at, "short", "unknown") }}</li>{% endfor %}</ul></div></div>
+      {% endif %}
+      <div class="panel-pair">
+        <div>
+          <h2 class="text-sm font-semibold text-strong">What will be deleted</h2>
+          <ul class="mt-2 grid list-disc gap-1 pl-5 text-sm">
+            <li>This host's record and its link to an asset, if it has one</li>
+            <li>Its import history: {{ evidence.imports }} import{{ "" if evidence.imports == 1 else "s" }}</li>
+            <li>Its package lists: {{ evidence.packages }} stored package record{{ "" if evidence.packages == 1 else "s" }}</li>
+            <li>Its vulnerability history: {{ evidence.findings }} result{{ "" if evidence.findings == 1 else "s" }}, with when each was first seen and resolved</li>
+          </ul>
+        </div>
+        <div>
+          <h2 class="text-sm font-semibold text-strong">What stays</h2>
+          <ul class="mt-2 grid list-disc gap-1 pl-5 text-sm">
+            <li>Every other host and its evidence</li>
+            <li>The asset itself in Asset Manager</li>
+            <li>The host's record in PatchMon</li>
+            <li>The audit log, and the host's name and PatchMon ID, so that later imports skip it</li>
+          </ul>
+        </div>
+      </div>
+      <p class="text-sm text-muted">Kaya can't undo this. Only restoring a backup made before the deletion brings the evidence back.</p>
+      <form method="post" action="/security-centre/hosts/{{ host.id }}/delete" class="grid gap-4 border-t border-line pt-5">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="provider_host_id" value="{{ host.provider_host_id }}">
+        <label class="check"><input type="checkbox" name="confirm" value="delete" required>Permanently delete this host and its evidence</label>
+        <div class="flex flex-wrap gap-2"><button class="btn-danger" type="submit">{{ icon("trash-2", "size-4") }}Delete host</button><a class="btn-secondary" href="/security-centre/hosts/{{ host.id }}">Cancel</a></div>
+      </form>
+    </div>
+  </section>
+</div>
+{% endblock %}

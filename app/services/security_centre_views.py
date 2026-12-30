@@ -29,6 +29,8 @@ FRESHNESS_DISPLAY = {
     "stale": {"label": "Stale", "chip": "chip-muted", "icon": "clock", "dot": ""},
     "unavailable": {"label": "Unavailable", "chip": "chip-muted", "icon": "cloud-off", "dot": ""},
     "unknown": {"label": "Unknown", "chip": "chip-muted", "icon": "circle-help", "dot": ""},
+    # Only in the list of retired hosts and on their pages: they are never part of a figure or filter.
+    "retired": {"label": "Retired", "chip": "chip-muted", "icon": "archive", "dot": ""},
 }
 SOURCE_DISPLAY = {
     "healthy": {"label": "Healthy", "chip": "chip-good", "icon": "circle-check"},
@@ -211,6 +213,9 @@ def host_view(host, freshness_state: str, now: datetime) -> dict[str, object]:
         "last_synced_at": host.last_synced_at,
         # The asset's name stays behind the Asset Manager permission.
         "is_mapped": host.asset_id is not None,
+        "provider_host_id": host.provider_host_id,
+        "retired_at": host.retired_at,
+        "reported_again_at": host.reported_again_at,
     }
 
 
@@ -582,6 +587,7 @@ def evidence_warning(view: dict) -> dict[str, str] | None:
         "unknown": {
             "title": "This host's evidence isn't confirmed as current.", "detail": "PatchMon didn't report a clear state.",
         },
+        "retired": {"title": "This host is retired.", "detail": f"No current figure counts it, and imports skip it. {seen}"},
     }[view["freshness"]]
 
 

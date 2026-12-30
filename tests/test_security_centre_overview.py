@@ -174,10 +174,10 @@ def test_only_the_overview_opts_out_of_the_breadcrumb_heading(site):
     assert 'hasAttribute("data-breadcrumb-skip")' in (root / "static/js/sidebar.js").read_text(encoding="utf-8")
 
 
-def test_only_the_host_page_names_its_menu_parent():
+def test_only_pages_below_a_menu_item_name_their_menu_parent():
     root = Path(__file__).resolve().parents[1] / "app"
     users = [path.name for path in (root / "templates").rglob("*.html") if "data-nav-parent" in path.read_text(encoding="utf-8")]
-    assert sorted(users) == ["cve_detail.html", "host_detail.html"]
+    assert sorted(users) == ["cve_detail.html", "host_delete.html", "host_detail.html"]
     assert "h1[data-nav-parent]" in (root / "static/js/sidebar.js").read_text(encoding="utf-8")
 
 

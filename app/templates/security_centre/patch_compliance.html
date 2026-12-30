@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "security_centre/_macros.html" import chip, count, sync_form %}
+{% from "security_centre/_host_actions.html" import host_actions, host_result, reporting_again_notice %}
 {% set path = "/security-centre/patch-compliance" %}
 
 {# Carry the applied filters, sort and page size through a GET form that changes one of them #}
@@ -17,7 +18,9 @@
 
 {% block topbar_session %}{% include "security_centre/_sync_pill.html" %}{% endblock %}
 {% block content %}
-{% set total = summary.total_hosts %}
+{% set showing_retired = applied.view == "retired" %}
+{% set total = listed %}
+{% set is_admin = user.role == "admin" %}
 <div class="page-stack">
   <div class="page-header">
     <div class="min-w-0 flex-1 basis-80">
@@ -34,14 +37,26 @@
     {% endif %}
   </div>
 
-  {% if notice.kind != "current" %}
+  {{ host_result(result) }}
+  {% if not showing_retired %}{{ reporting_again_notice(reporting_again) }}{% endif %}
+
+  {% if notice.kind != "current" and not showing_retired and (total or not retired_count) %}
   {% set last_known_note = "Counts marked * are last-known values." %}
   {% set excluded_note = "Counts marked * are last-known values." %}
   {% set incomplete_title = "Some evidence isn't current." %}
   {% include "security_centre/_notice.html" %}
   {% endif %}
 
+  {% if retired_count or has_deleted or showing_retired %}
+  <nav class="tabs" aria-label="Host records">
+    <a class="tab" href="{{ path }}"{% if not showing_retired %} aria-current="page"{% endif %}>Active hosts<span class="badge">{{ summary.total_hosts }}</span></a>
+    <a class="tab" href="{{ path }}?view=retired"{% if showing_retired %} aria-current="page"{% endif %}>Retired hosts<span class="badge">{{ retired_count }}</span></a>
+  </nav>
+  {% endif %}
+  {% if showing_retired %}<p class="text-sm text-muted">Retired hosts keep their evidence but aren't counted in compliance, vulnerabilities or recommended actions. Imports skip them, so counts are last-known values.</p>{% endif %}
+
   {% if total %}
+  {% if not showing_retired %}
   <form class="stat-grid" method="get" action="{{ path }}" role="group" aria-label="Quick status filters">
     {{ keep(["patch"]) }}
     {% for item in quick %}
@@ -54,8 +69,9 @@
     </button>
     {% endfor %}
   </form>
+  {% endif %}
 
-  <section class="card" aria-label="Hosts">
+  <section class="card" aria-label="{{ 'Retired hosts' if showing_retired else 'Hosts' }}">
     <form class="sc-toolbar" method="get" action="{{ path }}">
       {{ keep(filters) }}
       <div class="field sc-toolbar-search">
@@ -70,8 +86,10 @@
         <label class="field-label" for="sc-os">Operating system</label>
         <select id="sc-os" name="os" data-auto-submit><option value="">All systems</option>{% for name in systems %}<option{% if filters.os == name %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
       </div>
+      {% if not showing_retired %}
       {{ choice("patch", "Patch status", "All statuses", patch_filters.items()) }}
       {{ choice("freshness", "Reporting", "Any freshness", freshness_filters.items()) }}
+      {% endif %}
       <div class="flex min-h-9 flex-wrap items-center gap-3">
         <label class="check"><input id="sc-reboot" type="checkbox" name="reboot" value="1" data-auto-submit{% if filters.reboot %} checked{% endif %}>Reboot required</label>
         <noscript><button class="btn-secondary btn-sm" type="submit">Apply</button></noscript>
@@ -95,7 +113,7 @@
           {% set descending = (not sort[1]) if active else column[1] %}
           <th scope="col" class="{{ 'text-right ' if key in ['security', 'total'] }}{{ 'max-[1499px]:hidden' if key == 'asset' }}{{ 'max-[1179px]:hidden' if key == 'os' }}" aria-sort="{{ ('descending' if sort[1] else 'ascending') if active else 'none' }}"><button class="sc-sort{% if active %} is-active{% endif %}" type="submit" form="sc-sort" name="sort" value="{{ key }}{{ '-desc' if descending }}">{{ column[0] }}{{ icon(("arrow-down" if sort[1] else "arrow-up") if active else "arrow-up-down", "size-3.5") }}</button></th>
           {% endfor %}
-          <th scope="col"><span class="sr-only">Open</span></th>
+          <th scope="col"{% if is_admin %} class="sc-menu-cell"{% endif %}><span class="sr-only">{{ "Actions" if is_admin else "Open" }}</span></th>
         </tr></thead>
         <tbody>
           {% for host in hosts %}
@@ -105,9 +123,9 @@
             <td><div>{{ chip(host.status_display) }}{% if host.needs_reboot %}<span class="flex items-center gap-1 text-xs text-warn-text">{{ icon("rotate-ccw", "size-3") }}Reboot required{% if not host.is_current %}<span aria-hidden="true">*</span><span class="sr-only"> when last reported</span>{% endif %}</span>{% endif %}</div></td>
             <td class="text-right">{{ count(host, "security_updates", true) }}</td>
             <td class="text-right">{{ count(host, "total_updates") }}</td>
-            <td><div>{{ chip(host.freshness_display) }}<span class="text-xs text-muted">{{ host.last_check_in or "Check-in unknown" }}</span></div></td>
+            <td><div>{{ chip(host.freshness_display) }}<span class="text-xs text-muted">{{ host.last_check_in or "Check-in unknown" }}</span>{% if is_admin and host.reported_again_at %}<span class="flex items-center gap-1 text-xs text-warn-text">{{ icon("triangle-alert", "size-3") }}Reporting again</span>{% endif %}</div></td>
             <td class="wrap-anywhere max-[1499px]:hidden">{% if host.is_mapped %}{{ host.asset_label }}{% else %}<span class="text-muted">{{ host.asset_label }}</span>{% endif %}</td>
-            <td class="text-right text-faint">{{ icon("chevron-right", "ml-auto size-4") }}</td>
+            {% if is_admin %}<td class="sc-menu-cell">{{ host_actions(csrf_token, host) }}</td>{% else %}<td class="text-right text-faint">{{ icon("chevron-right", "ml-auto size-4") }}</td>{% endif %}
           </tr>
           {% endfor %}
         </tbody>
@@ -118,7 +136,7 @@
       <a class="sc-host-card" href="/security-centre/hosts/{{ host.id }}">
         <span class="sc-host-card-title"><span class="min-w-0 wrap-anywhere">{{ host.name }}</span>{{ chip(host.status_display) }}</span>
         <span class="sc-host-card-meta">{% if host.groups %}<span>{{ host.groups|join(", ") }}</span>{% endif %}{% if host.ip_address %}<span class="mono">{{ host.ip_address }}</span>{% endif %}<span>{{ host.os_short }}{% if host.os_codename %} ({{ host.os_codename }}){% endif %}</span></span>
-        <span class="sc-host-card-meta"><span>{{ count(host, "security_updates", true) }} security</span><span>{{ count(host, "total_updates") }} total</span>{{ chip(host.freshness_display) }}<span>{{ host.last_check_in or "Check-in unknown" }}</span>{% if host.needs_reboot %}<span class="chip chip-warn">{{ icon("rotate-ccw", "size-3") }}Reboot required{% if not host.is_current %}<span aria-hidden="true">*</span><span class="sr-only"> when last reported</span>{% endif %}</span>{% endif %}</span>
+        <span class="sc-host-card-meta"><span>{{ count(host, "security_updates", true) }} security</span><span>{{ count(host, "total_updates") }} total</span>{{ chip(host.freshness_display) }}<span>{{ host.last_check_in or "Check-in unknown" }}</span>{% if is_admin and host.reported_again_at %}<span class="chip chip-warn">{{ icon("triangle-alert", "size-3") }}Reporting again</span>{% endif %}{% if host.needs_reboot %}<span class="chip chip-warn">{{ icon("rotate-ccw", "size-3") }}Reboot required{% if not host.is_current %}<span aria-hidden="true">*</span><span class="sr-only"> when last reported</span>{% endif %}</span>{% endif %}</span>
       </a>
       {% endfor %}
     </div>
@@ -141,8 +159,27 @@
     <div class="empty border-0">{{ icon("list-filter", "size-6") }}<span class="empty-title">No hosts match these filters</span><p>{{ total }} host{{ " is" if total == 1 else "s are" }} hidden by the current filters.</p><a class="btn-secondary btn-sm" href="{{ link(q=none, group=none, os=none, patch=none, freshness=none, reboot=none) }}">Clear filters</a></div>
     {% endif %}
   </section>
+  {% elif showing_retired %}
+  <div class="empty">{{ icon("archive", "size-6") }}<span class="empty-title">No retired hosts</span><p class="max-w-lg">{% if is_admin %}Retire a host that was reinstalled or decommissioned from its actions menu. Its evidence is kept.{% else %}An administrator can retire hosts that were reinstalled or decommissioned.{% endif %}</p></div>
+  {% elif retired_count %}
+  <div class="empty">{{ icon("archive", "size-6") }}<span class="empty-title">No active hosts</span><p>Every host Kaya has imported is retired.</p></div>
   {% else %}
   <div class="empty">{{ icon("package", "size-6") }}<span class="empty-title">No hosts imported yet</span><p>Hosts appear here after the first successful PatchMon synchronisation.</p></div>
+  {% endif %}
+
+  {% if deleted_hosts %}
+  <section class="card" aria-labelledby="sc-deleted">
+    <div class="card-header"><div><h2 class="card-title" id="sc-deleted">Deleted hosts</h2><p class="card-desc">Kaya skips these PatchMon records. Their evidence is gone. Choose <strong>Allow import</strong> to bring one back as a new host.</p></div></div>
+    <ul class="divide-y divide-divider">
+      {% for item in deleted_hosts %}
+      <li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 max-sm:px-4">
+        <div class="min-w-0 flex-1 basis-60 wrap-anywhere"><strong class="text-strong">{{ item.name }}</strong><span class="block text-xs text-muted"><span class="mono">{{ item.provider_host_id }}</span> · {{ item.source.display_name }} · deleted {{ local_time(item.deleted_at, "short") }}</span></div>
+        {% if item.reported_again_at %}<span class="chip chip-warn">{{ icon("triangle-alert", "size-3") }}Reporting again, {{ local_time(item.reported_again_at, "short") }}</span>{% endif %}
+        <form method="post" action="/security-centre/deleted-hosts/{{ item.id }}/allow"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="provider_host_id" value="{{ item.provider_host_id }}"><button class="btn-secondary btn-sm" type="submit">Allow import</button></form>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
   {% endif %}
 </div>
 {% endblock %}

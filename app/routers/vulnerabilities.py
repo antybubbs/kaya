@@ -75,7 +75,8 @@ def vulnerabilities(
 ):
     state = views.intelligence_state(db)
     subjects = db.query(SecurityInventorySubject, SecurityCentrePatchMonHost).join(
-        SecurityCentrePatchMonHost, SecurityCentrePatchMonHost.id == SecurityInventorySubject.patchmon_host_id).all() if state["results_ready"] else []
+        SecurityCentrePatchMonHost, SecurityCentrePatchMonHost.id == SecurityInventorySubject.patchmon_host_id).filter(
+        SecurityCentrePatchMonHost.retired_at.is_(None)).all() if state["results_ready"] else []
     hosts = sorted(((str(subject.id), views.host_name(item, subject)) for subject, item in subjects), key=lambda entry: entry[1].casefold())
     filters = {
         "q": q.strip()[:120], "show": _one_of(show, views.VIEWS, "affected"), "severity": _one_of(severity, views.SEVERITIES),

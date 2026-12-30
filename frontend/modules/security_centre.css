@@ -63,9 +63,19 @@
   /* just above the stacked-card width, trim padding and the chevron so the table still fits */
   @media (max-width: 759px) {
     .sc-host-table :is(th, td):not(:first-child, :last-child) { @apply px-2; }
-    .sc-host-table.is-dense :is(th, td):last-child { @apply hidden; }
+    .sc-host-table.is-dense :is(th, td):last-child:not(.sc-menu-cell) { @apply hidden; }
     .sc-history-table td:last-child, .sc-history-table td:last-child > span { @apply whitespace-normal; }
   }
+
+  /* host actions. Inside a table, security_centre.js places the panel, because the table's scroll area would cut it off */
+  .sc-menu { @apply relative inline-block text-left; }
+  .sc-menu > summary { @apply list-none; }
+  .sc-menu > summary::-webkit-details-marker { display: none; }
+  .sc-menu-panel { @apply absolute right-0 top-full mt-1 w-56; }
+  .sc-menu-panel form { @apply m-0; }
+  /* table text styles outrank .menu-item, so its look is set again here */
+  .page-stack .sc-host-table .sc-menu-panel .menu-item { @apply text-sm font-normal text-fg hover:text-strong; }
+  .sc-host-table .sc-menu-cell { @apply w-px pl-1 pr-4 text-right; }
 
   /* Patch Compliance: quick filters, toolbar, sortable headers and pages */
   .sc-quick { @apply flex w-full cursor-pointer flex-col justify-start text-left hover:border-control; }

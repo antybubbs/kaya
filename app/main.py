@@ -63,6 +63,7 @@ from app.routers import (
     secret_vault,
     secure_send,
     security_centre,
+    security_centre_hosts,
     vulnerabilities,
 )
 from app.services.audit import (
@@ -558,6 +559,7 @@ app.include_router(dns_manager.router)
 app.include_router(secret_vault.router)
 app.include_router(secure_send.router)
 app.include_router(security_centre.router)
+app.include_router(security_centre_hosts.router)
 app.include_router(vulnerabilities.router)
 app.include_router(high_availability.router)
 app.include_router(ha_agent_api.router)
