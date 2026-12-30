@@ -357,6 +357,22 @@ computer, because neither is published. The rows about the final command were ru
 others, which used an earlier form of it. GitHub's record is not a signature. It shows that a
 file is the one in the repository, not who put it there. The assessment at the top has not changed.
 
+**The `kaya-upgrade` command.** The long command was replaced the same day with
+`sudo kaya-upgrade`, after a [one-time setup](deployment.md#set-up-the-upgrade-command). It
+starts the same upgrade script, which did not change. Tested on Ubuntu 24.04 with v0.40.1 in
+`/home/homelab`:
+
+| Check | Result |
+| --- | --- |
+| Setup with an interrupted, altered or missing download | `sudo` was never used |
+| Upgrade with interrupted or altered files, without a network, and with unprotected settings | Stopped. Nothing changed |
+| v0.40.1 to v0.41.0, and again | Passed. The second run changed nothing |
+| v0.40.1 to a chosen DEV build after confirmation, then `sudo kaya-upgrade` | Passed. It stayed on DEV and installed the newest build |
+| A newer version of the command, then an older one | It updated itself, and did not go back |
+
+The command itself, and v0.41.0, were served from this computer because neither is published.
+The DEV images and scripts were GitHub's own.
+
 ## Security impact
 
 - **Components:** runbook display, session recording upload and export, the MP4 converter, backup folder

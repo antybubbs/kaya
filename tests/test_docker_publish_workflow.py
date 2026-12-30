@@ -53,7 +53,7 @@ def test_only_published_releases_can_reach_the_latest_tag():
 def test_release_publish_validates_the_complete_deployment_bundle():
     validation = workflow_step("Validate release deployment bundle")
     assert "github.event_name == 'release'" in validation
-    for required_file in ("docker-compose.yml", "docker-compose.upgrade.yml", "install-kaya.sh", "upgrade-kaya.sh"):
+    for required_file in ("docker-compose.yml", "docker-compose.upgrade.yml", "install-kaya.sh", "upgrade-kaya.sh", "kaya-launcher.sh"):
         assert f"test -f {required_file}" in validation
     assert "! grep -Eq 'KAYA_VERSION:-v[0-9]' docker-compose.yml docker-compose.upgrade.yml" in validation
     assert "docker compose -f docker-compose.yml config --quiet" in validation

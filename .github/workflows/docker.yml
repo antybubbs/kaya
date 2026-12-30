@@ -121,6 +121,7 @@ jobs:
           test -f docker-compose.upgrade.yml
           test -f install-kaya.sh
           test -f upgrade-kaya.sh
+          test -f kaya-launcher.sh
           ! grep -Eq 'KAYA_VERSION:-v[0-9]' docker-compose.yml docker-compose.upgrade.yml
           docker compose -f docker-compose.yml config --quiet
           docker compose -f docker-compose.yml -f docker-compose.upgrade.yml config --quiet

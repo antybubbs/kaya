@@ -19,7 +19,7 @@ the maintainer on the commit that will be tagged.
 | Area | Automated | Simulated | Owner |
 | --- | --- | --- | --- |
 | New installation | Fresh database tests | `install-kaya.sh` in an empty Docker engine | [A](#a-installation-and-upgrade) |
-| Upgrade from the latest stable release | Historical upgrade tests | The documented command, and the saved v0.40.1 `upgrade-kaya.sh` | [A](#a-installation-and-upgrade) |
+| Upgrade from the latest stable release | Historical upgrade tests | `sudo kaya-upgrade` after its one-time setup, and the saved v0.40.1 `upgrade-kaya.sh` | [A](#a-installation-and-upgrade) |
 | Settings and data kept | Migration tests | Every table compared before and after | [A](#a-installation-and-upgrade) |
 | PostgreSQL and SQLite | Full suite with and without PostgreSQL | `phase7d` and `phase9` runtime scripts | Not needed |
 | Backup, restore and rollback | Backup tests | Documented rollback steps | [B](#b-backup-and-recovery) |
@@ -74,14 +74,28 @@ repeat steps 1, 4 and 7 with the real scripts before you upgrade production.
 | 1. Install the candidate on the empty host | All containers are healthy and `/setup` opens |
 | 2. Create the first administrator, sign out and sign in | Sign-in works and the setup page is closed |
 | 3. On the copy, write down the number of assets, IP addresses, runbooks and users | |
-| 4. Upgrade the copy | All containers are healthy, and About Kaya shows the new version or commit |
+| 4. On the copy, do the [one-time setup](deployment.md#set-up-the-upgrade-command) and upgrade with `sudo kaya-upgrade` (add `--dev` for a DEV build) | It names the right folder and target. Progress and elapsed time stay visible. All containers are healthy, and About Kaya shows the new version or commit |
 | 5. Run `docker compose ps`, if you use the Flow Collector | Every Kaya container has the same image, and flow data still arrives |
 | 6. Run the same upgrade command again | It says that nothing needs to change, and nothing restarts |
 | 7. Compare the numbers from step 3 | They are the same |
 | 8. Open a saved secret and a runbook with images. Sign in with two-factor | All work without entering anything again |
 | 9. Roll back with the [documented steps](deployment.md#roll-back-or-recover) | v0.40.1 runs with the data from step 3 |
 
-**Fail:** any missing record, a saved secret that does not open, or a rollback that needs an
+**The upgrade command.** These are
+[mandatory](../Kaya_Engineering_Standards/standards/GIT_AND_RELEASE_STANDARD.md#installation-and-upgrades)
+for every release. Run them on the copy, and record each result:
+
+| Step | Expected result |
+| --- | --- |
+| 10. Run `sudo kaya-upgrade --check` before step 4 | It names the target and changes nothing |
+| 11. Disconnect the copy from the internet and run `sudo kaya-upgrade` | It says why it stopped. No older script runs, and nothing changes |
+| 12. Run `sudo kaya-upgrade` on a DEV installation | It says that it stays on DEV |
+| 13. Run `sudo kaya-upgrade --dev --commit SHA` for one published build | Exactly that build is installed |
+| 14. If this release changes `kaya-launcher.sh`, start from the previous version of the command | It updates itself and then finishes the upgrade |
+| 15. Run `ls -l /usr/local/sbin/kaya-upgrade /etc/kaya-upgrade.conf` | Both belong to root, and only root can write to them |
+| 16. Run `tests/test_managed_upgrade.py` on the release commit, on Linux | All tests pass |
+
+**Fail:** a deviation from the mandatory upgrade process, any missing record, a saved secret that does not open, or a rollback that needs an
 undocumented step.
 
 ### B. Backup and recovery

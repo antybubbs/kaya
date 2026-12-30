@@ -42,12 +42,15 @@ for word in "$@"; do
 done
 test -z "${CALLS:-}" || echo "$url" >> "$CALLS"
 id() { { printf 'blob %s\0' "$(wc -c < "$1")"; cat "$1"; } | sha1sum | cut -c1-40; }
-script="$SOURCE/upgrade-kaya.sh"; file="$SOURCE/$(basename "$url")"
+file="$SOURCE/$(basename "$url")"
 case "$url" in
   */releases/latest) kind=latest;;
   */commits/tags/*) kind=commit;;
-  */git/trees/* | */contents/*) kind=record;;
-  *) kind=file; case "$url" in */git/blobs/*) file="$script";; esac;;
+  */git/trees/*) kind=record;;
+  */git/blobs/*)
+    kind=file
+    for f in "$SOURCE"/*.sh; do test "$(id "$f")" != "$(basename "$url")" || file="$f"; done;;
+  *) kind=file;;
 esac
 case "${FAULT:-}" in "$kind "*) eval "${FAULT#* }";; esac
 case "$url" in
@@ -59,7 +62,6 @@ case "$url" in
       test ! -f "$f" || rows="$rows, {\"path\": \"$(basename "$f")\", \"sha\": \"$(id "$f")\"}"
     done
     echo "{\"tree\": [${rows#, }]}";;
-  */contents/*) echo "{\"sha\": \"$(id "$script")\"}";;
   *) cp "$file" "$out";;
 esac
 """
@@ -774,7 +776,9 @@ def test_refusals_come_before_any_script_is_downloaded(tmp_path):
 
 
 @linux
-@pytest.mark.parametrize("name", ["upgrade-kaya.sh", "install-kaya.sh"])
+@pytest.mark.parametrize(
+    "name", ["upgrade-kaya.sh", "install-kaya.sh", "kaya-launcher.sh"]
+)
 def test_an_incomplete_script_runs_nothing(tmp_path, name):
     """A second safeguard: the installer is piped, and a file could be cut short."""
     text = (ROOT / name).read_text(encoding="utf-8")
@@ -796,43 +800,75 @@ def test_an_incomplete_script_runs_nothing(tmp_path, name):
         assert "syntax error" in result.stderr or "unexpected EOF" in result.stderr
 
 
-def upgrade_block(path, ref="main"):
-    """The upgrade procedure, exactly as a user copies it from a document."""
+LAUNCHER = (ROOT / "kaya-launcher.sh").read_text(encoding="utf-8")
+# When you change kaya-launcher.sh, raise its VERSION and add a line here. Installed
+# copies update themselves only when the version goes up. Never change a published line.
+LAUNCHER_VERSIONS = {
+    1: "670b78dfbd8c8a882db3417224b232f77940cad2061de60db8c4cf231f7a806d",
+}
+
+
+def test_a_changed_launcher_gets_a_new_version():
+    version = int(re.search(r"(?m)^VERSION=(\d+)$", LAUNCHER)[1])
+    assert version == max(LAUNCHER_VERSIONS)
+    digest = hashlib.sha256(LAUNCHER.encode()).hexdigest()
+    assert LAUNCHER_VERSIONS[version] == digest
+
+
+def test_the_launcher_is_not_a_second_upgrade_engine():
+    code = "\n".join(x for x in LAUNCHER.splitlines() if not x.lstrip().startswith("#"))
+    for word in (
+        "compose ",
+        "docker pull",
+        "pg_dump",
+        "postgres:",
+        "ghcr.io",
+        "migrat",
+    ):
+        assert word not in code, word
+
+
+def setup_block(path, ref="main"):
+    """The one-time setup, exactly as a user copies it from a document."""
     text = (ROOT / path).read_text(encoding="utf-8")
     blocks = re.findall(r"```bash\n(\(\n.*?\n\)\n)```", text, re.S)
-    found = [block for block in blocks if f"upgrade-kaya.sh?ref={ref}" in block]
+    found = [block for block in blocks if f"/{ref}/kaya-launcher.sh" in block]
     assert len(found) == 1, path
     return found[0]
 
 
-def test_documents_use_the_same_upgrade_command():
-    """Users copy it from any of these. None may pipe a download into a shell as root."""
-    block = upgrade_block("README.md")
+def test_documents_use_the_mandatory_upgrade_command():
+    block = setup_block("README.md")
+    digest = hashlib.sha256(LAUNCHER.encode()).hexdigest()
+    assert f'echo "{digest}  kaya-launcher.sh" | sha256sum -c' in block
+    assert setup_block("docs/deployment.md") == block
+    dev = block.replace("/main/", "/dev/")
+    assert setup_block("docs/deployment.md", "dev") == dev
+    standard = "Kaya_Engineering_Standards/standards/GIT_AND_RELEASE_STANDARD.md"
+    for path in ("docs/deployment.md", standard):
+        text = (ROOT / path).read_text(encoding="utf-8")
+        for options in ("", " --dev", " --check", " --dev --commit SHA"):
+            assert f"`sudo kaya-upgrade{options}`" in text, (path, options)
     guides = ["README.md", "docs/deployment.md"]
     for path in guides + sorted((ROOT / "docs/ReleaseNotes").glob("*_NEXT.md")):
         text = (ROOT / path).read_text(encoding="utf-8")
-        assert upgrade_block(path) == block, path
-        assert "-o upgrade-kaya.sh" not in text and "./upgrade-kaya.sh" not in text
+        assert "```bash\nsudo kaya-upgrade\n```" in text, path
+        assert (
+            "raw.githubusercontent.com/antybubbs/kaya/main/upgrade-kaya.sh" not in text
+        )
         assert not re.search(r"\|[\s\\]*sudo\b[^\n]*\bbash\b", text), path
-    dev = block.replace("ref=main", "ref=dev").replace(
-        'bash "$file"', 'bash "$file" --dev'
-    )
-    assert upgrade_block("docs/deployment.md", "dev") == dev
 
 
-def run_block(tmp_path, block, fault="", script=None):
-    """Paste a documented block. The stand-in sudo records every use, then runs it."""
-    source, temporary = tmp_path / "source", tmp_path / "tmp"
-    for path in (source, temporary, tmp_path / "bin"):
-        path.mkdir()
-    target = '#!/bin/bash\nset -e\necho RUN $APP_DIR $* >> "$RAN"\n'
-    (source / "upgrade-kaya.sh").write_text(target if script is None else script)
-    sudo = 'echo sudo >> "$RAN"; env "$@"'
-    for tool, body in {"curl": CURL, "sudo": sudo}.items():
-        (tmp_path / "bin" / tool).write_text("#!/bin/bash\n" + body + "\n")
-        (tmp_path / "bin" / tool).chmod(0o700)
+def run_setup(tmp_path, block, fault=""):
+    """Paste the setup. The stand-in sudo records what it was asked to run."""
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "tmp").mkdir()
     ran = tmp_path / "ran"
     ran.write_text("")
+    curl = CURL.replace("out=/dev/stdout", "out=kaya-launcher.sh")
+    for tool, body in {"curl": curl, "sudo": 'echo "$*" >> "$RAN"'}.items():
+        (tmp_path / "bin" / tool).write_text("#!/bin/bash\n" + body + "\n")
+        (tmp_path / "bin" / tool).chmod(0o700)
     result = subprocess.run(
         ["bash"],
         input=block,
@@ -840,47 +876,250 @@ def run_block(tmp_path, block, fault="", script=None):
         capture_output=True,
         text=True,
         env=dict(
-            SOURCE=str(source),
+            SOURCE=str(ROOT),
             FAULT=fault,
             RAN=str(ran),
-            TMPDIR=str(temporary),
+            TMPDIR=str(tmp_path / "tmp"),
             PATH=f"{tmp_path / 'bin'}:{os.environ['PATH']}",
         ),
     )
-    assert not list(temporary.iterdir()), "a temporary file was left behind"
     return result, ran.read_text()
 
 
 @linux
 @pytest.mark.parametrize("ref", ["main", "dev"])
-def test_the_documented_block_runs_a_checked_script(tmp_path, ref):
-    result, ran = run_block(tmp_path, upgrade_block("docs/deployment.md", ref))
+def test_the_documented_setup_runs_the_checked_launcher(tmp_path, ref):
+    result, ran = run_setup(tmp_path, setup_block("docs/deployment.md", ref))
     assert result.returncode == 0, result.stderr
-    assert ran == "sudo\nRUN /opt/kaya" + (" --dev" if ref == "dev" else "") + "\n"
+    assert ran == "bash kaya-launcher.sh --setup\n"
 
 
 @linux
-@pytest.mark.parametrize("ref", ["main", "dev"])
-@pytest.mark.parametrize("fault", FAULTS.values(), ids=FAULTS)
-def test_the_documented_block_never_uses_sudo_after_a_failure(tmp_path, ref, fault):
-    block = upgrade_block("docs/deployment.md", ref)
-    result, ran = run_block(tmp_path, block, fault)
-    assert result.returncode != 0 and result.stderr
-    assert ran == ""
-
-
-@linux
-def test_the_documented_block_refuses_a_script_with_broken_syntax(tmp_path):
-    """Published like this, so GitHub's record matches."""
-    block = upgrade_block("README.md")
-    result, ran = run_block(tmp_path, block, script="echo RUN\nif true; then\n")
+@pytest.mark.parametrize("name", [n for n in FAULTS if n.startswith("file")])
+def test_the_documented_setup_never_uses_sudo_after_a_failure(tmp_path, name):
+    result, ran = run_setup(tmp_path, setup_block("README.md"), FAULTS[name])
     assert result.returncode != 0 and ran == ""
 
 
 @linux
-@pytest.mark.parametrize("lines", range(1, 13))
-def test_an_incompletely_pasted_block_runs_nothing(tmp_path, lines):
-    block = upgrade_block("README.md").splitlines(keepends=True)
-    assert len(block) == 13
-    _, ran = run_block(tmp_path, "".join(block[:lines]))
-    assert ran == ""
+@pytest.mark.parametrize("lines", range(1, 6))
+def test_an_incompletely_pasted_setup_runs_nothing(tmp_path, lines):
+    block = setup_block("README.md").splitlines(keepends=True)
+    assert len(block) == 6
+    assert run_setup(tmp_path, "".join(block[:lines]))[1] == ""
+
+
+class Host:
+    """A stand-in server: the real launcher, with its two system folders moved."""
+
+    def __init__(self, tmp_path, env="KAYA_VERSION=v1.0.0\n", folder="home/homelab"):
+        self.root = tmp_path
+        self.kaya, self.source = tmp_path / folder, tmp_path / "source"
+        for path in ("sbin", "etc", "bin", "tmp", "source", folder):
+            (tmp_path / path).mkdir(parents=True)
+        (self.kaya / "docker-compose.yml").write_text("services: {}\n")
+        (self.kaya / ".env").write_text(env)
+        self.command = tmp_path / "sbin/kaya-upgrade"
+        self.config = tmp_path / "etc/kaya-upgrade.conf"
+        self.publish(1)
+        (self.source / "upgrade-kaya.sh").write_text(
+            "#!/usr/bin/env bash\nset -e\n"
+            'echo "TARGET $* folder=$APP_DIR" | tee -a "$RAN"\nexit 7\n'
+        )
+        real = shutil.which("stat")
+        for tool, body in {
+            "curl": CURL,
+            "id": "echo ${FAKE_UID:-0}",
+            # Files made by this test belong to the user that runs it.
+            "stat": f'{real} "$@" | sed "s/^$({shutil.which("id")} -u) /${{OWNER:-0}} /"',
+            "docker": f'test -n "${{NO_KAYA:-}}" && exit 1; echo "{self.kaya}"',
+        }.items():
+            (tmp_path / "bin" / tool).write_text("#!/bin/bash\n" + body + "\n")
+            (tmp_path / "bin" / tool).chmod(0o700)
+
+    def publish(self, version, extra=""):
+        text = LAUNCHER.replace("/usr/local/sbin", str(self.root / "sbin"))
+        text = text.replace("/etc/", f"{self.root}/etc/")
+        text = re.sub(r"(?m)^VERSION=.*$", f"VERSION={version}{extra}", text)
+        (self.source / "kaya-launcher.sh").write_text(text)
+
+    def run(self, *arguments, script=None, fault="", **env):
+        (self.root / "ran").write_text("")
+        (self.root / "calls").write_text("")
+        result = subprocess.run(
+            ["bash", str(script or self.command), *arguments],
+            cwd=self.root,
+            umask=0o002,
+            capture_output=True,
+            text=True,
+            env=dict(
+                SOURCE=str(self.source),
+                RAN=str(self.root / "ran"),
+                CALLS=str(self.root / "calls"),
+                FAULT=fault,
+                TMPDIR=str(self.root / "tmp"),
+                PATH=f"{self.root / 'bin'}:{os.environ['PATH']}",
+                **env,
+            ),
+        )
+        assert not list((self.root / "tmp").iterdir()), "temporary files were left"
+        assert not list(self.root.glob("*/kaya-upgrade*.[0-9]*")), (
+            "a partial file was left"
+        )
+        return result, (self.root / "ran").read_text()
+
+    def setup(self, *folder, **env):
+        return self.run(
+            "--setup", *folder, script=self.source / "kaya-launcher.sh", **env
+        )[0]
+
+
+@linux
+@pytest.mark.parametrize("folder", ["opt/kaya", "home/homelab", "my kaya"])
+def test_setup_remembers_the_folder_and_protects_its_files(tmp_path, folder):
+    host = Host(tmp_path, folder=folder)
+    # Found through the running container, or named.
+    for arguments in ([], [str(host.kaya)], [str(host.kaya) + "/."]):
+        result = host.setup(*arguments)
+        assert result.returncode == 0 and str(host.kaya) in result.stdout, result.stderr
+        assert host.config.read_text().endswith(f"\nAPP_DIR={host.kaya}\n")
+        assert host.command.stat().st_mode & 0o777 == 0o755
+        assert host.config.stat().st_mode & 0o777 == 0o644
+    assert f"folder={host.kaya}\n" in host.run()[1]
+
+
+@linux
+def test_setup_refuses_a_wrong_folder_and_ordinary_users(tmp_path):
+    host = Host(tmp_path)
+    assert "no Kaya installation" in host.setup(str(tmp_path / "tmp")).stderr
+    assert "Could not find Kaya" in host.setup(NO_KAYA="1").stderr
+    assert "sudo" in host.setup(FAKE_UID="1000").stderr
+    assert not host.command.exists() and not host.config.exists()
+
+
+@linux
+@pytest.mark.parametrize(
+    ("installed", "arguments", "branch", "passed"),
+    [
+        ("v1.0.0", [], "main", ""),
+        ("v1.0.0", ["--check"], "main", "--check"),
+        ("v1.0.0", ["v1.0.1"], "main", "v1.0.1"),
+        ("v1.0.0", ["--dev"], "dev", "--dev"),
+        ("dev", [], "dev", "--dev"),
+        ("dev", ["--check"], "dev", "--dev --check"),
+        ("dev", ["--dev"], "dev", "--dev"),
+        ("dev", ["--dev", "--commit", "a" * 12], "dev", "--dev --commit " + "a" * 12),
+        # Only a named release moves DEV to stable. The upgrade script asks first.
+        ("dev", ["v1.0.1"], "main", "v1.0.1"),
+    ],
+)
+def test_the_command_starts_the_newest_suitable_script(
+    tmp_path, installed, arguments, branch, passed
+):
+    host = Host(tmp_path, env=f"KAYA_VERSION={installed}\n")
+    host.setup()
+    result, ran = host.run(*arguments)
+    # The upgrade script's own result is the result.
+    assert result.returncode == 7, result.stderr
+    assert ran == f"TARGET {passed} folder={host.kaya}\n"
+    assert (
+        (host.root / "calls").read_text().splitlines()[0].endswith(f"/trees/{branch}")
+    )
+    stays = installed == "dev" and not {"--dev", "v1.0.1"} & set(arguments)
+    assert ("stays on DEV" in result.stdout) == stays
+    assert "OK    Downloaded and checked (" in result.stdout
+
+
+@linux
+@pytest.mark.parametrize("fault", FAULTS.values(), ids=FAULTS)
+@pytest.mark.parametrize("newer", [False, True])
+def test_a_failed_download_never_runs_anything(tmp_path, fault, newer):
+    host = Host(tmp_path)
+    host.setup()
+    if newer:
+        host.publish(2)
+    before = host.command.read_bytes()
+    result, ran = host.run(fault=fault)
+    assert result.returncode == 1 and ran == ""
+    assert "Kaya upgrade failed:" in result.stderr
+    assert "Nothing was changed." in result.stderr
+    assert host.command.read_bytes() == before
+
+
+@linux
+@pytest.mark.parametrize("name", ["upgrade-kaya.sh", "kaya-launcher.sh"])
+def test_a_published_file_with_broken_syntax_or_missing_never_runs(tmp_path, name):
+    host = Host(tmp_path)
+    host.setup()
+    (host.source / name).write_text("echo TARGET\nif true; then\n")
+    result, ran = host.run()
+    assert "is damaged" in result.stderr and ran == ""
+    (host.source / name).unlink()
+    result, ran = host.run()
+    assert "does not support this command yet" in result.stderr and ran == ""
+
+
+@linux
+def test_the_command_updates_itself_and_never_goes_back(tmp_path):
+    host = Host(tmp_path)
+    host.setup()
+    host.publish(2, '; echo "SECOND VERSION"')
+    old = host.command.read_bytes()
+    # The published version line must be a plain number.
+    result, ran = host.run()
+    assert "is damaged" in result.stderr and ran == ""
+    host.publish(2)
+    result, ran = host.run("--check")
+    assert "newer kaya-upgrade command is available" in result.stdout
+    assert host.command.read_bytes() == old and ran.startswith("TARGET --check")
+    result, ran = host.run()
+    assert "Updated the kaya-upgrade command" in result.stdout, result.stderr
+    assert ran == f"TARGET  folder={host.kaya}\n"
+    new = host.command.read_bytes()
+    assert new == (host.source / "kaya-launcher.sh").read_bytes() != old
+    assert host.command.stat().st_mode & 0o777 == 0o755
+    host.publish(1)
+    result, ran = host.run()
+    assert ran and "Updated" not in result.stdout
+    assert host.command.read_bytes() == new
+
+
+@linux
+def test_the_command_refuses_unprotected_or_missing_files(tmp_path):
+    host = Host(tmp_path)
+    assert (
+        "one-time setup" in host.run(script=host.source / "kaya-launcher.sh")[0].stderr
+    )
+    host.setup()
+    assert "does not belong to root" in host.run(OWNER="1000")[0].stderr
+    assert "Start this command with sudo" in host.run(FAKE_UID="1000")[0].stderr
+    for path, mode in (
+        (host.config, 0o664),
+        (host.config, 0o646),
+        (host.command, 0o775),
+    ):
+        right = path.stat().st_mode & 0o777
+        path.chmod(mode)
+        result, ran = host.run()
+        assert "other users can change it" in result.stderr and ran == ""
+        path.chmod(right)
+    moved = tmp_path / "moved.conf"
+    host.config.rename(moved)
+    host.config.symlink_to(moved)
+    assert "other users can change it" in host.run()[0].stderr
+    host.config.unlink()
+    # The settings are read, never run.
+    host.config.write_text('APP_DIR=$(touch "$RAN.hacked")\n')
+    result, ran = host.run()
+    assert "is not in" in result.stderr and ran == ""
+    assert not (tmp_path / "ran.hacked").exists()
+
+
+@linux
+def test_slow_downloads_show_that_they_are_still_running(tmp_path):
+    host = Host(tmp_path)
+    host.setup()
+    (tmp_path / "bin/sleep").write_text("#!/bin/bash\nexec /bin/sleep 0.1\n")
+    (tmp_path / "bin/sleep").chmod(0o700)
+    result, _ = host.run(fault="record /usr/bin/env -i /bin/sleep 0.5")
+    assert re.search(r"WAIT  Still working after \d+s: Getting Kaya", result.stdout)

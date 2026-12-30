@@ -233,8 +233,8 @@ The entrypoint:
 
 ## Installation and upgrade
 
-For a new installation, use the [installer](#new-installation). To upgrade, use the
-upgrade script. Kaya still runs on standard Docker Compose, but you do not need to
+For a new installation, use the [installer](#new-installation). To upgrade, use
+`sudo kaya-upgrade`. Kaya still runs on standard Docker Compose, but you do not need to
 download or edit Compose files or image versions yourself.
 
 | Installation | Follow |
@@ -251,66 +251,69 @@ destroy the database.
 On the server that runs Kaya:
 
 ```bash
+sudo kaya-upgrade
+```
+
+That is the whole upgrade. If the command is not found, do the
+[one-time setup](#set-up-the-upgrade-command) first.
+
+| Command | Result |
+| --- | --- |
+| `sudo kaya-upgrade` | Upgrades to the latest stable release. A DEV installation gets the latest DEV build instead |
+| `sudo kaya-upgrade --check` | Shows what would happen, and changes nothing |
+| `sudo kaya-upgrade vX.Y.Z` | Upgrades to one release, from v0.41.0 |
+| `sudo kaya-upgrade --dev` | Upgrades to the latest [DEV build](#upgrade-a-dev-installation) |
+| `sudo kaya-upgrade --dev --commit SHA` | Upgrades to one DEV build |
+
+#### Set up the upgrade command
+
+Do this once on each server. Copy the whole block:
+
+```bash
 (
-  set -e
-  api=https://api.github.com/repos/antybubbs/kaya
-  file="$(mktemp)"; trap 'rm -f "$file"' EXIT
-  get() { curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 "$@"; }
-  record="$(get "$api/contents/upgrade-kaya.sh?ref=main")"
-  id="$(printf '%s' "$record" | python3 -c 'import json, sys; print(json.load(sys.stdin)["sha"])')"
-  get -H 'Accept: application/vnd.github.raw+json' "$api/git/blobs/$id" -o "$file"
-  [ "$({ printf 'blob %s\0' "$(wc -c < "$file")"; cat "$file"; } | sha1sum | cut -d ' ' -f 1)" = "$id" ] ||
-    { echo "The download does not match GitHub's record. Nothing was run." >&2; exit 1; }
-  bash -n "$file"
-  sudo APP_DIR=/opt/kaya bash "$file"
+  cd "$(mktemp -d)" &&
+  curl -fsSLO --proto '=https' --tlsv1.2 https://raw.githubusercontent.com/antybubbs/kaya/main/kaya-launcher.sh &&
+  echo "670b78dfbd8c8a882db3417224b232f77940cad2061de60db8c4cf231f7a806d  kaya-launcher.sh" | sha256sum -c - &&
+  sudo bash kaya-launcher.sh --setup
 )
 ```
 
-Copy the whole block, from `(` to `)`. That is the whole upgrade. `/opt/kaya` is the standard
-folder. If yours differs, find it with this command, and use it as `APP_DIR` in the `sudo`
-line:
+It finds the folder of your running Kaya. If it cannot, or if you want to choose, add the
+folder: `--setup /home/homelab`. Use the same option if you move Kaya later:
+`sudo kaya-upgrade --setup /new/folder`.
 
-```bash
-docker inspect kaya --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}'
-```
+- **What it installs:** the command `/usr/local/sbin/kaya-upgrade`, and
+  `/etc/kaya-upgrade.conf` with Kaya's folder. Both belong to root, and only root can change
+  them. If other users can, the command refuses to run.
+- **How it is checked:** `sudo` runs the download only if it matches the SHA-256 shown here.
+  A partly downloaded or changed file does not match.
+- **To remove it:** `sudo rm /usr/local/sbin/kaya-upgrade /etc/kaya-upgrade.conf`. Kaya
+  itself is not affected.
 
-| To | Add to the end of the `sudo` line |
-| --- | --- |
-| See what would happen, without changing anything | `--check` |
-| Choose one release | `vX.Y.Z` |
+You can delete a saved copy of `upgrade-kaya.sh`. Do not use it any more.
 
-For example, this `sudo` line checks an installation in `/home/homelab` without changing it:
+#### What happens when you run it
 
-```bash
-  sudo APP_DIR=/home/homelab bash "$file" --check
-```
+The command contains no upgrade steps. Every time, before it changes anything, it:
 
-**How the download is checked.** The block saves the complete script in a temporary file as
-your own user, and runs nothing from it yet. It uses `sudo` only after all of these succeed:
+1. Downloads the newest version of itself and of Kaya's upgrade script to a temporary folder.
+2. Compares both with GitHub's record of the Kaya repository. The record holds a hash of each
+   file, so a damaged, incomplete or changed file does not match. It also checks that Bash can
+   read them. That finds broken syntax only.
+3. Installs the newer version of itself, if there is one. With `--check` it only tells you.
+4. Starts the upgrade script. That finds the commit of the target version, and hands over to
+   that commit's own script. It checks the script and the Compose files in the same way, and
+   refuses a Kaya image that was built from another commit.
 
-1. The download finished without an error.
-2. The file has the same Git ID as in GitHub's record of the Kaya repository. The ID is a
-   hash of the contents, so a damaged or incomplete file does not match.
-3. Bash can read the whole script. This finds broken syntax only. It does not show that a
-   file is genuine.
-
-The started script then finds the commit of the target version. It downloads that commit's
-own upgrade script and Compose files, checks them against GitHub's record in the same way,
-and hands over to that script. A Kaya image that was built from another commit is refused.
-If any check fails, it stops before it changes your installation. There is no fallback, and
-the temporary file is removed.
+If a download or check fails, it stops. It never falls back to an older script.
 
 These checks trust GitHub, HTTPS and the Kaya repository. The scripts are not signed, so the
 checks cannot detect a change made by someone who controls the repository.
 
-**Always use this command, not a saved copy of the script.**
+**The channel is kept.** The command reads from your installation whether it is stable or DEV.
+It never moves a DEV installation to stable by itself.
 
-**Do you have a saved `upgrade-kaya.sh`?** A copy from v0.40.1 or earlier cannot update
-itself, and it lacks the newer checks and progress messages. You can delete it. The command
-above upgrades the same installations, from v0.28.0. It can move to v0.41.0 or later, because
-older releases have no suitable script of their own.
-
-**What it does**
+**What the upgrade does**
 
 1. Checks your settings, the database, free disk space and that no other upgrade is running.
 2. Downloads the new images while Kaya keeps running, and checks that they can use your
@@ -324,7 +327,7 @@ Each stage is numbered on screen. During slow work, a `WAIT` line appears at lea
 seconds, or Docker shows its own progress. Do not interrupt it while those continue. `OK`
 marks finished work, and `FAILED` or `STOPPED` says where it ended. The last lines show the
 version, the time taken and where the backups are. To keep a log as well, add
-`2>&1 | tee kaya-upgrade.log` to the `sudo` line.
+`2>&1 | tee kaya-upgrade.log` to the command.
 
 If something is wrong before step 4, it says why and changes nothing. If it is
 interrupted later, run the same command again and it finishes the upgrade.
@@ -431,8 +434,8 @@ To continue, go back to Kaya's own file. You then get every later change automat
 
 2. Move your own changes to `.env` or `docker-compose.override.yml`. To remove something
    that Kaya's file has, such as its ports, use `ports: !reset []` in the override file.
-3. Put Kaya's file in place with `cp kaya-docker-compose.txt docker-compose.yml`, and run the
-   upgrade script again. It restarts Kaya for you.
+3. Put Kaya's file in place with `cp kaya-docker-compose.txt docker-compose.yml`, and run
+   `sudo kaya-upgrade` again. It restarts Kaya for you.
 
 **Flow Collector before v0.40.1.** Older files started it only with
 `--profile flow-collector`, so a plain `docker compose up -d` left it on an old version, and
@@ -579,7 +582,7 @@ First find out how far the upgrade got:
 
 | What happened | State | What to do |
 | --- | --- | --- |
-| The backup, a check or a download failed | Nothing was changed | Fix the reported problem and run the script again |
+| The backup, a check or a download failed | Nothing was changed | Fix the reported problem and run the command again |
 | `Interrupted`, or `Upgrade did not complete` | The new version may have started | Check `sudo docker compose logs kaya`, then run the same command again. Roll back if that does not help |
 | The upgrade finished, but you want the old version | The new version is running | Roll back |
 
@@ -647,33 +650,28 @@ section. For a SQLite migration, use the [recovery steps](#existing-sqlite-to-po
 > For testing only. DEV builds are unreleased and can contain faults. Do not use
 > these steps for a normal installation.
 
-On the server that runs Kaya:
+```bash
+sudo kaya-upgrade --dev
+```
+
+If the command is not found, do this setup once. It is the same as the
+[stable setup](#set-up-the-upgrade-command), but from the `dev` branch:
 
 ```bash
 (
-  set -e
-  api=https://api.github.com/repos/antybubbs/kaya
-  file="$(mktemp)"; trap 'rm -f "$file"' EXIT
-  get() { curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 "$@"; }
-  record="$(get "$api/contents/upgrade-kaya.sh?ref=dev")"
-  id="$(printf '%s' "$record" | python3 -c 'import json, sys; print(json.load(sys.stdin)["sha"])')"
-  get -H 'Accept: application/vnd.github.raw+json' "$api/git/blobs/$id" -o "$file"
-  [ "$({ printf 'blob %s\0' "$(wc -c < "$file")"; cat "$file"; } | sha1sum | cut -d ' ' -f 1)" = "$id" ] ||
-    { echo "The download does not match GitHub's record. Nothing was run." >&2; exit 1; }
-  bash -n "$file"
-  sudo APP_DIR=/opt/kaya bash "$file" --dev
+  cd "$(mktemp -d)" &&
+  curl -fsSLO --proto '=https' --tlsv1.2 https://raw.githubusercontent.com/antybubbs/kaya/dev/kaya-launcher.sh &&
+  echo "670b78dfbd8c8a882db3417224b232f77940cad2061de60db8c4cf231f7a806d  kaya-launcher.sh" | sha256sum -c - &&
+  sudo bash kaya-launcher.sh --setup
 )
 ```
 
 It works like a stable upgrade, with the same checks, backups and
 [rollback](#roll-back-or-recover). It chooses the newest DEV build that is really published,
-and pins that exact image instead of the moving `dev` tag. Add options to the end of the
-`sudo` line.
+and pins that exact image instead of the moving `dev` tag.
 
 - **See what would happen:** add `--check`.
 - **Choose one build:** add `--commit` with at least the first 12 characters of the commit.
-- **The script always matches the build.** As for a stable upgrade, the command hands over to
-  the script of the chosen commit. Do not use a saved copy.
 - **Published does not mean tested.** Check the commit's results on
   [GitHub](https://github.com/antybubbs/kaya/commits/dev) first.
 
@@ -684,7 +682,7 @@ curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
   https://raw.githubusercontent.com/antybubbs/kaya/dev/install-kaya.sh | bash -s -- --dev
 ```
 
-**Move between stable and DEV.** The script never does this by itself. Use `--dev` on a stable
+**Move between stable and DEV.** The command never does this by itself. Use `--dev` on a stable
 installation, or name a stable release such as `vX.Y.Z` on a DEV installation, and confirm
 when it asks. It refuses a release that is too old for your database.
 

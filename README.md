@@ -323,39 +323,36 @@ For additional configuration options, see the [Deployment Guide](docs/deployment
 
 # Upgrading Kaya
 
-Use Kaya's upgrade script to move an existing installation to the latest stable release. On the server that runs Kaya:
+On the server that runs Kaya, upgrade to the latest stable release with:
+
+```bash
+sudo kaya-upgrade
+```
+
+To see what would happen without changing anything, use `sudo kaya-upgrade --check`.
+
+**First time?** Install the command once. It finds your Kaya folder by itself:
 
 ```bash
 (
-  set -e
-  api=https://api.github.com/repos/antybubbs/kaya
-  file="$(mktemp)"; trap 'rm -f "$file"' EXIT
-  get() { curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 "$@"; }
-  record="$(get "$api/contents/upgrade-kaya.sh?ref=main")"
-  id="$(printf '%s' "$record" | python3 -c 'import json, sys; print(json.load(sys.stdin)["sha"])')"
-  get -H 'Accept: application/vnd.github.raw+json' "$api/git/blobs/$id" -o "$file"
-  [ "$({ printf 'blob %s\0' "$(wc -c < "$file")"; cat "$file"; } | sha1sum | cut -d ' ' -f 1)" = "$id" ] ||
-    { echo "The download does not match GitHub's record. Nothing was run." >&2; exit 1; }
-  bash -n "$file"
-  sudo APP_DIR=/opt/kaya bash "$file"
+  cd "$(mktemp -d)" &&
+  curl -fsSLO --proto '=https' --tlsv1.2 https://raw.githubusercontent.com/antybubbs/kaya/main/kaya-launcher.sh &&
+  echo "670b78dfbd8c8a882db3417224b232f77940cad2061de60db8c4cf231f7a806d  kaya-launcher.sh" | sha256sum -c - &&
+  sudo bash kaya-launcher.sh --setup
 )
 ```
 
-Copy the whole block. It downloads the upgrade script to a temporary file and compares it with GitHub's record of that file. Only if everything matches does it use `sudo` to start the upgrade. Otherwise it stops, and nothing on your server changes.
+This runs the download with `sudo` only if it matches the SHA-256 shown here. If Kaya isn't found, add its folder after `--setup`, for example `--setup /home/homelab`.
 
-`/opt/kaya` is the standard location. Change it in the `sudo` line if you installed Kaya elsewhere, for example to `APP_DIR=/home/homelab`.
-
-- **Use this command every time.** It fetches the upgrade script that belongs to the release you are moving to. Don't run a copy of `upgrade-kaya.sh` that you saved earlier, because it may lack newer checks.
-- **You don't need to update components yourself.** Each Kaya release includes tested versions of PostgreSQL, guacd and Kaya's other dependencies. The script updates the recognised versions in your setup.
-- **Your data and settings are kept,** including your `.env` file and your own Compose changes. If the script finds a setup it doesn't recognise, it stops without changing it.
-- **The script checks and backs up first.** It saves the database, your settings and Kaya's encryption key. Uploads and recordings stay in place, but copy them yourself if you want a full backup.
-- **Want to look first?** Add `--check` to the end of the `sudo` line to see what would happen without changing anything.
+- **It's always up to date.** Each time, the command gets the newest upgrade script, checks it, and updates itself if needed. If a download or check fails, it stops without changing Kaya.
+- **It keeps your folder and your channel.** A DEV installation stays on DEV builds.
+- **You don't need to update components yourself.** Each Kaya release includes tested versions of PostgreSQL, guacd and Kaya's other dependencies.
+- **Your data and settings are kept,** including your `.env` file and your own Compose changes. If the upgrade finds a setup it doesn't recognise, it stops without changing it.
+- **It backs up first.** It saves the database, your settings and Kaya's encryption key. Uploads and recordings stay in place, but copy them yourself if you want a full backup.
 
 Kaya is briefly unavailable while it restarts. Afterwards, check the version under **System Settings → About Kaya**.
 
-Kaya runs on standard Docker Compose, but you don't need to edit Compose files or image versions to upgrade.
-
-Did the script stop, or is your version older than v0.28.0? See the [upgrade guide](docs/deployment.md#installation-and-upgrade), which also covers rollback and [DEV builds](docs/deployment.md#upgrade-a-dev-installation).
+Did the upgrade stop, or is your version older than v0.28.0? See the [upgrade guide](docs/deployment.md#installation-and-upgrade), which also covers rollback and [DEV builds](docs/deployment.md#upgrade-a-dev-installation).
 
 ---
 

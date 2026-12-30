@@ -86,25 +86,55 @@ Before release:
 - migrations are tested;
 - version references are consistent;
 - Docker image builds;
-- upgrade path is documented;
+- upgrade path is documented, and complies with
+  [the mandatory upgrade process](#installation-and-upgrades);
 - release notes are complete;
 - backup and rollback implications are understood.
 - the rendered release Compose bundle contains every standard service, including
   Flow Collector without an optional profile;
 - all first-party services resolve to the exact release image version;
-- the installer, upgrade helper and both Compose files are present at the same
+- the installer, upgrade script, upgrade command and both Compose files are present at the same
   release commit;
 - canonical guide links resolve before an RC or Stable release is considered
   ready.
 
 ### Installation and upgrades
 
-- There is one installer and one upgrade script, for stable and DEV builds. A normal upgrade
-  is one documented command.
-- Document upgrades as one block to copy. It downloads the complete script to a temporary
-  file, checks it against GitHub's record of the file, checks its syntax, and only then uses
-  `sudo`. Never document `curl | sudo bash`, or a script that users save. Use the same block
-  in the README, the deployment guide and the release notes. A test runs it.
+**The upgrade command is mandatory.** The owner approved this process on 30 December 2026. Any
+deviation needs the owner's explicit approval.
+
+| Command | Result |
+| --- | --- |
+| `sudo kaya-upgrade` | Latest stable release. A DEV installation stays on DEV |
+| `sudo kaya-upgrade --dev` | Latest published DEV build |
+| `sudo kaya-upgrade --check` | Shows what would happen, and changes nothing |
+| `sudo kaya-upgrade --dev --commit SHA` | One DEV build |
+
+- **Newest script, every time.** The command (`kaya-launcher.sh`) gets the newest suitable
+  upgrade script on every run.
+- **Checked before it runs.** Every download is complete and checked before anything in it runs.
+- **Updates itself.** The command installs a newer version of itself, after the same checks.
+  Raise `VERSION` whenever the file changes. It never installs a lower version.
+- **No fallback.** A failed download or check stops the upgrade. Never use an older script instead.
+- **Folder and channel are kept.** Never move a DEV installation to stable without a
+  confirmation.
+- **One revision.** The script, the Compose files and the image belong to the target commit.
+- **Safeguards stay.** Keep the backup, migration, recovery, security and health checks.
+- **Visible.** Progress, elapsed time, warnings and failures are shown throughout, as in section
+  5.7 of the [engineering standards](../KAYA_ENGINEERING_STANDARDS.md).
+- **One setup.** Existing users set the command up once. Document no other upgrade procedure for
+  supported versions, and never `curl | sudo bash`.
+- **Proof for every release.** The automated tests in `tests/test_managed_upgrade.py` and
+  section A of the [release acceptance plan](../../docs/release-acceptance.md) must both pass.
+
+How it is built:
+
+- There is one upgrade engine, `upgrade-kaya.sh`, for stable and DEV builds, and one installer.
+  The command only downloads, checks and starts the engine. Never add upgrade steps to it.
+- The setup in the guides checks the command against a SHA-256 in the text. Update that value in
+  the same change as the file. A test runs the setup from the guides.
+- The command and its settings belong to root, and only root can change them. It refuses to run
+  otherwise.
 - A syntax check is not an integrity check, and a matching Git ID is not a signature. Do not
   describe either as more than it is.
 - The script, the Compose files and the image of an upgrade come from the same commit: the one
@@ -114,7 +144,7 @@ Before release:
   any download or check fails, stop. Never fall back to another copy.
 - Every later script receives `vX.Y.Z`, `--dev --commit SHA` and `--check` from an earlier one.
   Keep these options working.
-- Keep the outer braces in both scripts. They stop Bash from running an incomplete download. A
+- Keep the outer braces in all three scripts. They stop Bash from running an incomplete download. A
   test checks this.
 - `docker-compose.yml` belongs to Kaya, and is replaced by an upgrade if the user has not
   edited it. `.env` and `docker-compose.override.yml` belong to the user. Never overwrite the
