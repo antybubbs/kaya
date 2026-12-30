@@ -27,6 +27,9 @@ Every feature or bug-fix completion summary must contain the **Security Impact**
 ## Change discipline
 
 - Preserve Kaya's module structure, visual branding and working behaviour unless a documented security requirement demands a change.
+- Keep Kaya simple to install, use, upgrade and maintain. Reuse what exists, and do not add
+  options, services or abstractions for hypothetical needs. See section 5.2 of the
+  [engineering standards](Kaya_Engineering_Standards/KAYA_ENGINEERING_STANDARDS.md).
 - Prefer small, reviewable patches and focused regression tests.
 - Do not reset databases, destructively migrate data, rotate/delete credentials, alter accounts, or test destructively against live services without explicit owner approval.
 - Never put discovered secret values in terminal output, reports, fixtures or commits.

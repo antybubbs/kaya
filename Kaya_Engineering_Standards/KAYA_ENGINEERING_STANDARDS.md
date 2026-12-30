@@ -11,6 +11,10 @@ This document is the authoritative engineering standard for Kaya. It defines the
 
 The objective is not to make Kaya unnecessarily complex. The objective is to keep the product understandable, dependable and safe as it grows.
 
+**Kaya must be easy to install, use, upgrade and maintain.** Simplicity, usability and
+maintainability are fundamental requirements for every change, on the same level as security
+and data protection. Section 5.2 says how to apply them.
+
 These standards apply equally to code written manually and code produced with AI assistance.
 
 ## 2. Source of truth
@@ -79,7 +83,18 @@ Similar features should behave similarly. Differences must be intentional and ex
 
 ### 5.2 Simplicity
 
-Use the simplest design that safely meets the requirement.
+Use the simplest design that safely meets the requirement. If two designs give the same
+reliable result, choose the simpler one.
+
+Before building, ask:
+
+- Does Kaya, Docker Compose or another existing tool already do this?
+- Can the user finish the task with one documented step and sensible defaults?
+- Can the check happen automatically, instead of adding a question, setting or option?
+- Will another maintainer understand it without the author's help?
+
+Every new option, setting, service, dependency or file needs a real, current use. Kaya is an
+infrastructure management application, not a container orchestration platform.
 
 Avoid:
 

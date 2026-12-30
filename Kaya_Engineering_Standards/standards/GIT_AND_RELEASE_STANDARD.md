@@ -97,6 +97,24 @@ Before release:
 - canonical guide links resolve before an RC or Stable release is considered
   ready.
 
+### Installation and upgrades
+
+- There is one installer and one upgrade script, for stable and DEV builds. A normal upgrade
+  is one documented command.
+- `docker-compose.yml` belongs to Kaya, and is replaced by an upgrade if the user has not
+  edited it. `.env` and `docker-compose.override.yml` belong to the user. Never overwrite the
+  user's settings, or a Compose file that they edited. If an edited file lacks something the
+  release needs, stop and say what. Never report success.
+- Put a new user setting in `.env` with a safe default, so that nobody needs to edit the
+  Compose file.
+- When `docker-compose.yml` changes, add its new value to `OFFICIAL` in `upgrade-kaya.sh`. A
+  test checks this. If a service or default changes, test an upgrade from the previous
+  release and check that every running Kaya container uses the new image.
+- Do not put a standard service behind a Compose profile. A plain `docker compose up -d`
+  would leave it on an old version.
+- An upgrade makes its checks and downloads before it changes anything, and never starts an
+  older version on a newer database schema.
+
 ### Repository hygiene
 
 - Do not commit test output, logs, screenshots made for review, databases or dumps.
