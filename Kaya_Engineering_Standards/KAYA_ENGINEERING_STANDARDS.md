@@ -180,6 +180,18 @@ Application logs and audit logs serve different purposes:
 
 Do not use one as an incomplete substitute for the other.
 
+**Long-running operations.** Anything in Kaya that can take more than a few seconds, in the web
+interface or in a script, must show the user that it is working:
+
+- say what is starting before it starts, and name the stage in multi-stage work;
+- show at least every 15 seconds that it is still running, for example with the elapsed time;
+- tell apart work in progress, success and failure, in words and not only by colour;
+- say when the user must wait, and when it is safe to stop;
+- finish with a short summary of the result, and what to do next if it failed;
+- never show an invented percentage, or any secret.
+
+Script output must be plain lines that also read well in a log file.
+
 ### 5.8 Data integrity
 
 Database writes that form one logical operation must be transactional.

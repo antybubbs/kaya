@@ -377,6 +377,8 @@ def test_upgrade_transaction(tmp_path, failure):
         (tmp_path / "docker-compose.yml").write_text(original)
     for tool, script in {
         "curl": 'cp "$SOURCE/docker-compose.yml" "$' + r'{@: -1}"',
+        # The script repeats its progress message every 15 seconds. Do not wait here.
+        "sleep": 'exec /bin/sleep "$(test "$1" = 15 && echo 0.1 || echo "$1")"',
         "docker": r"""
 echo "$*" >> calls
 case "$*" in
@@ -387,6 +389,8 @@ case "$*" in
     echo '{"services":{"postgres":{"image":"postgres:'"$version"'"},"kaya":{"image":"ghcr.io/antybubbs/kaya:'"$tag"'"}}}'
     ;;
   *"ps -aq kaya"*) echo container;;
+  *"ps --services"*) printf 'postgres\nguacd\n'; test "$FAIL" = stopped || echo kaya;;
+  *health=unhealthy*) ;;
   *"ps --filter"*service=flow*) ;;
   *"ps --filter"*) echo "kaya container";;
   *compose.project*) echo kaya;;
@@ -401,7 +405,7 @@ case "$*" in
   *pg_dump*)
     # Run the real container script against a stand-in backup mount.
     script="${@: -1}"
-    pg_dump() { test "$FAIL" != dump && echo fake > "${@: -1:1}"; }
+    pg_dump() { /bin/sleep 0.5; test "$FAIL" != dump && echo fake > "${@: -1:1}"; }
     pg_restore() { test -s "$2"; }
     file="${script##*--file=}"; file="${file%%;*}"
     export -f pg_dump pg_restore
@@ -429,7 +433,7 @@ esac
     def mode(path):
         return path.stat().st_mode & 0o777
 
-    def run(*arguments):
+    def run(*arguments, failure=failure):
         return subprocess.run(
             ["bash", str(ROOT / "upgrade-kaya.sh"), "v1.0.0", *arguments],
             cwd=tmp_path,
@@ -461,6 +465,10 @@ esac
     result = run()
     assert (tmp_path / "docker-compose.upgrade.yml").read_text() == "# custom overlay\n"
     assert "CUSTOM=retain" in (tmp_path / ".env").read_text()
+    if result.returncode:
+        assert re.search(r"\nFAILED  Kaya upgrade, in step \d of 5 \(", result.stderr)
+        assert ("installation was not changed" in result.stderr) == (failure != "up")
+        assert "DONE" not in result.stdout
     calls = (tmp_path / "calls").read_text()
     assert mode(dumps) == 0o755 and mode(dumps / "kaya-old.dump") == 0o644
     created = list(dumps.glob("kaya-upgrade-*"))
@@ -494,6 +502,17 @@ esac
     assert result.returncode == 0, result.stderr
     if failure == "pin":
         assert "Administrator pin" in result.stdout
+    # Numbered stages in order, a sign of life during slow work, and a summary.
+    out = result.stdout
+    assert re.findall(r"(?m)^\[(\d)/5\] ", out) == list("12345")
+    assert out.index("do not interrupt") < out.index("WAIT  Restarting")
+    assert re.search(r"WAIT  Still working after \d+m \d\ds: Backing up the data", out)
+    assert "OK    Database backed up and verified" in out
+    summary = out.split("\nDONE\n")[1]
+    assert "to v1.0.0." in summary and "Time taken:" in summary
+    assert ".kaya-upgrade-backup-" in summary and ".dump" in summary
+    # Plain lines without colours, percentages or keys, so a log file stays readable.
+    assert not re.search(r"[\x1b\r%]|synthetic", out + result.stderr)
     assert (tmp_path / "docker-compose.yml").read_text() == original.replace(
         "16.14", "16.16"
     )
@@ -501,3 +520,43 @@ esac
         assert run().returncode == 0
         # One start, and one wait for health. The second run does neither.
         assert (tmp_path / "calls").read_text().count("up -d") == 2
+        # A service that is not running is never reported as nothing to do.
+        assert "already match" in run("--check").stdout
+        assert "already match" not in run("--check", failure="stopped").stdout
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Linux deployment script")
+@pytest.mark.parametrize("failure", ["", "pull", "up"])
+def test_installer_reports_progress(tmp_path, failure):
+    tools = {
+        "curl": 'cp "$SOURCE/docker-compose.yml" "$' + r'{@: -1}"',
+        "sleep": 'exec /bin/sleep "$(test "$1" = 15 && echo 0.1 || echo "$1")"',
+        "sudo": 'exec "$@"',
+        "docker": 'case "$*" in *pull) test "$FAIL" != pull;;'
+        ' *"up -d") sleep 0.5; test "$FAIL" != up;; esac',
+    }
+    for tool, script in tools.items():
+        (tmp_path / tool).write_text("#!/bin/bash\n" + script + "\n")
+        (tmp_path / tool).chmod(0o700)
+    app = tmp_path / "kaya"
+    result = subprocess.run(
+        ["bash", str(ROOT / "install-kaya.sh"), "v1.0.0"],
+        capture_output=True,
+        text=True,
+        env=dict(
+            APP_DIR=str(app),
+            SOURCE=str(ROOT),
+            FAIL=failure,
+            PATH=str(tmp_path) + ":" + os.environ["PATH"],
+        ),
+    )
+    out = result.stdout
+    assert (app / "data/secrets/postgres_password").read_text().strip() not in out
+    if failure:
+        assert result.returncode != 0 and "DONE" not in out
+        assert "FAILED  Kaya installation, in step" in result.stderr
+        return
+    assert result.returncode == 0, result.stderr
+    assert re.findall(r"(?m)^\[(\d)/4\] ", out) == list("1234")
+    assert re.search(r"WAIT  Still working after \d+m \d\ds: Starting", out)
+    assert "Kaya v1.0.0 has been installed" in out.split("\nDONE\n")[1]

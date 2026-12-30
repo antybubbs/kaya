@@ -276,8 +276,15 @@ Download the script again for each upgrade, so that you use its newest version.
 2. Downloads the new images while Kaya keeps running, and checks that they can use your
    database.
 3. Backs up the database, your settings and Kaya's keys.
-4. Updates the Compose file and image versions, and restarts what changed.
-5. Waits until Kaya is healthy, and checks that every Kaya container runs the new version.
+4. Updates the Compose file and image versions, restarts what changed, and waits until Kaya
+   is healthy.
+5. Checks that every Kaya container runs the new version.
+
+Each stage is numbered on screen. During slow work, a `WAIT` line appears at least every 15
+seconds, or Docker shows its own progress. Do not interrupt it while those continue. `OK`
+marks finished work, and `FAILED` or `STOPPED` says where it ended. The last lines show the
+version, the time taken and where the backups are. To keep a log as well, add
+`2>&1 | tee kaya-upgrade.log` to the command.
 
 If something is wrong before step 4, it says why and changes nothing. If it is
 interrupted later, run the same command again and it finishes the upgrade.

@@ -38,6 +38,8 @@ sudo APP_DIR=/opt/kaya bash ./upgrade-kaya.sh
   stay on an old version that stopped working after an upgrade.
 - **Kaya's keys are now in the automatic backup,** with the database and your settings. Uploads
   and recordings are not.
+- **Clear progress.** The installer and the upgrade script number their stages, say when they
+  are still working, and end with the version, time taken and, for an upgrade, the backups.
 - **New options:** `--check` shows what would happen and changes nothing. `--dev` upgrades a
   test installation to the newest DEV build.
 

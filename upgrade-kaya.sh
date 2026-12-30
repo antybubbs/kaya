@@ -14,6 +14,35 @@ channel=stable; check=false; commit=""; target_image=""
 
 die() { echo "Kaya upgrade failed: $*" >&2; exit 1; }
 version_number() { printf '%s\n' "$1" | sed 's/^v//' | awk -F. '{ printf "%d%06d%06d\n", $1, $2, $3 }'; }
+# Progress messages. Plain lines, so that they also read well in a log file.
+stage=""; number=0; doing=""; ticker=""; started=0
+elapsed() { printf '%dm %02ds' $(($1 / 60)) $(($1 % 60)); }
+step() { number=$((number + 1)); stage="step $number of 5 ($1)"; printf '\n[%d/5] %s\n' "$number" "$1"; }
+quiet() { [ -z "$ticker" ] || kill "$ticker" 2>/dev/null || true; ticker=""; }
+# Announces slow work, then repeats every 15 seconds that it is still running. Add
+# "docker" when Docker draws its own live progress in a terminal.
+busy() {
+  doing="${1%%. *}"; started=$SECONDS
+  echo "  WAIT  $1..."
+  [[ "${2:-}" != docker || ! -t 2 ]] || return 0
+  while sleep 15 >/dev/null 2>&1 9>&- && kill -0 $$ 2>/dev/null; do
+    echo "  WAIT  Still working after $(elapsed $((SECONDS - started))): $doing"
+  done </dev/null 9>&- &
+  ticker=$!
+}
+ok() { quiet; echo "  OK    ${1:-$doing} ($(elapsed $((SECONDS - started))))"; }
+finish() {
+  local status=$? result=FAILED
+  quiet
+  [ -z "${tmp_dir:-}" ] || rm -rf "$tmp_dir"
+  [ "$status" != 130 ] || result=STOPPED
+  if [[ "$status" != 0 && -n "$stage" ]]; then
+    printf '\n%s  Kaya upgrade, in %s, after %s.\n' "$result" "$stage" "$(elapsed $SECONDS)" >&2
+    [ "$number" -ge 4 ] || echo "Your Kaya installation was not changed." >&2
+  fi
+}
+trap finish EXIT
+trap 'exit 130' INT TERM
 while [ $# -gt 0 ]; do
   case "$1" in
     --dev) channel=dev ;;
@@ -45,6 +74,8 @@ if ! "$check" && command -v flock >/dev/null; then
   exec 9<"$APP_DIR"
   flock -n 9 || die "Another upgrade is running."
 fi
+step "Check this installation"
+busy "Checking your settings and finding the target version"
 docker compose config --quiet || die "The current settings are not valid. Nothing was changed."
 container="$(docker compose ps -aq kaya)"
 [ -n "$container" ] || die "No Kaya container found in $APP_DIR."
@@ -130,12 +161,13 @@ fi
 
 tmp_dir="$(mktemp -d)"
 backup_dir="$APP_DIR/.kaya-upgrade-backup-$(date -u +%Y%m%dT%H%M%SZ)-$$"
-trap 'rm -rf "$tmp_dir"' EXIT
 for file in docker-compose.yml docker-compose.upgrade.yml; do
   fetch "https://raw.githubusercontent.com/$REPOSITORY/$source_ref/$file" -o "$tmp_dir/$file" || die "Could not download $file for $target_name."
 done
+ok
 echo "Installed: ${current_name:-$current}"
 echo "Target:    $target_name"
+busy "Comparing your Compose settings with the target version"
 
 # An unedited official Compose file is replaced by the new one. An edited file is
 # kept, and only Kaya's own image defaults in it change. Downloads are never run.
@@ -440,6 +472,7 @@ else:
     )
 PY
 
+ok
 target_pg="$(cat "$tmp_dir/postgres")"
 running="$(docker compose exec -T postgres psql -U kaya -d kaya -Atqc 'SHOW server_version_num')" || die "Cannot verify running database."
 [[ "$running" =~ ^16[0-9]{4}$ ]] || die "Only running PostgreSQL 16 is supported."
@@ -455,7 +488,12 @@ outdated() {
       esac
     done
 }
-if cmp -s docker-compose.yml "$tmp_dir/candidate.yml" && cmp -s .env "$tmp_dir/candidate.env" && (( 10#$patch == running - 160000 )) && [ -z "$(outdated)" ]; then
+# Prints each service that should run but does not, and Kaya itself if it is unhealthy.
+stopped() {
+  docker compose config --services | grep -vx postgres-secret-init | grep -vxFf <(docker compose ps --services --status running)
+  docker ps -q --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.service=kaya --filter health=unhealthy
+}
+if cmp -s docker-compose.yml "$tmp_dir/candidate.yml" && cmp -s .env "$tmp_dir/candidate.env" && (( 10#$patch == running - 160000 )) && [ -z "$(outdated)$(stopped)" ]; then
   echo "Kaya release and managed defaults already match."
   exit 0
 fi
@@ -479,9 +517,17 @@ free="$(free_kb .)"
 [ -z "$free" ] || (( free > size )) || die "Not enough free disk space for the database backup."
 
 # Download everything while the old version keeps running.
+step "Download the new images"
+echo "Kaya keeps running for now. You can stop safely with Ctrl+C until step 4."
+busy "Downloading. This can take several minutes on a slow connection" docker
+# Docker draws live progress in a terminal. Keep its many lines out of a log file.
+[ -t 2 ] || export COMPOSE_PROGRESS=quiet
 new=(docker compose --project-directory "$APP_DIR" --env-file "$tmp_dir/candidate.env" -f "$tmp_dir/candidate.yml")
 [ ! -f docker-compose.override.yml ] || new+=(-f docker-compose.override.yml)
 "${new[@]}" pull || die "Download failed. Nothing was changed."
+ok "Downloaded"
+export COMPOSE_PROGRESS=quiet
+busy "Checking that the new version can use your database"
 if [[ "$installed$channel" == devdev && -z "${chosen:-}" ]]; then
   created() { docker image inspect -f '{{.Created}}' "$1"; }
   [[ ! "$(created "$kaya_image")" < "$(created "$(docker inspect -f '{{.Image}}' "$container")")" ]] || die "The published DEV build is older than the installed one."
@@ -491,6 +537,9 @@ revision="$(docker compose exec -T postgres psql -U kaya -d kaya -Atqc 'SELECT v
 docker run --rm --network none --entrypoint grep "$kaya_image" -rqE "^revision[^=]*= *[\"']${revision}[\"']" migrations/versions ||
   die "$target_name is older than this database and cannot use it. Nothing was changed."
 
+ok
+step "Back up"
+busy "Backing up the database, about $((size / 1024 + 1)) MB. Large databases can take several minutes"
 # The host umask does not reach the container. Set it there, before anything is
 # created, and use a new directory so an existing open one never exposes the dump.
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -498,11 +547,14 @@ backup_name="kaya-upgrade-$stamp-$$/kaya-application-upgrade-$stamp.dump"
 if ! docker compose exec -T postgres sh -eu -c "umask 077; cd /var/backups/kaya-postgres; mkdir ${backup_name%/*}; pg_dump -U kaya -d kaya --format=custom --no-owner --file=$backup_name; pg_restore --list $backup_name >/dev/null"; then
   die "Verified PostgreSQL backup failed; no deployment files or containers were changed."
 fi
-echo "Verified pre-upgrade PostgreSQL backup created: $backup_name"
+ok "Database backed up and verified"
+dump_dir="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/backups/kaya-postgres"}}{{.Source}}{{end}}{{end}}' "$(docker compose ps -q postgres)")" || dump_dir=""
 # The fresh verified dump is in the postgres container. The running
 # application may not mount that directory. Verify connectivity and schema
 # with its existing read-only verification command after the dump succeeds.
 if (( 10#$patch != running - 160000 )); then
+  busy "Checking the database before the PostgreSQL update"
+  verify() {
   docker compose exec -T --user kaya kaya python -c '
 from dotenv import dotenv_values
 import os
@@ -512,9 +564,13 @@ for name in ("SECRET_KEY", "ENCRYPTION_KEY"):
         os.environ[name] = values[name]
 from scripts.kaya_postgres_upgrade import main
 raise SystemExit(main())
-' verify --target-image "$target_pg" >/dev/null 2>&1 || die "PostgreSQL preflight failed. Check schema and database connectivity (docs/postgresql-patch-upgrade.md)."
+' verify --target-image "$target_pg" >/dev/null 2>&1
+  }
+  verify || die "PostgreSQL preflight failed. Check schema and database connectivity (docs/postgresql-patch-upgrade.md)."
+  ok
 fi
 
+busy "Backing up your settings and keys"
 mkdir "$backup_dir"
 cp docker-compose.yml "$backup_dir/"
 [ ! -f docker-compose.upgrade.yml ] || cp docker-compose.upgrade.yml "$backup_dir/"
@@ -525,15 +581,18 @@ if ! docker compose cp kaya:/app/data/.runtime.env "$backup_dir/runtime.env" ||
   die "Could not back up Kaya's encryption key and database password. Nothing was changed."
 fi
 docker compose images > "$backup_dir/images.txt"
-echo "Backed up settings and keys to $backup_dir. Uploads and recordings are not included."
+ok
 
 # The files change only now, just before the containers do.
+step "Update and restart Kaya"
+echo "Please wait and do not interrupt this step. Kaya is unavailable while it restarts."
 trap '' INT TERM
 cp "$tmp_dir/candidate.yml" docker-compose.yml
 [ ! -f "$tmp_dir/managed" ] || cp "$tmp_dir/docker-compose.upgrade.yml" .
 cp "$tmp_dir/candidate.env" .env
 trap 'echo "Interrupted. Run the same command again to finish the upgrade." >&2; exit 130' INT TERM
 # guacd reports its health only every five minutes, so do not wait for it.
+busy "Restarting, and waiting until Kaya is healthy. A database update can take several minutes"
 services="$(docker compose config --services | grep -vxE 'guacd|postgres-secret-init')"
 # shellcheck disable=SC2086
 if ! docker compose up -d || ! docker compose up -d --wait $services; then
@@ -542,12 +601,22 @@ if ! docker compose up -d || ! docker compose up -d --wait $services; then
   echo "Recovery: to go back, follow 'Roll back or recover' in docs/deployment.md with $backup_dir. Do not start the older version before that." >&2
   exit 1
 fi
+ok "Kaya is healthy"
+step "Check the result"
+busy "Checking the running versions"
 left="$(outdated)"
 [ -z "$left" ] || die "Still on another image: $left. Recovery files: $backup_dir"
 observed="$(docker compose exec -T postgres psql -U kaya -d kaya -Atqc 'SHOW server_version_num')" || die "Verify PostgreSQL manually. Recovery files: $backup_dir"
 [[ "$observed" =~ ^16[0-9]{4}$ ]] && (( observed == 160000 + 10#$patch )) || die "Unexpected PostgreSQL version. Recovery files: $backup_dir"
+ok
+printf '\nDONE\n'
 if [[ "$channel" == stable && "$kaya_image" != "ghcr.io/antybubbs/kaya:$TARGET_VERSION" ]]; then
-  echo "Settings updated for $target_name. Kaya runs the image you chose, $kaya_image, so its version is up to you. Backup: $backup_dir"
-  exit 0
+  echo "Settings updated for $target_name. Kaya runs the image you chose, $kaya_image, so its version is up to you."
+else
+  echo "Kaya upgraded from ${current_name:-$current} to $target_name."
 fi
-echo "Kaya upgraded from ${current_name:-$current} to $target_name. Backup: $backup_dir"
+echo "  Time taken:         $(elapsed $SECONDS)"
+echo "  Database backup:    ${dump_dir:-your PostgreSQL backup folder}/$backup_name"
+echo "  Settings and keys:  $backup_dir"
+echo "  Not in the backup:  uploads and recordings"
+echo "Next, check System Settings > About Kaya."
