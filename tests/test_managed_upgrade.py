@@ -31,6 +31,60 @@ def deployment(tmp_path):
 SCRIPT = (ROOT / "upgrade-kaya.sh").read_text(encoding="utf-8")
 PLAN = SCRIPT.split("<<'PY'\n")[2].split("\nPY\n")[0]
 DEV = "ghcr.io/antybubbs/kaya:dev-" + "a" * 12 + "@sha256:" + "b" * 64
+# Stands in for GitHub, with the files in $SOURCE. $FAULT replaces one kind of answer.
+CURL = r"""
+trap 'status=$?; test $status = 0 || echo "curl: ($status)" >&2' EXIT
+url=""; out=/dev/stdout; last=""
+for word in "$@"; do
+  case "$word" in https:*) url="$word";; esac
+  test "$last" != -o || out="$word"
+  last="$word"
+done
+test -z "${CALLS:-}" || echo "$url" >> "$CALLS"
+id() { { printf 'blob %s\0' "$(wc -c < "$1")"; cat "$1"; } | sha1sum | cut -c1-40; }
+script="$SOURCE/upgrade-kaya.sh"; file="$SOURCE/$(basename "$url")"
+case "$url" in
+  */releases/latest) kind=latest;;
+  */commits/tags/*) kind=commit;;
+  */git/trees/* | */contents/*) kind=record;;
+  *) kind=file; case "$url" in */git/blobs/*) file="$script";; esac;;
+esac
+case "${FAULT:-}" in "$kind "*) eval "${FAULT#* }";; esac
+case "$url" in
+  */releases/latest) echo '{"tag_name": "v1.2.0"}';;
+  */commits/tags/*) printf %s "$(basename "$url")" | sha1sum | cut -c1-40;;
+  */git/trees/*)
+    rows=""
+    for f in "$SOURCE"/*.yml "$SOURCE"/*.sh; do
+      test ! -f "$f" || rows="$rows, {\"path\": \"$(basename "$f")\", \"sha\": \"$(id "$f")\"}"
+    done
+    echo "{\"tree\": [${rows#, }]}";;
+  */contents/*) echo "{\"sha\": \"$(id "$script")\"}";;
+  *) cp "$file" "$out";;
+esac
+"""
+
+
+def commit_of(tag):
+    return hashlib.sha1(tag.encode()).hexdigest()
+
+
+# Each stops before anything downloaded can run.
+CHANGED = 'sed "s/^set -.*/&; true/; s/TARGET/CHANGED/" "$file" > "$out"; exit 0'
+FAULTS = {
+    "file not found": "file exit 22",
+    "file interrupted": 'file head -c 20 "$file" > "$out"; exit 18',
+    "file cut short without an error": 'file head -c 20 "$file" > "$out"; exit 0',
+    "file missing its last line": 'file head -n -1 "$file" > "$out"; exit 0',
+    "file empty": 'file : > "$out"; exit 0',
+    "file replaced by a sign-in page": 'file echo "<html>Sign in</html>" > "$out"; exit 0',
+    "file changed, with valid syntax": "file " + CHANGED,
+    "record not available": "record exit 22",
+    "record interrupted": """record printf '{"tree": [{"pa'; exit 18""",
+    "record cut short without an error": """record printf '{"sha": "ab'; exit 0""",
+    "record empty": "record exit 0",
+    "record without the file": """record echo '{"tree": []}'; exit 0""",
+}
 needs_compose = pytest.mark.skipif(
     not shutil.which("docker")
     or subprocess.run(["docker", "compose", "version"], capture_output=True).returncode,
@@ -368,6 +422,7 @@ def test_real_compose_resolution(tmp_path, monkeypatch):
         "pin",
         "unsupported",
         "latest",
+        "revision",
     ],
 )
 def test_upgrade_transaction(tmp_path, failure):
@@ -376,7 +431,7 @@ def test_upgrade_transaction(tmp_path, failure):
         original = original.replace("postgres:16.14", "postgres:17.1")
         (tmp_path / "docker-compose.yml").write_text(original)
     for tool, script in {
-        "curl": 'cp "$SOURCE/docker-compose.yml" "$' + r'{@: -1}"',
+        "curl": CURL,
         # The script repeats its progress message every 15 seconds. Do not wait here.
         "sleep": 'exec /bin/sleep "$(test "$1" = 15 && echo 0.1 || echo "$1")"',
         "docker": r"""
@@ -388,6 +443,8 @@ case "$*" in
     tag=v1.0.0; if [[ "$FAIL" == latest ]]; then tag=latest; fi
     echo '{"services":{"postgres":{"image":"postgres:'"$version"'"},"kaya":{"image":"ghcr.io/antybubbs/kaya:'"$tag"'"}}}'
     ;;
+  *"image inspect"*revision*)
+    if [[ "$FAIL" == revision ]]; then echo other; else printf v1.0.0 | sha1sum | cut -c1-40; fi;;
   *"ps -aq kaya"*) echo container;;
   *"ps --services"*) printf 'postgres\nguacd\n'; test "$FAIL" = stopped || echo kaya;;
   *health=unhealthy*) ;;
@@ -474,7 +531,7 @@ esac
     created = list(dumps.glob("kaya-upgrade-*"))
     created += tmp_path.glob(".kaya-upgrade-backup-*")
     assert bool(created) == (
-        failure not in ("major", "unsupported", "latest", "pull", "schema")
+        failure not in ("major", "unsupported", "latest", "pull", "schema", "revision")
     )
     for directory in created:
         assert mode(directory) == 0o700
@@ -486,7 +543,16 @@ esac
         assert "Manual upgrade from older layouts" in result.stderr
         assert "exec" not in calls and "pull" not in calls
         assert "KAYA_VERSION=v1.0.0\n" in (tmp_path / ".env").read_text()
-    if failure in ("dump", "pull", "schema", "keys", "major", "unsupported", "latest"):
+    if failure in (
+        "dump",
+        "pull",
+        "schema",
+        "keys",
+        "major",
+        "unsupported",
+        "latest",
+        "revision",
+    ):
         assert result.returncode != 0
         assert (tmp_path / "docker-compose.yml").read_text() == original
         assert "up -d" not in calls
@@ -560,3 +626,261 @@ def test_installer_reports_progress(tmp_path, failure):
     assert re.findall(r"(?m)^\[(\d)/4\] ", out) == list("1234")
     assert re.search(r"WAIT  Still working after \d+m \d\ds: Starting", out)
     assert "Kaya v1.0.0 has been installed" in out.split("\nDONE\n")[1]
+
+
+linux = pytest.mark.skipif(os.name == "nt", reason="Linux deployment script")
+TARGET_SCRIPT = """#!/usr/bin/env bash
+{
+# --check) check=true
+echo "TARGET $* script=$KAYA_UPGRADE_SCRIPT chosen=$KAYA_UPGRADE_CHOSEN folder=$APP_DIR"
+exit 7
+}
+"""
+
+
+def start(tmp_path, *arguments, target=TARGET_SCRIPT, fault="", folder="kaya", **env):
+    """Start the script from a file, with stand-ins for GitHub and Docker."""
+    app, source = tmp_path / folder, tmp_path / "source"
+    for path in (app, source, tmp_path / "bin", tmp_path / "tmp"):
+        path.mkdir(parents=True, exist_ok=True)
+    deployment(app)
+    (app / "upgrade-kaya.sh").write_text("echo OUTDATED COPY\n")
+    (source / "upgrade-kaya.sh").write_text(target)
+    real_python = sys.executable
+    for tool, script in {
+        "curl": CURL,
+        # Only the registry lookup has two arguments after the dash.
+        "python3": f'test "$#" = 3 || exec {real_python} "$@"\ncat >/dev/null\n'
+        f'echo "{"a" * 40} {DEV}"',
+        "docker": """echo "docker $*" >> "$CALLS"
+case "$*" in
+  *"ps -aq kaya"*) echo container;;
+  *image.version*) echo "${INSTALLED:-v1.0.0}";;
+esac""",
+    }.items():
+        (tmp_path / "bin" / tool).write_text("#!/bin/bash\n" + script + "\n")
+        (tmp_path / "bin" / tool).chmod(0o700)
+    before = {f.name: f.read_bytes() for f in app.iterdir()}
+    result = subprocess.run(
+        ["bash", str(ROOT / "upgrade-kaya.sh"), *arguments],
+        cwd=app,
+        capture_output=True,
+        text=True,
+        env=dict(
+            APP_DIR=str(app),
+            SOURCE=str(source),
+            CALLS=str(tmp_path / "calls"),
+            FAULT=fault,
+            TMPDIR=str(tmp_path / "tmp"),
+            PATH=f"{tmp_path / 'bin'}:{os.environ['PATH']}",
+            **env,
+        ),
+    )
+    # Neither the installation, nor a script saved in it, is ever changed here.
+    assert {f.name: f.read_bytes() for f in app.iterdir()} == before
+    assert "OUTDATED" not in result.stdout
+    assert not list((tmp_path / "tmp").iterdir())
+    calls = (tmp_path / "calls").read_text()
+    assert not re.search(r"docker .*(pull|up -d|pg_dump| cp )", calls)
+    return result, calls, app
+
+
+@linux
+@pytest.mark.parametrize("folder", ["opt/kaya", "home/homelab", "my kaya"])
+@pytest.mark.parametrize(
+    ("arguments", "ref", "passed", "chosen"),
+    [
+        (["v1.0.1"], commit_of("v1.0.1"), "v1.0.1", ""),
+        (["v1.0.1", "--check"], commit_of("v1.0.1"), "v1.0.1 --check", ""),
+        (["--dev"], "a" * 40, "--dev --commit " + "a" * 40, ""),
+        (
+            ["--dev", "--check", "--commit", "a" * 12],
+            "a" * 40,
+            "--dev --commit " + "a" * 40 + " --check",
+            "true",
+        ),
+    ],
+)
+def test_the_targets_own_script_does_the_upgrade(
+    tmp_path, folder, arguments, ref, passed, chosen
+):
+    result, calls, app = start(tmp_path, *arguments, folder=folder)
+    # The target's result is the result, also when it fails.
+    assert result.returncode == 7, result.stderr
+    line = f"TARGET {passed} script={ref} chosen={chosen} folder={app}\n"
+    assert result.stdout.endswith(line)
+    assert "OK    Using the upgrade script of" in result.stdout
+    downloads = [c for c in calls.splitlines() if c.startswith("https://raw.")]
+    base = "https://raw.githubusercontent.com/antybubbs/kaya/"
+    assert downloads == [f"{base}{ref}/upgrade-kaya.sh"]
+
+
+@linux
+def test_newest_stable_release_uses_its_own_script(tmp_path):
+    result, _, _ = start(tmp_path)
+    expected = f"TARGET v1.2.0 script={commit_of('v1.2.0')} "
+    assert expected in result.stdout, result.stderr
+
+
+@linux
+@pytest.mark.parametrize("arguments", [["v1.0.1"], ["--dev"]])
+@pytest.mark.parametrize(
+    ("target", "fault", "message"),
+    [
+        *[
+            (TARGET_SCRIPT, fault, "Could not|does not match GitHub's record")
+            for fault in FAULTS.values()
+        ],
+        # Published like this, so the record matches.
+        (TARGET_SCRIPT[:-3], "", "incomplete or damaged"),
+        ("", "", "incomplete or damaged"),
+        # Up to v0.40.1, scripts ignore --check and would upgrade straight away.
+        ("#!/usr/bin/env bash\necho TARGET\n", "", "too old for this upgrade"),
+    ],
+)
+def test_an_unusable_script_stops_the_upgrade(
+    tmp_path, arguments, target, fault, message
+):
+    result, _, _ = start(tmp_path, *arguments, "--check", target=target, fault=fault)
+    assert result.returncode == 1
+    assert re.search(message, result.stderr), result.stderr
+    assert "TARGET" not in result.stdout and "CHANGED" not in result.stdout
+    assert "FAILED  Kaya upgrade, in the preparation" in result.stderr
+    assert "Your Kaya installation was not changed." in result.stderr
+
+
+@linux
+def test_a_script_for_another_version_stops(tmp_path):
+    """The started script never works on a target that it was not fetched for."""
+    result, _, _ = start(tmp_path, "v1.0.1", KAYA_UPGRADE_SCRIPT="v1.0.2")
+    assert result.returncode == 1
+    assert "does not belong to v1.0.1" in result.stderr
+
+
+@linux
+@pytest.mark.parametrize(
+    "fault", ["commit exit 22", "commit exit 0", "commit echo main; exit 0"]
+)
+def test_a_release_without_a_known_commit_stops(tmp_path, fault):
+    result, calls, _ = start(tmp_path, "v1.0.1", fault=fault)
+    assert result.returncode == 1 and "Nothing was changed" in result.stderr
+    assert "https://raw." not in calls
+
+
+@linux
+def test_refusals_come_before_any_script_is_downloaded(tmp_path):
+    result, calls, _ = start(tmp_path, "v0.9.0")
+    assert "Refusing to downgrade" in result.stderr and "https:" not in calls
+
+
+@linux
+@pytest.mark.parametrize("name", ["upgrade-kaya.sh", "install-kaya.sh"])
+def test_an_incomplete_script_runs_nothing(tmp_path, name):
+    """A second safeguard: the installer is piped, and a file could be cut short."""
+    text = (ROOT / name).read_text(encoding="utf-8")
+    first = text.index("\n{\n") + 3
+    assert all(line.startswith("#") for line in text[: first - 3].splitlines())
+    assert text.endswith("\nexit 0\n}\n")
+    # No command can be found, so anything that did run would say so.
+    for cut in [*range(first, len(text) - 2, 997), len(text) - 9, len(text) - 2]:
+        result = subprocess.run(
+            [shutil.which("bash")],
+            input=text[:cut],
+            capture_output=True,
+            text=True,
+            cwd=tmp_path,
+            env={"PATH": "/nonexistent", "APP_DIR": str(tmp_path / "kaya")},
+        )
+        assert result.returncode == 2, (cut, result.stderr)
+        assert not result.stdout and "Kaya " not in result.stderr, cut
+        assert "syntax error" in result.stderr or "unexpected EOF" in result.stderr
+
+
+def upgrade_block(path, ref="main"):
+    """The upgrade procedure, exactly as a user copies it from a document."""
+    text = (ROOT / path).read_text(encoding="utf-8")
+    blocks = re.findall(r"```bash\n(\(\n.*?\n\)\n)```", text, re.S)
+    found = [block for block in blocks if f"upgrade-kaya.sh?ref={ref}" in block]
+    assert len(found) == 1, path
+    return found[0]
+
+
+def test_documents_use_the_same_upgrade_command():
+    """Users copy it from any of these. None may pipe a download into a shell as root."""
+    block = upgrade_block("README.md")
+    guides = ["README.md", "docs/deployment.md"]
+    for path in guides + sorted((ROOT / "docs/ReleaseNotes").glob("*_NEXT.md")):
+        text = (ROOT / path).read_text(encoding="utf-8")
+        assert upgrade_block(path) == block, path
+        assert "-o upgrade-kaya.sh" not in text and "./upgrade-kaya.sh" not in text
+        assert not re.search(r"\|[\s\\]*sudo\b[^\n]*\bbash\b", text), path
+    dev = block.replace("ref=main", "ref=dev").replace(
+        'bash "$file"', 'bash "$file" --dev'
+    )
+    assert upgrade_block("docs/deployment.md", "dev") == dev
+
+
+def run_block(tmp_path, block, fault="", script=None):
+    """Paste a documented block. The stand-in sudo records every use, then runs it."""
+    source, temporary = tmp_path / "source", tmp_path / "tmp"
+    for path in (source, temporary, tmp_path / "bin"):
+        path.mkdir()
+    target = '#!/bin/bash\nset -e\necho RUN $APP_DIR $* >> "$RAN"\n'
+    (source / "upgrade-kaya.sh").write_text(target if script is None else script)
+    sudo = 'echo sudo >> "$RAN"; env "$@"'
+    for tool, body in {"curl": CURL, "sudo": sudo}.items():
+        (tmp_path / "bin" / tool).write_text("#!/bin/bash\n" + body + "\n")
+        (tmp_path / "bin" / tool).chmod(0o700)
+    ran = tmp_path / "ran"
+    ran.write_text("")
+    result = subprocess.run(
+        ["bash"],
+        input=block,
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        env=dict(
+            SOURCE=str(source),
+            FAULT=fault,
+            RAN=str(ran),
+            TMPDIR=str(temporary),
+            PATH=f"{tmp_path / 'bin'}:{os.environ['PATH']}",
+        ),
+    )
+    assert not list(temporary.iterdir()), "a temporary file was left behind"
+    return result, ran.read_text()
+
+
+@linux
+@pytest.mark.parametrize("ref", ["main", "dev"])
+def test_the_documented_block_runs_a_checked_script(tmp_path, ref):
+    result, ran = run_block(tmp_path, upgrade_block("docs/deployment.md", ref))
+    assert result.returncode == 0, result.stderr
+    assert ran == "sudo\nRUN /opt/kaya" + (" --dev" if ref == "dev" else "") + "\n"
+
+
+@linux
+@pytest.mark.parametrize("ref", ["main", "dev"])
+@pytest.mark.parametrize("fault", FAULTS.values(), ids=FAULTS)
+def test_the_documented_block_never_uses_sudo_after_a_failure(tmp_path, ref, fault):
+    block = upgrade_block("docs/deployment.md", ref)
+    result, ran = run_block(tmp_path, block, fault)
+    assert result.returncode != 0 and result.stderr
+    assert ran == ""
+
+
+@linux
+def test_the_documented_block_refuses_a_script_with_broken_syntax(tmp_path):
+    """Published like this, so GitHub's record matches."""
+    block = upgrade_block("README.md")
+    result, ran = run_block(tmp_path, block, script="echo RUN\nif true; then\n")
+    assert result.returncode != 0 and ran == ""
+
+
+@linux
+@pytest.mark.parametrize("lines", range(1, 13))
+def test_an_incompletely_pasted_block_runs_nothing(tmp_path, lines):
+    block = upgrade_block("README.md").splitlines(keepends=True)
+    assert len(block) == 13
+    _, ran = run_block(tmp_path, "".join(block[:lines]))
+    assert ran == ""

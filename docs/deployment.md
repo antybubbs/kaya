@@ -251,24 +251,64 @@ destroy the database.
 On the server that runs Kaya:
 
 ```bash
-curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-  https://raw.githubusercontent.com/antybubbs/kaya/main/upgrade-kaya.sh -o upgrade-kaya.sh
-sudo APP_DIR=/opt/kaya bash ./upgrade-kaya.sh
+(
+  set -e
+  api=https://api.github.com/repos/antybubbs/kaya
+  file="$(mktemp)"; trap 'rm -f "$file"' EXIT
+  get() { curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 "$@"; }
+  record="$(get "$api/contents/upgrade-kaya.sh?ref=main")"
+  id="$(printf '%s' "$record" | python3 -c 'import json, sys; print(json.load(sys.stdin)["sha"])')"
+  get -H 'Accept: application/vnd.github.raw+json' "$api/git/blobs/$id" -o "$file"
+  [ "$({ printf 'blob %s\0' "$(wc -c < "$file")"; cat "$file"; } | sha1sum | cut -d ' ' -f 1)" = "$id" ] ||
+    { echo "The download does not match GitHub's record. Nothing was run." >&2; exit 1; }
+  bash -n "$file"
+  sudo APP_DIR=/opt/kaya bash "$file"
+)
 ```
 
-That is the whole upgrade. `/opt/kaya` is the standard folder. If yours differs, find it
-with this command and use it as `APP_DIR`:
+Copy the whole block, from `(` to `)`. That is the whole upgrade. `/opt/kaya` is the standard
+folder. If yours differs, find it with this command, and use it as `APP_DIR` in the `sudo`
+line:
 
 ```bash
 docker inspect kaya --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}'
 ```
 
-| To | Add to the last line |
+| To | Add to the end of the `sudo` line |
 | --- | --- |
 | See what would happen, without changing anything | `--check` |
 | Choose one release | `vX.Y.Z` |
 
-Download the script again for each upgrade, so that you use its newest version.
+For example, this `sudo` line checks an installation in `/home/homelab` without changing it:
+
+```bash
+  sudo APP_DIR=/home/homelab bash "$file" --check
+```
+
+**How the download is checked.** The block saves the complete script in a temporary file as
+your own user, and runs nothing from it yet. It uses `sudo` only after all of these succeed:
+
+1. The download finished without an error.
+2. The file has the same Git ID as in GitHub's record of the Kaya repository. The ID is a
+   hash of the contents, so a damaged or incomplete file does not match.
+3. Bash can read the whole script. This finds broken syntax only. It does not show that a
+   file is genuine.
+
+The started script then finds the commit of the target version. It downloads that commit's
+own upgrade script and Compose files, checks them against GitHub's record in the same way,
+and hands over to that script. A Kaya image that was built from another commit is refused.
+If any check fails, it stops before it changes your installation. There is no fallback, and
+the temporary file is removed.
+
+These checks trust GitHub, HTTPS and the Kaya repository. The scripts are not signed, so the
+checks cannot detect a change made by someone who controls the repository.
+
+**Always use this command, not a saved copy of the script.**
+
+**Do you have a saved `upgrade-kaya.sh`?** A copy from v0.40.1 or earlier cannot update
+itself, and it lacks the newer checks and progress messages. You can delete it. The command
+above upgrades the same installations, from v0.28.0. It can move to v0.41.0 or later, because
+older releases have no suitable script of their own.
 
 **What it does**
 
@@ -284,7 +324,7 @@ Each stage is numbered on screen. During slow work, a `WAIT` line appears at lea
 seconds, or Docker shows its own progress. Do not interrupt it while those continue. `OK`
 marks finished work, and `FAILED` or `STOPPED` says where it ended. The last lines show the
 version, the time taken and where the backups are. To keep a log as well, add
-`2>&1 | tee kaya-upgrade.log` to the command.
+`2>&1 | tee kaya-upgrade.log` to the `sudo` line.
 
 If something is wrong before step 4, it says why and changes nothing. If it is
 interrupted later, run the same command again and it finishes the upgrade.
@@ -551,7 +591,7 @@ dump. Use one root shell for all of these steps:
 sudo -i
 cd /opt/kaya
 FILES=$(ls -dt .kaya-upgrade-backup-* | head -n 1)
-DUMP=$(cd postgres-backups && ls -t kaya-upgrade-*/*.dump | head -n 1)
+DUMP=$(cd postgres-backups && ls -t kaya-upgrade-*/*.dump kaya-application-upgrade-*.dump 2>/dev/null | head -n 1)
 echo "$FILES  $DUMP"
 docker compose up -d --wait postgres
 docker compose exec -T postgres psql -U kaya -d kaya -Atc 'SELECT version_num FROM alembic_version'
@@ -610,17 +650,30 @@ section. For a SQLite migration, use the [recovery steps](#existing-sqlite-to-po
 On the server that runs Kaya:
 
 ```bash
-curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-  https://raw.githubusercontent.com/antybubbs/kaya/dev/upgrade-kaya.sh -o upgrade-kaya.sh
-sudo APP_DIR=/opt/kaya bash ./upgrade-kaya.sh --dev
+(
+  set -e
+  api=https://api.github.com/repos/antybubbs/kaya
+  file="$(mktemp)"; trap 'rm -f "$file"' EXIT
+  get() { curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 "$@"; }
+  record="$(get "$api/contents/upgrade-kaya.sh?ref=dev")"
+  id="$(printf '%s' "$record" | python3 -c 'import json, sys; print(json.load(sys.stdin)["sha"])')"
+  get -H 'Accept: application/vnd.github.raw+json' "$api/git/blobs/$id" -o "$file"
+  [ "$({ printf 'blob %s\0' "$(wc -c < "$file")"; cat "$file"; } | sha1sum | cut -d ' ' -f 1)" = "$id" ] ||
+    { echo "The download does not match GitHub's record. Nothing was run." >&2; exit 1; }
+  bash -n "$file"
+  sudo APP_DIR=/opt/kaya bash "$file" --dev
+)
 ```
 
 It works like a stable upgrade, with the same checks, backups and
 [rollback](#roll-back-or-recover). It chooses the newest DEV build that is really published,
-and pins that exact image instead of the moving `dev` tag.
+and pins that exact image instead of the moving `dev` tag. Add options to the end of the
+`sudo` line.
 
 - **See what would happen:** add `--check`.
 - **Choose one build:** add `--commit` with at least the first 12 characters of the commit.
+- **The script always matches the build.** As for a stable upgrade, the command hands over to
+  the script of the chosen commit. Do not use a saved copy.
 - **Published does not mean tested.** Check the commit's results on
   [GitHub](https://github.com/antybubbs/kaya/commits/dev) first.
 

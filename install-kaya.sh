@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Installs the newest stable release, or the release named as vX.Y.Z.
 # --dev installs the newest DEV build instead. DEV builds are for testing only.
+#
+# Bash reads everything between the outer braces before it runs any of it, so an
+# incomplete download never runs.
+{
 set -Eeuo pipefail
 
 APP_DIR="${APP_DIR:-/opt/kaya}"
@@ -116,3 +120,5 @@ printf '\nDONE\n'
 echo "Kaya $version_name has been installed in $APP_DIR."
 echo "  Time taken:  $(elapsed $SECONDS)"
 echo "Open http://SERVER-IP:${KAYA_PORT:-8080}/setup to create the first administrator."
+exit 0
+}

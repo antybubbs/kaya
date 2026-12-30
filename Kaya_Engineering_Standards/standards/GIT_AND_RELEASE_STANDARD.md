@@ -101,6 +101,21 @@ Before release:
 
 - There is one installer and one upgrade script, for stable and DEV builds. A normal upgrade
   is one documented command.
+- Document upgrades as one block to copy. It downloads the complete script to a temporary
+  file, checks it against GitHub's record of the file, checks its syntax, and only then uses
+  `sudo`. Never document `curl | sudo bash`, or a script that users save. Use the same block
+  in the README, the deployment guide and the release notes. A test runs it.
+- A syntax check is not an integrity check, and a matching Git ID is not a signature. Do not
+  describe either as more than it is.
+- The script, the Compose files and the image of an upgrade come from the same commit: the one
+  that the release tag names, or the one that a published DEV image was built from. Check the
+  files against GitHub's record of that commit, and the image against its revision label.
+- The script that is started finds the target and hands over to the target's own script. If
+  any download or check fails, stop. Never fall back to another copy.
+- Every later script receives `vX.Y.Z`, `--dev --commit SHA` and `--check` from an earlier one.
+  Keep these options working.
+- Keep the outer braces in both scripts. They stop Bash from running an incomplete download. A
+  test checks this.
 - `docker-compose.yml` belongs to Kaya, and is replaced by an upgrade if the user has not
   edited it. `.env` and `docker-compose.override.yml` belong to the user. Never overwrite the
   user's settings, or a Compose file that they edited. If an edited file lacks something the

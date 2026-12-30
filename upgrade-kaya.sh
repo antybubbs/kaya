@@ -5,6 +5,11 @@
 #   upgrade-kaya.sh --dev               newest published DEV build, for testing only
 #   upgrade-kaya.sh --dev --commit SHA  one DEV build
 #   Add --check to see what would happen without changing anything.
+# Whichever copy you start, the target version's own script does the upgrade.
+#
+# Bash reads everything between the outer braces before it runs any of it. So an
+# incomplete download never runs, and replacing this file cannot affect a running upgrade.
+{
 set -Eeuo pipefail
 
 APP_DIR="${APP_DIR:-/opt/kaya}"
@@ -47,7 +52,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --dev) channel=dev ;;
     --check) check=true ;;
-    --commit) chosen=true; commit="${2:-}"; [[ "$commit" =~ ^[0-9a-f]{12,40}$ ]] || die "--commit needs at least the first 12 characters of the commit."; shift ;;
+    --commit) chosen="${KAYA_UPGRADE_CHOSEN-true}"; commit="${2:-}"; [[ "$commit" =~ ^[0-9a-f]{12,40}$ ]] || die "--commit needs at least the first 12 characters of the commit."; shift ;;
     v*) TARGET_VERSION="${TARGET_VERSION:-$1}"; explicit=true ;;
     *) die "Unknown option $1. Use vX.Y.Z, --dev, --commit SHA or --check." ;;
   esac
@@ -74,7 +79,11 @@ if ! "$check" && command -v flock >/dev/null; then
   exec 9<"$APP_DIR"
   flock -n 9 || die "Another upgrade is running."
 fi
-step "Check this installation"
+if [ -n "${KAYA_UPGRADE_SCRIPT:-}" ]; then
+  step "Check this installation"
+else
+  stage="the preparation"; printf '\nPreparing the upgrade\n'
+fi
 busy "Checking your settings and finding the target version"
 docker compose config --quiet || die "The current settings are not valid. Nothing was changed."
 container="$(docker compose ps -aq kaya)"
@@ -151,7 +160,7 @@ else
     TARGET_VERSION="$(fetch -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$REPOSITORY/releases/latest" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("tag_name", ""))')"
   fi
   [[ "$TARGET_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Target must be an exact stable release tag."
-  source_ref="$TARGET_VERSION"; target_name="$TARGET_VERSION"
+  target_name="$TARGET_VERSION"
 fi
 current_name="$(label org.opencontainers.image.version)"
 [[ "$current_name" != dev ]] || current_name="DEV build $(label org.opencontainers.image.revision | cut -c1-12)"
@@ -160,9 +169,46 @@ if [[ "$installed$channel" == stablestable ]] && [ "$(version_number "$TARGET_VE
 fi
 
 tmp_dir="$(mktemp -d)"
+api="https://api.github.com/repos/$REPOSITORY"
+if [[ "$channel" == stable ]]; then
+  # The commit that the release tag names. Everything must come from this commit.
+  source_ref="$(fetch -H 'Accept: application/vnd.github.sha' "$api/commits/tags/$TARGET_VERSION")" || die "Could not find release $TARGET_VERSION. Nothing was changed."
+fi
+[[ "$source_ref" =~ ^[0-9a-f]{40}$ ]] || die "Could not identify the commit of $target_name. Nothing was changed."
+# Git's own ID for every file in that commit. A download with other contents is refused.
+# This is not a signature: it trusts GitHub, HTTPS and the Kaya repository.
+record="$(fetch "$api/git/trees/$source_ref")" || die "Could not get GitHub's record of the files for $target_name. Nothing was changed."
+download() {
+  fetch "https://raw.githubusercontent.com/$REPOSITORY/$source_ref/$1" -o "$tmp_dir/$1" || die "Could not download $1 for $target_name. Nothing was changed."
+  python3 -c '
+import hashlib, json, sys
+data = open(sys.argv[1] + "/" + sys.argv[2], "rb").read()
+wanted = [f["sha"] for f in json.load(sys.stdin)["tree"] if f["path"] == sys.argv[2]]
+sys.exit(wanted != [hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()])
+' "$tmp_dir" "$1" <<<"$record" 2>/dev/null || die "$1 does not match GitHub's record for $target_name. Nothing was changed. Try again."
+}
+# Every version is installed by its own script, so that the script, the Compose files
+# and the image always belong together. There is no fallback to this copy.
+if [ -z "${KAYA_UPGRADE_SCRIPT:-}" ]; then
+  download upgrade-kaya.sh
+  script="$(cat "$tmp_dir/upgrade-kaya.sh")"
+  [[ "$script" == '#!/usr/bin/env bash'* ]] && bash -n "$tmp_dir/upgrade-kaya.sh" 2>/dev/null ||
+    die "The upgrade script for $target_name is incomplete or damaged. Nothing was changed. Try again."
+  # Older scripts would ignore --check and upgrade straight away.
+  [[ "$script" == *"--check) check=true"* ]] ||
+    die "$target_name is too old for this upgrade procedure. Nothing was changed. Choose v0.41.0 or later."
+  arguments=("$TARGET_VERSION")
+  [ "$channel" == stable ] || arguments=(--dev --commit "$commit")
+  ! "$check" || arguments+=(--check)
+  ok "Using the upgrade script of $target_name"
+  rm -rf "$tmp_dir"
+  export APP_DIR KAYA_UPGRADE_SCRIPT="$source_ref" KAYA_UPGRADE_CHOSEN="${chosen:-}"
+  exec bash -c "$script" upgrade-kaya.sh "${arguments[@]}"
+fi
+[ "$KAYA_UPGRADE_SCRIPT" == "$source_ref" ] || die "This script does not belong to $target_name. Nothing was changed."
 backup_dir="$APP_DIR/.kaya-upgrade-backup-$(date -u +%Y%m%dT%H%M%SZ)-$$"
 for file in docker-compose.yml docker-compose.upgrade.yml; do
-  fetch "https://raw.githubusercontent.com/$REPOSITORY/$source_ref/$file" -o "$tmp_dir/$file" || die "Could not download $file for $target_name."
+  download "$file"
 done
 ok
 echo "Installed: ${current_name:-$current}"
@@ -527,6 +573,11 @@ new=(docker compose --project-directory "$APP_DIR" --env-file "$tmp_dir/candidat
 "${new[@]}" pull || die "Download failed. Nothing was changed."
 ok "Downloaded"
 export COMPOSE_PROGRESS=quiet
+# A DEV image was matched to its commit when it was chosen. Check a release image here.
+if [[ "$kaya_image" == "ghcr.io/antybubbs/kaya:$TARGET_VERSION" ]]; then
+  [[ "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$kaya_image")" == "$source_ref" ]] ||
+    die "The image for $target_name was not built from that release's commit. Nothing was changed."
+fi
 busy "Checking that the new version can use your database"
 if [[ "$installed$channel" == devdev && -z "${chosen:-}" ]]; then
   created() { docker image inspect -f '{{.Created}}' "$1"; }
@@ -620,3 +671,5 @@ echo "  Database backup:    ${dump_dir:-your PostgreSQL backup folder}/$backup_n
 echo "  Settings and keys:  $backup_dir"
 echo "  Not in the backup:  uploads and recordings"
 echo "Next, check System Settings > About Kaya."
+exit 0
+}

@@ -28,14 +28,30 @@ if you upgrade from a DEV build that already had it set up. See the
 
 ## Before you upgrade
 
-Upgrade with one command. It works for v0.28.0 and later, with or without an `.env` file:
+Upgrade by copying this whole block. It works for v0.28.0 and later, with or without an `.env` file:
 
 ```bash
-curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-  https://raw.githubusercontent.com/antybubbs/kaya/main/upgrade-kaya.sh -o upgrade-kaya.sh
-sudo APP_DIR=/opt/kaya bash ./upgrade-kaya.sh
+(
+  set -e
+  api=https://api.github.com/repos/antybubbs/kaya
+  file="$(mktemp)"; trap 'rm -f "$file"' EXIT
+  get() { curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 "$@"; }
+  record="$(get "$api/contents/upgrade-kaya.sh?ref=main")"
+  id="$(printf '%s' "$record" | python3 -c 'import json, sys; print(json.load(sys.stdin)["sha"])')"
+  get -H 'Accept: application/vnd.github.raw+json' "$api/git/blobs/$id" -o "$file"
+  [ "$({ printf 'blob %s\0' "$(wc -c < "$file")"; cat "$file"; } | sha1sum | cut -d ' ' -f 1)" = "$id" ] ||
+    { echo "The download does not match GitHub's record. Nothing was run." >&2; exit 1; }
+  bash -n "$file"
+  sudo APP_DIR=/opt/kaya bash "$file"
+)
 ```
 
+- **Checked before it runs.** The block saves the script in a temporary file, compares it with
+  GitHub's record, and uses `sudo` only if it matches. The script checks the rest of the
+  release in the same way. This is not a signature: it relies on GitHub and HTTPS.
+- **Do not use a saved copy of `upgrade-kaya.sh`.** A copy from v0.40.1 or earlier still upgrades
+  Kaya, but without the checks and progress described here. The block above always uses the
+  script of the release you are moving to, and leaves no copy behind.
 - **Your settings are kept,** including a Compose file that you edited. If you did not edit it,
   the script now also brings it up to date. If your edited file lacks something this release
   needs, the script says what and stops without changing anything.

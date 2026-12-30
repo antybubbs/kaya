@@ -326,17 +326,30 @@ For additional configuration options, see the [Deployment Guide](docs/deployment
 Use Kaya's upgrade script to move an existing installation to the latest stable release. On the server that runs Kaya:
 
 ```bash
-curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-  https://raw.githubusercontent.com/antybubbs/kaya/main/upgrade-kaya.sh -o upgrade-kaya.sh
-sudo APP_DIR=/opt/kaya bash ./upgrade-kaya.sh
+(
+  set -e
+  api=https://api.github.com/repos/antybubbs/kaya
+  file="$(mktemp)"; trap 'rm -f "$file"' EXIT
+  get() { curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 "$@"; }
+  record="$(get "$api/contents/upgrade-kaya.sh?ref=main")"
+  id="$(printf '%s' "$record" | python3 -c 'import json, sys; print(json.load(sys.stdin)["sha"])')"
+  get -H 'Accept: application/vnd.github.raw+json' "$api/git/blobs/$id" -o "$file"
+  [ "$({ printf 'blob %s\0' "$(wc -c < "$file")"; cat "$file"; } | sha1sum | cut -d ' ' -f 1)" = "$id" ] ||
+    { echo "The download does not match GitHub's record. Nothing was run." >&2; exit 1; }
+  bash -n "$file"
+  sudo APP_DIR=/opt/kaya bash "$file"
+)
 ```
 
-`/opt/kaya` is the standard location. Change it if you installed Kaya elsewhere.
+Copy the whole block. It downloads the upgrade script to a temporary file and compares it with GitHub's record of that file. Only if everything matches does it use `sudo` to start the upgrade. Otherwise it stops, and nothing on your server changes.
 
+`/opt/kaya` is the standard location. Change it in the `sudo` line if you installed Kaya elsewhere, for example to `APP_DIR=/home/homelab`.
+
+- **Use this command every time.** It fetches the upgrade script that belongs to the release you are moving to. Don't run a copy of `upgrade-kaya.sh` that you saved earlier, because it may lack newer checks.
 - **You don't need to update components yourself.** Each Kaya release includes tested versions of PostgreSQL, guacd and Kaya's other dependencies. The script updates the recognised versions in your setup.
 - **Your data and settings are kept,** including your `.env` file and your own Compose changes. If the script finds a setup it doesn't recognise, it stops without changing it.
 - **The script checks and backs up first.** It saves the database, your settings and Kaya's encryption key. Uploads and recordings stay in place, but copy them yourself if you want a full backup.
-- **Want to look first?** Add `--check` to see what would happen without changing anything.
+- **Want to look first?** Add `--check` to the end of the `sudo` line to see what would happen without changing anything.
 
 Kaya is briefly unavailable while it restarts. Afterwards, check the version under **System Settings → About Kaya**.
 
