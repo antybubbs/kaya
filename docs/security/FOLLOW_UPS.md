@@ -258,6 +258,38 @@ Work required: run these files in CI with a fresh, migrated database for each
 file. Some fail or clash when they share one. Until then, repeat the manual run
 before each release.
 
+Added on 30 December 2026 and also not named in those workflows:
+`test_vulnerability_recovery.py` and `test_security_centre_hosts.py`. CI runs both on
+SQLite only. Both passed by hand on PostgreSQL 16.16.
+
+## Discovery review confirmations never appear
+
+Found 30 December 2026. An older defect, not caused by adopting devices without a MAC
+address.
+
+- **What happens:** **Adopt discovery** and **Dismiss** on the review page act at once.
+  Their confirmation question is never shown.
+- **Cause:** `danger_zone.js` looks for `data-confirm-action` on the form.
+  `hardware_discovered_device_review.html` puts it on the buttons.
+- **Effect:** a mis-click isn't caught. Access, CSRF and conflict checks are unaffected, and
+  the server still requires the checkbox for a device without a hardware identifier.
+
+Work required: move the attribute to both forms. Done when a signed-in browser test shows
+each question, and cancelling changes nothing.
+
+## Intermittent endpoint traffic test
+
+`test_postgres_concurrent_ingestion_sums_exactly` in `test_endpoint_traffic_accounting.py`
+failed once in a full PostgreSQL run on 30 December 2026, and passed in every later run.
+
+- **Cause:** unknown. The test waits 60 seconds for each thread but doesn't check that it
+  finished, so a slow computer could cause it. That is a guess: a real counting error
+  has not been ruled out.
+- **CI:** not affected, because CI skips this test.
+
+Work required: make the test report unfinished threads, then repeat it under load. Done when
+the cause is known, and fixed if it is in Kaya.
+
 ## Debian security data licence
 
 Kaya downloads Debian Security Tracker, DSA and DLA data from Debian to each
