@@ -1,6 +1,6 @@
 # Security follow-ups
 
-Open items that Kaya's code cannot close alone. Reviewed 29 December 2026.
+Open items that Kaya's code cannot close alone. Reviewed 30 December 2026.
 
 ## Risks waiting for the owner
 
@@ -91,7 +91,7 @@ files, and a mismatched manifest is rejected by a test.
 
 ## Pillow CVE-2026-137940
 
-- **Checked 29 December 2026:** the advisory (GHSA-rr9w-vmjp-9cg9) covers 13.0.0 and
+- **Checked 30 December 2026:** the advisory (GHSA-rr9w-vmjp-9cg9) covers 13.0.0 and
   earlier and lists no fixed version. 13.0.0 is still the latest release on PyPI. The
   2 January date is upstream's plan, not proof, so step 1 below comes first.
 - **Reachable:** no. The flaw is in `ImageMath` division and modulo, which Kaya
@@ -130,7 +130,7 @@ contain the fix, ask the owner to review this decision.
   user, but other containers on the Kaya network can reach it.
 - **Scanner result:** Trivy reports no vulnerabilities because Alpine 3.18 no
   longer receives advisories. Treat this as unknown, not clean.
-- **Upstream:** 1.6.0 is the latest release. The upstream `latest` image, rebuilt on
+- **Upstream, checked 30 December 2026:** 1.6.0 is the latest release. The upstream `latest` image, rebuilt on
   29 December 2026, still uses Alpine 3.18. A move to Alpine 3.24 is proposed in
   [pull request 740](https://github.com/apache/guacamole-server/pull/740)
   (GUACAMOLE-1891). It is open since 13 November, one maintainer has approved it, and it
@@ -200,7 +200,7 @@ would have to maintain.
 
 ## gosu in the PostgreSQL image
 
-Checked 29 December 2026: there is no PostgreSQL 16.17, the official image has not been
+Checked 30 December 2026: there is no PostgreSQL 16.17, the official image has not been
 rebuilt, and `gosu` 1.20 is the latest version. The owner's decision is to keep the
 official image.
 
@@ -258,9 +258,8 @@ Work required: run these files in CI with a fresh, migrated database for each
 file. Some fail or clash when they share one. Until then, repeat the manual run
 before each release.
 
-Added on 30 December 2026 and also not named in those workflows:
-`test_vulnerability_recovery.py` and `test_security_centre_hosts.py`. CI runs both on
-SQLite only. Both passed by hand on PostgreSQL 16.16.
+`test_vulnerability_recovery.py` and `test_security_centre_hosts.py` were added to the
+PostgreSQL tests in `ci.yml` on 30 December 2026.
 
 ## Discovery review confirmations never appear
 
@@ -349,6 +348,12 @@ workflows. The result matches the local scan made before the push.
 
 Each alert, with its cause, evidence and test, is in the
 [release audit](../release-audit.md#codeql-alerts).
+
+**Alerts 84 and 85, 30 December 2026.** The scan of `17b8f24` added two medium alerts,
+`py/url-redirection`, on the redirects after retiring and reinstating a host. They could not
+be exploited: the address is a fixed Kaya path, and the host number from the request must be a
+whole number. The redirects now use the number of the stored host, as Kaya's other
+redirects do, and a test covers them. GitHub closes the alerts when it scans the fix.
 
 **Status:** nothing was suppressed or dismissed. The owner decides whether to dismiss the
 remaining ones in GitHub.

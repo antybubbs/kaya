@@ -473,6 +473,22 @@ def test_a_stale_page_or_reused_number_changes_nothing(web):
     assert web.patchmon.host(OLD).retired_at is None and web.patchmon.host(NEW).retired_at is None
 
 
+def test_retiring_and_reinstating_only_ever_return_to_the_hosts_own_page(web):
+    """The address comes from the stored record. Nothing in the request can choose it."""
+    web.sign_in("admin")
+    old = web.patchmon.host(OLD).id
+    hostile = {"next": "https://attacker.example.invalid/", "return_to": "//attacker.example.invalid", "done": "x"}
+    for action, done in (("retire", "retired"), ("reinstate", "reinstated")):
+        answer = web.post(f"/security-centre/hosts/{old}/{action}", params=hostile, headers={"referer": hostile["next"]},
+                          data={"csrf_token": "fixture-csrf", "provider_host_id": OLD, **hostile})
+        assert (answer.status_code, answer.headers["location"]) == (303, f"/security-centre/hosts/{old}?done={done}")
+        for number in ("attacker.example.invalid", "%2F%2Fattacker.example.invalid", "//attacker.example.invalid", "\\\\attacker", f"{old}%0d%0aLocation:x"):
+            refused = _post(web, f"/security-centre/hosts/{number}/{action}", OLD)
+            assert refused.status_code in (404, 422) and "location" not in refused.headers, number
+        changed = _post(web, f"/security-centre/hosts/{old}/{action}", "https://attacker.example.invalid/")
+        assert changed.headers["location"] == f"{security_centre_hosts.RETIRED}&done=changed"
+
+
 @pytest.mark.parametrize(("role", "permitted"), [("viewer", True), ("editor", True), ("admin", False)])
 def test_only_administrators_with_the_module_can_act(web, role, permitted):
     web.patchmon.change(hosts.retire_host, OLD)

@@ -48,9 +48,10 @@ def retire(
         host = retire_host(db, host_id, provider_host_id)
     except HostChanged:
         return _changed(db)
+    page = f"/security-centre/hosts/{host.id}"  # the stored record's number, not the one in the request
     _save(db, request, user, "security_centre_host_retired", "security_centre_patchmon_host", host_id,
           "Host retired. Its evidence is kept.", {"source_id": host.source_id, "provider_host_id": provider_host_id})
-    return RedirectResponse(f"/security-centre/hosts/{host_id}?done=retired", status_code=303)
+    return RedirectResponse(f"{page}?done=retired", status_code=303)
 
 
 @router.post("/security-centre/hosts/{host_id}/reinstate")
@@ -68,9 +69,10 @@ def reinstate(
         host = reinstate_host(db, host_id, provider_host_id)
     except HostChanged:
         return _changed(db)
+    page = f"/security-centre/hosts/{host.id}"  # the stored record's number, not the one in the request
     _save(db, request, user, "security_centre_host_reinstated", "security_centre_patchmon_host", host_id,
           "Retired host reinstated", {"source_id": host.source_id, "provider_host_id": provider_host_id})
-    return RedirectResponse(f"/security-centre/hosts/{host_id}?done=reinstated", status_code=303)
+    return RedirectResponse(f"{page}?done=reinstated", status_code=303)
 
 
 def _confirmation(request: Request, db: Session, user, host, *, error: str | None = None):
