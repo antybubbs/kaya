@@ -58,7 +58,7 @@ from app.services.asset_identity import (
 )
 from app.services.asset_identity_resolution import evidence_for_asset
 from app.services.asset_profile_reporting import asset_reporting_context
-from app.services.asset_discovery import compose_discovered_devices, get_discovered_device, adopt_discovered_device
+from app.services.asset_discovery import compose_discovered_devices, get_discovered_device, adopt_discovered_device, lacks_hardware_identifier, possible_existing_assets
 from app.services.device_traffic import asset_monitoring_status, set_asset_monitoring
 from app.services.custom_fields import (
     active_fields,
@@ -375,27 +375,40 @@ def list_discovered_devices(request: Request, q: str = Query("", max_length=120)
     return templates.TemplateResponse(request, "hardware_discovered_devices.html", {"user": user, "result": result, "q": q.strip(), "source": source.strip(), "state": state.strip(), **csrf_context(request)})
 
 
+def _adoption_review_context(db: Session, candidate: dict) -> dict:
+    assets = db.query(HardwareAsset).order_by(HardwareAsset.name.asc()).limit(500).all()
+    previous_id = candidate.get("historical_asset_id") if candidate.get("late_identifier") else None
+    if previous_id and all(asset.id != previous_id for asset in assets):
+        previous = db.get(HardwareAsset, previous_id)
+        assets = [previous, *assets] if previous else assets
+    missing_identifier = lacks_hardware_identifier(candidate)
+    return {
+        "candidate": candidate,
+        "assets": assets,
+        "missing_identifier": missing_identifier,
+        "possible_assets": possible_existing_assets(db, candidate) if missing_identifier and not candidate.get("asset_id") else [],
+        "selected_asset_id": previous_id,
+    }
+
+
 @router.get("/discovered/review")
 def review_discovered_device(request: Request, candidate_id: str = Query(..., min_length=3, max_length=255), db: Session = Depends(get_db), user=Depends(require_user)):
     candidate = get_discovered_device(db, candidate_id.strip())
     if not candidate:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Discovered device not found")
-    assets = db.query(HardwareAsset).order_by(HardwareAsset.name.asc()).limit(500).all()
-    return templates.TemplateResponse(request, "hardware_discovered_device_review.html", {"user": user, "candidate": candidate, "assets": assets, **csrf_context(request)})
+    return templates.TemplateResponse(request, "hardware_discovered_device_review.html", {"user": user, **_adoption_review_context(db, candidate), **csrf_context(request)})
 
 
 def _adoption_review_response(request: Request, candidate_id: str, db: Session, user, *, error: str, asset_id: int | None, new_name: str, category: str, status_code: int):
     candidate = get_discovered_device(db, candidate_id.strip())
     if not candidate:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Discovered device not found")
-    assets = db.query(HardwareAsset).order_by(HardwareAsset.name.asc()).limit(500).all()
     return templates.TemplateResponse(
         request,
         "hardware_discovered_device_review.html",
         {
             "user": user,
-            "candidate": candidate,
-            "assets": assets,
+            **_adoption_review_context(db, candidate),
             "error": error,
             "selected_asset_id": asset_id,
             "new_name": new_name,
@@ -407,7 +420,7 @@ def _adoption_review_response(request: Request, candidate_id: str, db: Session, 
 
 
 @router.post("/discovered/adopt")
-def adopt_discovered_device_route(request: Request, candidate_id: str = Form(..., max_length=255), asset_id: int | None = Form(None), new_name: str = Form("", max_length=255), category: str = Form("", max_length=120), csrf_token: str = Form(...), db: Session = Depends(get_db), user=Depends(require_admin)):
+def adopt_discovered_device_route(request: Request, candidate_id: str = Form(..., max_length=255), asset_id: int | None = Form(None), new_name: str = Form("", max_length=255), category: str = Form("", max_length=120), confirm_missing_identifier: str = Form("", max_length=5), csrf_token: str = Form(...), db: Session = Depends(get_db), user=Depends(require_admin)):
     validate_csrf_token(request, csrf_token)
     candidate = get_discovered_device(db, candidate_id.strip())
     if not candidate:
@@ -416,7 +429,7 @@ def adopt_discovered_device_route(request: Request, candidate_id: str = Form(...
     if category and category not in list_values(db, MODULE).get("category", []):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Choose a valid managed asset category.")
     try:
-        asset = adopt_discovered_device(db, user, candidate, asset_id=asset_id, new_name=new_name, category=category)
+        asset = adopt_discovered_device(db, user, candidate, asset_id=asset_id, new_name=new_name, category=category, confirm_missing_identifier=confirm_missing_identifier == "1")
     except (ValueError, PermissionError) as exc:
         db.rollback()
         return _adoption_review_response(

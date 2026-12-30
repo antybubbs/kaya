@@ -133,6 +133,10 @@ data from the remote computer. Until a supported image is available:
 
 ## Improved
 
+- Administrators can now adopt a discovered device that has no MAC address or DHCP
+  client identifier, after confirming a warning. Kaya leaves the MAC address empty and
+  records the decision in the audit log. See
+  [Adopting without a hardware identifier](https://github.com/antybubbs/kaya/blob/main/docs/asset-discovery.md#adopting-without-a-hardware-identifier).
 - The [upgrade guide](https://github.com/antybubbs/kaya/blob/main/docs/deployment.md#installation-and-upgrade)
   is shorter, and covers stable, DEV and manual upgrades. It explains
   how bundled versions such as PostgreSQL are updated, what is backed up, and how to

@@ -1,3 +1,5 @@
+import json
+import re
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
@@ -10,6 +12,7 @@ from app.db.session import Base
 from app.models.models import (
     AssetIdentityEvidence,
     AssetNetworkAssignment,
+    AuditLog,
     DHCPLeaseHistory,
     DHCPRange,
     DNSRecognisedDevice,
@@ -20,6 +23,7 @@ from app.models.models import (
     TrafficDiscoveryObservation,
     TrafficSource,
     User,
+    UserModulePermission,
     VLAN,
 )
 from app.services.asset_discovery import adopt_discovered_device, compose_discovered_devices, get_discovered_device
@@ -333,7 +337,7 @@ def test_network_traffic_adoption_creates_source_scoped_assignment_without_manag
     db.commit()
     candidate = compose_discovered_devices(db)["rows"][0]
 
-    asset = adopt_discovered_device(db, admin, candidate, new_name="Traffic-only device")
+    asset = adopt_discovered_device(db, admin, candidate, new_name="Traffic-only device", confirm_missing_identifier=True)
 
     assignment = db.query(AssetNetworkAssignment).one()
     assert asset.name == "Traffic-only device"
@@ -341,6 +345,10 @@ def test_network_traffic_adoption_creates_source_scoped_assignment_without_manag
     assert assignment.ip_address_id is None
     assert assignment.source_id == source.id
     assert assignment.exporter_identity == "192.0.2.1"
+    again = get_discovered_device(db, candidate["id"])
+    assert again["asset_id"] == asset.id
+    with pytest.raises(ValueError, match="already"):
+        adopt_discovered_device(db, admin, again, confirm_missing_identifier=True)
 
 
 def test_adoption_audit_is_required_even_when_capture_level_is_essential():
@@ -461,18 +469,19 @@ def test_adoption_requires_administrator():
         adopt_discovered_device(db, viewer, {"id": "dns:1", "review_state": "review", "kind": "dns", "name": "Synthetic", "ip_addresses": [], "mac_addresses": [], "dhcp_client_ids": []})
 
 
-def test_ip_only_and_traffic_observations_remain_review_only():
+def test_records_without_identifiers_or_a_source_record_are_refused():
     db = database()
     admin = User(id=1, email="admin@example.invalid", role="admin", is_active=True)
     db.add(admin)
     db.commit()
     for kind in ("dns", "traffic"):
-        with pytest.raises(ValueError, match="stable|review-only"):
+        with pytest.raises(ValueError, match="no longer"):
             adopt_discovered_device(
                 db,
                 admin,
                 {"id": f"{kind}:1", "review_state": "review", "kind": kind, "name": "Synthetic",
                  "ip_addresses": ["192.0.2.10"], "mac_addresses": [], "dhcp_client_ids": []},
+                confirm_missing_identifier=True,
             )
 
 
@@ -497,3 +506,250 @@ def test_admin_adoption_can_attach_to_existing_asset_without_creating_another():
     assert db.query(HardwareAsset).count() == 1
     db.refresh(client)
     assert client.hardware_asset_id == existing.id
+
+
+# ------------------------------------------------ adoption without a hardware identifier
+
+NOW = datetime(2026, 1, 2)
+HOST = "ubuntu-server.example"
+
+
+def _unidentified(db, kind, *, hostname=HOST, address="192.0.2.60", managed_ip=False, **lease):
+    """One Pi-hole/DNS, DHCP or network-scan record without a MAC or client ID."""
+    admin = db.query(User).first() or User(email="admin@example.invalid", role="admin", is_active=True)
+    db.add(admin)
+    if managed_ip:
+        db.add(IPAddress(address=address, name="Managed name"))
+    if kind == "dns":
+        row = DNSRecognisedDevice(
+            provider_id=1, logical_provider_key="synthetic", identity_type="hostname_ip",
+            identity_value=f"{hostname}|{address}", hostname=hostname, current_ip=address,
+            first_seen_at=NOW - timedelta(days=3), last_seen_at=NOW,
+        )
+    elif kind == "dhcp":
+        row = DHCPLeaseHistory(**{
+            "provider_id": 1, "ip_address": address, "hostname": hostname, "lease_started_at": NOW,
+            "first_seen_at": NOW, "last_seen_at": NOW, "is_active": True, **lease,
+        })
+    else:
+        db.add(TrafficSource(id=1, name="Synthetic scan", provider_key="cisco_nsel", source_category="flow", is_enabled=True, is_deleted=False))
+        row = TrafficDiscoveryObservation(
+            source_id=1, exporter_identity="edge-a", endpoint_ip=address, address_family=4,
+            endpoint_role="original_source", bucket_start=NOW, first_seen_at=NOW, last_seen_at=NOW,
+            observation_count=1, classification="internal", confidence="high",
+        )
+    db.add(row)
+    db.commit()
+    key = f"traffic:1:edge-a:{address}:original_source" if kind == "traffic" else f"{kind}:{row.id}"
+    return admin, key, row
+
+
+@pytest.mark.parametrize("target", ["new", "existing"])
+@pytest.mark.parametrize("kind", ["dns", "dhcp", "traffic"])
+def test_adoption_without_identifiers_needs_confirmation_and_is_audited(kind, target):
+    db = database()
+    admin, key, _row = _unidentified(db, kind)
+    existing = HardwareAsset(name="Rack server", serial_number="SYN-1", notes="Mine", status="In use")
+    db.add(existing)
+    db.commit()
+    asset_id = existing.id if target == "existing" else None
+
+    with pytest.raises(ValueError, match="Confirm that you want to continue"):
+        adopt_discovered_device(db, admin, get_discovered_device(db, key), asset_id=asset_id)
+    db.rollback()
+    assert db.query(HardwareAsset).count() == 1
+    assert db.query(AuditLog).count() == 0
+
+    asset = adopt_discovered_device(db, admin, get_discovered_device(db, key), asset_id=asset_id, confirm_missing_identifier=True)
+
+    assert (asset.id == existing.id) is (target == "existing")
+    # No identifier is invented, and the existing asset's own data is untouched.
+    assert db.query(AssetIdentityEvidence).filter(AssetIdentityEvidence.evidence_type != "hostname").count() == 0
+    db.refresh(existing)
+    assert (existing.name, existing.serial_number, existing.notes) == ("Rack server", "SYN-1", "Mine")
+    entry = db.query(AuditLog).one()
+    facts = json.loads(entry.metadata_json)
+    assert (entry.user_id, entry.entity_id) == (admin.id, key) and entry.created_at
+    assert facts["override"] == "missing_hardware_identifier"
+    assert facts["missing_identifiers"] == ["mac", "dhcp_client_id"]
+    assert facts["asset_id"] == asset.id
+    assert facts["asset_action"] == ("linked" if asset_id else "created")
+    assert facts["source_kind"] == kind and facts["sources"] and facts["ip_addresses"] == ["192.0.2.60"]
+    assert facts["first_seen_at"] and facts["last_seen_at"]
+
+
+@pytest.mark.parametrize("managed_ip", [False, True])
+@pytest.mark.parametrize("hostname", [HOST, None])
+@pytest.mark.parametrize("kind", ["dns", "dhcp", "traffic"])
+def test_revisiting_a_record_without_identifiers_never_creates_a_duplicate(kind, hostname, managed_ip):
+    db = database()
+    admin, key, _row = _unidentified(db, kind, hostname=hostname, managed_ip=managed_ip)
+    first = get_discovered_device(db, key)
+    asset = adopt_discovered_device(db, admin, first, new_name="Only one", confirm_missing_identifier=True)
+
+    again = get_discovered_device(db, key)
+    listed = next(row for row in compose_discovered_devices(db, state="adopted")["rows"] if row["id"] == key)
+    assert again["asset_id"] == listed["asset_id"] == asset.id
+    # Neither a revisit nor a form that was opened before the first adoption adds one.
+    for candidate in (again, first):
+        with pytest.raises(ValueError):
+            adopt_discovered_device(db, admin, candidate, new_name="Second", confirm_missing_identifier=True)
+        db.rollback()
+    assert db.query(HardwareAsset).count() == 1
+    if hostname is None:
+        assert db.query(AssetIdentityEvidence).count() == 0  # an address is not a hostname
+
+
+def test_expired_lease_without_identifiers_is_remembered_without_a_current_address():
+    db = database()
+    admin, key, lease = _unidentified(db, "dhcp", hostname=None, is_active=False)
+    asset = adopt_discovered_device(db, admin, get_discovered_device(db, key), confirm_missing_identifier=True)
+    link = db.query(AssetNetworkAssignment).one()
+    assert (link.asset_id, link.dhcp_lease_id) == (asset.id, lease.id)
+    assert link.started_at == link.ended_at
+    assert get_discovered_device(db, key)["asset_id"] == asset.id
+
+
+def test_static_assignment_is_not_changed_when_a_lease_is_linked_to_its_asset():
+    db = database()
+    admin, key, lease = _unidentified(db, "dhcp", managed_ip=True)
+    asset = HardwareAsset(name="Static server", status="In use")
+    db.add(asset)
+    db.flush()
+    static = AssetNetworkAssignment(
+        asset_id=asset.id, address="192.0.2.60", address_family=4, ip_address_id=1,
+        started_at=NOW - timedelta(days=9), provenance="administrator", status="confirmed",
+    )
+    db.add(static)
+    db.commit()
+    with pytest.raises(ValueError, match="already assigned to another asset"):
+        adopt_discovered_device(db, admin, get_discovered_device(db, key), new_name="Wrong", confirm_missing_identifier=True)
+    db.rollback()
+    adopt_discovered_device(db, admin, get_discovered_device(db, key), asset_id=asset.id, confirm_missing_identifier=True)
+    db.refresh(static)
+    assert static.ended_at is None and static.dhcp_lease_id is None and static.provenance == "administrator"
+    assert get_discovered_device(db, key)["asset_id"] == asset.id
+
+
+def test_dhcp_identifier_without_mac_needs_no_confirmation():
+    db = database()
+    admin, key, _row = _unidentified(db, "dhcp", provider_lease_id="01:synthetic-client")
+    adopt_discovered_device(db, admin, get_discovered_device(db, key))
+    kinds = {row.evidence_type for row in db.query(AssetIdentityEvidence)}
+    assert kinds == {"dhcp_client_id", "hostname"}
+    assert "override" not in (db.query(AuditLog).one().metadata_json or "")
+
+
+def test_mac_reported_later_is_proposed_and_never_added_silently():
+    db = database()
+    admin, key, client = _unidentified(db, "dns")
+    stale_form = get_discovered_device(db, key)
+    asset = adopt_discovered_device(db, admin, stale_form, new_name="Mine", confirm_missing_identifier=True)
+    client.mac_address = client.normalised_mac = "02:00:00:00:60:01"
+    db.commit()
+
+    proposal = get_discovered_device(db, key)
+    assert proposal["asset_id"] is None and proposal["late_identifier"] is True
+    assert proposal["historical_asset_id"] == asset.id
+    assert db.query(AssetIdentityEvidence).filter_by(evidence_type="mac").count() == 0
+    # The hostname is already confirmed, so choosing a new asset is refused.
+    with pytest.raises(ValueError, match="already confirmed"):
+        adopt_discovered_device(db, admin, proposal, new_name="Duplicate")
+    db.rollback()
+    adopt_discovered_device(db, admin, proposal, asset_id=asset.id)
+    db.refresh(asset)
+    assert asset.name == "Mine" and db.query(HardwareAsset).count() == 1
+    assert db.query(AssetIdentityEvidence).filter_by(asset_id=asset.id, evidence_type="mac").count() == 1
+
+
+def test_mac_reported_while_the_form_was_open_requires_a_new_review():
+    db = database()
+    admin, key, client = _unidentified(db, "dns")
+    candidate = get_discovered_device(db, key)
+    client.mac_address = client.normalised_mac = "02:00:00:00:60:02"
+    db.commit()
+    with pytest.raises(ValueError, match="just been reported"):
+        adopt_discovered_device(db, admin, candidate, confirm_missing_identifier=True)
+
+
+def test_lease_without_identifiers_never_links_a_dns_client_that_has_a_mac():
+    db = database()
+    admin, _key, client = _unidentified(db, "dns")
+    client.mac_address = client.normalised_mac = "02:00:00:00:60:03"
+    lease = DHCPLeaseHistory(
+        provider_id=1, dns_client_id=client.id, ip_address="192.0.2.61", lease_started_at=NOW,
+        first_seen_at=NOW, last_seen_at=NOW, is_active=True,
+    )
+    db.add(lease)
+    db.commit()
+    adopt_discovered_device(db, admin, get_discovered_device(db, f"dhcp:{lease.id}"), confirm_missing_identifier=True)
+    db.refresh(client)
+    assert client.hardware_asset_id is None
+
+
+def _client(db, role, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.responses import PlainTextResponse
+    from fastapi.testclient import TestClient
+    from starlette.middleware.sessions import SessionMiddleware
+
+    from app.db.session import get_db
+    from app.routers import auth, hardware_assets
+
+    user = db.query(User).filter_by(role=role).first()
+    if user is None:
+        user = User(email=f"{role}@example.invalid", role=role, is_active=True)
+        db.add(user)
+        db.flush()
+    db.add(UserModulePermission(user_id=user.id, module_key="asset_manager", allowed=True))
+    db.commit()
+    app = FastAPI()
+    app.add_middleware(SessionMiddleware, secret_key="synthetic-session-key-for-tests-only")
+    app.include_router(hardware_assets.router)
+    app.dependency_overrides[get_db] = lambda: db
+    for name in ("static", "manifest"):
+        app.add_api_route(f"/{name}/{{path:path}}" if name == "static" else "/manifest", lambda: {}, name=name)
+    app.add_exception_handler(PermissionError, lambda request, exc: PlainTextResponse("Forbidden", status_code=403))
+    monkeypatch.setattr(auth, "current_user", lambda *_: user)
+    return TestClient(app, follow_redirects=False)
+
+
+def _post(client, page, key, **data):
+    token = re.search(r'name="csrf_token" value="([^"]+)"', page)
+    return client.post("/infrastructure/asset-manager/discovered/adopt", data={
+        "candidate_id": key, "csrf_token": token.group(1) if token else "missing", **data,
+    })
+
+
+@pytest.mark.parametrize("kind", ["dns", "dhcp", "traffic"])
+def test_review_page_warns_and_adopts_after_confirmation(kind, monkeypatch):
+    db = database()
+    _admin, key, _row = _unidentified(db, kind)
+    db.add(HardwareAsset(name=HOST, status="In use"))
+    db.commit()
+    client = _client(db, "admin", monkeypatch)
+    page = client.get("/infrastructure/asset-manager/discovered/review", params={"candidate_id": key})
+    assert page.status_code == 200
+    assert 'class="alert warning" data-missing-identifier' in page.text
+    assert "Continue without a stable hardware identifier" in page.text
+    assert "Adopt discovery" in page.text and 'role="alert"' not in page.text
+    assert ("data-possible-assets" in page.text) is (kind != "traffic")
+    assert _post(client, "", key, confirm_missing_identifier="1").status_code == 400
+    assert _post(client, page.text, key).status_code == 409
+    assert _post(client, page.text, key, confirm_missing_identifier="no").status_code == 409
+    assert db.query(HardwareAsset).count() == 1
+    done = _post(client, page.text, key, new_name="Adopted", confirm_missing_identifier="1")
+    assert done.status_code == 303 and db.query(HardwareAsset).count() == 2
+    assert client.get(done.headers["location"]).status_code == 200
+
+
+@pytest.mark.parametrize("role", ["viewer", "editor"])
+def test_other_roles_get_no_way_to_continue(role, monkeypatch):
+    db = database()
+    _admin, key, _row = _unidentified(db, "dns")
+    client = _client(db, role, monkeypatch)
+    page = client.get("/infrastructure/asset-manager/discovered/review", params={"candidate_id": key})
+    assert "data-missing-identifier" in page.text
+    assert "confirm_missing_identifier" not in page.text and "Adopt discovery" not in page.text
+    assert _post(client, page.text, key, confirm_missing_identifier="1").status_code == 403
+    assert db.query(HardwareAsset).count() == 0

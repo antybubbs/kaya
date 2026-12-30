@@ -1,6 +1,7 @@
 import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from threading import Barrier
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -288,7 +289,7 @@ def test_postgres_same_candidate_create_and_adopt_has_one_new_asset(postgres_fac
         with postgres_factory() as db:
             candidate = _candidate(db, case["client_ids"][0])
 
-        barrier = __import__("threading").Barrier(2)
+        barrier = Barrier(2)
 
         def worker():
             with postgres_factory() as db:
@@ -346,7 +347,7 @@ def test_postgres_manual_creation_and_discovery_adoption_allocate_distinct_tags(
     try:
         with postgres_factory() as db:
             candidate = _candidate(db, case["client_ids"][0])
-        barrier = __import__("threading").Barrier(2)
+        barrier = Barrier(2)
 
         def manual_worker():
             with postgres_factory() as db:
@@ -373,3 +374,55 @@ def test_postgres_manual_creation_and_discovery_adoption_allocate_distinct_tags(
             assert db.query(HardwareAsset).filter(HardwareAsset.name.in_(["Manual concurrent asset", "Concurrent synthetic asset"])).count() == 2
     finally:
         _cleanup(postgres_factory, case)
+
+
+def test_postgres_two_administrators_cannot_adopt_one_unidentified_record_twice(postgres_factory):
+    """Without a MAC, only the record's own link stops the second adoption."""
+    token = uuid4().hex[:12]
+    now = datetime.utcnow()
+    with postgres_factory.begin() as db:
+        actor = User(email=f"unidentified-{token}@example.invalid", password_hash="synthetic", role="admin", is_active=True)
+        provider = DNSProviderConfig(name=f"synthetic-{token}", provider_type="pihole", base_url="https://dns.example.invalid")
+        db.add_all([actor, provider])
+        db.flush()
+        client = DNSRecognisedDevice(
+            provider_id=provider.id, logical_provider_key=f"synthetic-{token}", identity_type="ip",
+            identity_value=token, current_ip="192.0.2.90", first_seen_at=now, last_seen_at=now,
+        )
+        lease = DHCPLeaseHistory(
+            provider_id=provider.id, ip_address="192.0.2.91", lease_started_at=now,
+            first_seen_at=now, last_seen_at=now, is_active=True,
+        )
+        db.add_all([client, lease])
+        db.flush()
+        actor_id, provider_id, keys = actor.id, provider.id, [f"dns:{client.id}", f"dhcp:{lease.id}"]
+    try:
+        for key in keys:
+            barrier = Barrier(2)
+
+            def worker(_index):
+                with postgres_factory() as db:
+                    actor = db.get(User, actor_id)
+                    candidate = asset_discovery.get_discovered_device(db, key)
+                    barrier.wait()
+                    try:
+                        adopt_discovered_device(db, actor, candidate, new_name=f"{token} {key}", confirm_missing_identifier=True)
+                        return "ok"
+                    except ValueError:
+                        db.rollback()
+                        return "refused"
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                assert sorted(pool.map(worker, range(2))) == ["ok", "refused"]
+            with postgres_factory() as db:
+                assert db.query(HardwareAsset).filter_by(name=f"{token} {key}").count() == 1
+    finally:
+        with postgres_factory.begin() as db:
+            assets = [row[0] for row in db.query(HardwareAsset.id).filter(HardwareAsset.name.like(f"{token}%"))]
+            db.query(AuditLog).filter(AuditLog.user_id == actor_id).delete(synchronize_session=False)
+            db.query(AssetNetworkAssignment).filter(AssetNetworkAssignment.asset_id.in_(assets or [-1])).delete(synchronize_session=False)
+            db.query(DHCPLeaseHistory).filter_by(provider_id=provider_id).delete(synchronize_session=False)
+            db.query(DNSRecognisedDevice).filter_by(provider_id=provider_id).delete(synchronize_session=False)
+            db.query(DNSProviderConfig).filter_by(id=provider_id).delete(synchronize_session=False)
+            db.query(HardwareAsset).filter(HardwareAsset.id.in_(assets or [-1])).delete(synchronize_session=False)
+            db.query(User).filter_by(id=actor_id).delete(synchronize_session=False)

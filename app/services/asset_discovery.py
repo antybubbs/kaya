@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 import ipaddress
 
-from sqlalchemy import text
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.models import (
@@ -35,6 +35,15 @@ from app.services.asset_tags import allocate_asset_tag
 
 MAX_CANDIDATES = 5000
 MAX_SOURCE_ROWS = 5000
+MISSING_IDENTIFIER_REQUIRED = (
+    "No MAC address or DHCP client identifier was reported. "
+    "Confirm that you want to continue without a stable hardware identifier."
+)
+
+
+def lacks_hardware_identifier(candidate: dict) -> bool:
+    """Whether the source reported neither a MAC address nor a DHCP client identifier."""
+    return not candidate.get("mac_addresses") and not candidate.get("dhcp_client_ids")
 
 
 def _discovery_lock_key(value: str) -> int:
@@ -75,7 +84,7 @@ def _candidate(store: dict[str, dict], key: str, *, kind: str, name: str | None,
         "dhcp_identity_scope": None,
         "dhcp_lease_ids": [], "traffic_observation": None,
         "historical_assignments": [], "identity_conflict": False,
-        "stale_reason": None,
+        "stale_reason": None, "late_identifier": False,
     })
     if name and row["name"] in {"Unidentified device", ip}:
         row["name"] = name
@@ -185,6 +194,45 @@ def compose_discovered_devices(db: Session, *, query: str = "", source: str = ""
             if row.asset_id is not None:
                 confirmed_identity_assets.setdefault((row.evidence_type, row.normalised_value), set()).add(row.asset_id)
 
+    # Records adopted without a MAC address are recognised by the link that
+    # adoption stored, never by their hostname or address alone.
+    unidentified_leases = {
+        item["dhcp_lease_ids"][0]: item for item in candidates.values()
+        if item["kind"] == "dhcp" and not item["mac_addresses"]
+    }
+    for assignment in db.query(AssetNetworkAssignment).options(joinedload(AssetNetworkAssignment.asset)).filter(
+        AssetNetworkAssignment.dhcp_lease_id.in_(unidentified_leases or {-1}),
+        AssetNetworkAssignment.status == "confirmed",
+        AssetNetworkAssignment.asset_id.isnot(None),
+    ).order_by(AssetNetworkAssignment.started_at.asc()).limit(MAX_SOURCE_ROWS).all():
+        item = unidentified_leases[assignment.dhcp_lease_id]
+        item["asset_id"], item["asset_name"] = assignment.asset_id, assignment.asset.name if assignment.asset else None
+    traffic_assignments = {
+        (row.source_id, row.exporter_identity, row.address): row
+        for row in db.query(AssetNetworkAssignment).options(joinedload(AssetNetworkAssignment.asset)).filter(
+            AssetNetworkAssignment.source_id.in_(set(source_rows) or {-1}),
+            AssetNetworkAssignment.status == "confirmed",
+            AssetNetworkAssignment.ended_at.is_(None),
+            AssetNetworkAssignment.asset_id.isnot(None),
+        ).limit(MAX_SOURCE_ROWS).all()
+    }
+    for item in candidates.values():
+        observation = item["traffic_observation"]
+        if observation:
+            assignment = traffic_assignments.get((observation["source_id"], observation["exporter_identity"], observation["endpoint_ip"]))
+            if assignment:
+                item["asset_id"], item["asset_name"] = assignment.asset_id, assignment.asset.name if assignment.asset else None
+
+    # Linked assets that hold any confirmed hardware identifier of their own.
+    identified_assets = {
+        asset_id for (asset_id,) in db.query(AssetIdentityEvidence.asset_id).filter(
+            AssetIdentityEvidence.asset_id.in_(hardware_asset_ids or {-1}),
+            AssetIdentityEvidence.evidence_type.in_(("mac", "dhcp_client_id")),
+            AssetIdentityEvidence.status == "confirmed",
+            AssetIdentityEvidence.revoked_at.is_(None),
+        ).distinct().all()
+    }
+
     for item in candidates.values():
         strong_assets = set()
         for evidence_type, values in (("mac", item["mac_addresses"]), ("dhcp_client_id", item["dhcp_client_ids"])):
@@ -199,6 +247,9 @@ def compose_discovered_devices(db: Session, *, query: str = "", source: str = ""
             item["asset_id"] = None
             item["asset_name"] = None
             item["identity_conflict"] = True
+            # The asset was adopted without a MAC and one is reported now. It is
+            # proposed for review and never added to the asset by itself.
+            item["late_identifier"] = not strong_assets and item["historical_asset_id"] not in identified_assets
         for address in item["ip_addresses"]:
             ip_row = ip_rows.get(address)
             if not ip_row:
@@ -297,6 +348,27 @@ def get_discovered_device(db: Session, candidate_id: str) -> dict | None:
     return next((row for row in result["rows"] if row["id"] == candidate_id), None)
 
 
+def possible_existing_assets(db: Session, candidate: dict) -> list[HardwareAsset]:
+    """Assets that share the hostname or current address: hints for review only."""
+    name = str(candidate.get("name") or "").strip().casefold()
+    asset_ids = {
+        asset_id for (asset_id,) in db.query(AssetIdentityEvidence.asset_id).filter(
+            AssetIdentityEvidence.evidence_type == "hostname",
+            AssetIdentityEvidence.normalised_value == name,
+            AssetIdentityEvidence.status == "confirmed",
+        ).limit(20).all()
+    } | {
+        asset_id for (asset_id,) in db.query(AssetNetworkAssignment.asset_id).filter(
+            AssetNetworkAssignment.address.in_(candidate.get("ip_addresses") or [""]),
+            AssetNetworkAssignment.status == "confirmed",
+            AssetNetworkAssignment.ended_at.is_(None),
+        ).limit(20).all()
+    }
+    return db.query(HardwareAsset).filter(
+        HardwareAsset.id.in_(asset_ids - {None} or {-1}) | (func.lower(HardwareAsset.name) == name)
+    ).order_by(HardwareAsset.name.asc()).limit(5).all()
+
+
 def _normalise_ip(value: str) -> tuple[str, int]:
     parsed = ipaddress.ip_address(value)
     return parsed.compressed, parsed.version
@@ -348,7 +420,9 @@ def _revalidate_source_candidate(db: Session, candidate: dict) -> None:
             source_id = int(raw_id.split(":", 1)[1])
         except (IndexError, ValueError):
             raise ValueError("The discovery source record is invalid.")
-        row = db.get(DNSRecognisedDevice, source_id)
+        # Read again after locking: without a MAC, this link is what stops a
+        # second administrator from adopting the same record twice.
+        row = db.get(DNSRecognisedDevice, source_id, populate_existing=True)
         if not row:
             raise ValueError("The discovery source record no longer exists.")
         if row.is_ignored:
@@ -358,18 +432,26 @@ def _revalidate_source_candidate(db: Session, candidate: dict) -> None:
             and candidate.get("historical_asset_id") == row.hardware_asset_id
         ):
             raise ValueError("This discovery is already associated with an asset.")
+        identifier_reported = row.normalised_mac or row.mac_address
     elif kind == "dhcp":
         raw_id = str(candidate.get("id") or "")
         try:
             source_id = int(raw_id.split(":", 1)[1])
         except (IndexError, ValueError):
             raise ValueError("The discovery source record is invalid.")
-        row = db.get(DHCPLeaseHistory, source_id)
+        row = db.get(DHCPLeaseHistory, source_id, populate_existing=True)
         if not row:
             raise ValueError("The discovery source record no longer exists.")
         # Lease freshness controls whether the address may be assigned as
         # current evidence; it must not prevent adoption of a valid MAC.
         # Confirmed MAC uniqueness is enforced separately by _add_evidence.
+        identifier_reported = row.mac_address or row.provider_lease_id
+        if lacks_hardware_identifier(candidate) and db.query(AssetNetworkAssignment.id).filter(
+            AssetNetworkAssignment.dhcp_lease_id == row.id,
+            AssetNetworkAssignment.status == "confirmed",
+            AssetNetworkAssignment.asset_id.isnot(None),
+        ).first():
+            raise ValueError("This discovery is already associated with an asset.")
     elif kind == "traffic":
         observation = candidate.get("traffic_observation") or {}
         row = db.query(TrafficDiscoveryObservation).filter(
@@ -382,19 +464,35 @@ def _revalidate_source_candidate(db: Session, candidate: dict) -> None:
             raise ValueError("The Network Traffic observation is no longer available for adoption; it remains review-only.")
         if row.classification != "internal" or not str(row.endpoint_role).startswith("original"):
             raise ValueError("This observation is ambiguous or translated and requires review.")
+        identifier_reported = None
     else:
         raise ValueError("This discovery source cannot be adopted.")
+    if identifier_reported and lacks_hardware_identifier(candidate):
+        raise ValueError("A hardware identifier has just been reported for this discovery. Review it again.")
 
 
-def adopt_discovered_device(db: Session, user, candidate: dict, *, asset_id: int | None = None, new_name: str | None = None, category: str | None = None) -> HardwareAsset:
+def _past_lease_link(user, asset_id: int, address: str, family: int, lease: DHCPLeaseHistory, now: datetime) -> AssetNetworkAssignment:
+    """Remember which asset a lease was adopted into, without a current assignment.
+
+    The interval is empty, so it never claims the address or past traffic.
+    """
+    return AssetNetworkAssignment(
+        asset_id=asset_id, address=address, address_family=family, dhcp_lease_id=lease.id,
+        started_at=now, ended_at=now, provenance="discovered_device_adoption",
+        status="confirmed", confirmed_by=user.id, confirmed_at=now,
+    )
+
+
+def adopt_discovered_device(db: Session, user, candidate: dict, *, asset_id: int | None = None, new_name: str | None = None, category: str | None = None, confirm_missing_identifier: bool = False) -> HardwareAsset:
     if not user or user.role != "admin":
         raise PermissionError("Administrator access is required.")
     if not candidate or candidate.get("review_state") == "dismissed":
         raise ValueError("This discovery is not available for adoption.")
     if candidate.get("asset_id"):
         raise ValueError("This discovery is already associated with an asset.")
-    if candidate.get("kind") != "traffic" and not candidate.get("mac_addresses") and not candidate.get("dhcp_client_ids"):
-        raise ValueError("A stable MAC or DHCP client identifier is required before adoption.")
+    unidentified = lacks_hardware_identifier(candidate)
+    if unidentified and confirm_missing_identifier is not True:
+        raise ValueError(MISSING_IDENTIFIER_REQUIRED)
     lock_keys = [_discovery_lock_key(str(candidate.get("id") or ""))]
     lock_macs: list[str] = []
     address_keys: list[int] = []
@@ -403,7 +501,7 @@ def adopt_discovered_device(db: Session, user, candidate: dict, *, asset_id: int
         evidence_values.append(("mac", candidate["mac_addresses"][0], "discovery", "dns" if candidate["kind"] == "dns" else "dhcp"))
     if candidate.get("dhcp_client_ids"):
         evidence_values.append(("dhcp_client_id", candidate["dhcp_client_ids"][0], "dhcp", candidate.get("dhcp_identity_scope")))
-    if candidate.get("kind") != "traffic" and candidate.get("name") and candidate["name"] != "Unidentified device":
+    if candidate.get("kind") != "traffic" and candidate.get("name") and candidate["name"] != "Unidentified device" and not (unidentified and candidate["name"] in candidate["ip_addresses"]):
         evidence_values.append(("hostname", candidate["name"], "dns" if candidate["kind"] == "dns" else "dhcp", None))
     # An administrator-managed static IP/VLAN Manager record for the candidate's
     # MAC is explicit current intent, outranking DHCP-derived network state.
@@ -425,8 +523,8 @@ def adopt_discovered_device(db: Session, user, candidate: dict, *, asset_id: int
     if candidate.get("ip_addresses"):
         normalised, family = _normalise_ip(candidate["ip_addresses"][0])
         ip_row = managed_static or db.query(IPAddress).filter(IPAddress.address == normalised).order_by(IPAddress.id.asc()).first()
-        if ip_row:
-            address_keys.append(_assignment_lock_key(normalised, family, ip_row.vlan_id, None, None))
+        if ip_row or unidentified:
+            address_keys.append(_assignment_lock_key(normalised, family, ip_row.vlan_id if ip_row else None, None, None))
             # DHCP reconciliation serialises on this key for the same address.
             address_keys.append(dhcp_address_lock_key(normalised, family))
     if candidate.get("kind") == "traffic" and candidate.get("traffic_observation"):
@@ -456,7 +554,9 @@ def adopt_discovered_device(db: Session, user, candidate: dict, *, asset_id: int
             _add_evidence(db, user, asset.id, evidence_type, value, source, scope, now)
         if candidate.get("dns_client_id"):
             dns_row = db.get(DNSRecognisedDevice, candidate["dns_client_id"])
-            if dns_row:
+            # A lease without identifiers may be tied to a DNS client only by its
+            # address. A client that has a MAC keeps its own review.
+            if dns_row and not (unidentified and dns_row.normalised_mac):
                 dns_row.hardware_asset_id = asset.id
     traffic_observation = candidate.get("traffic_observation") if candidate.get("kind") == "traffic" else None
     if traffic_observation:
@@ -492,15 +592,20 @@ def adopt_discovered_device(db: Session, user, candidate: dict, *, asset_id: int
             (DHCPLeaseHistory.expires_at.is_(None)) | (DHCPLeaseHistory.expires_at >= now)
         ).first() is not None
     closed_assignment_ids: list[int] = []
+    # With no identifier, the lease itself is the only lasting link to the asset.
+    linked_lease = lease if candidate["kind"] == "dhcp" and unidentified else None
+    linked_vlan = linked_lease.dhcp_range.vlan if linked_lease and linked_lease.dhcp_range else None
     for address in candidate["ip_addresses"][:1] if not traffic_observation else []:
         normalised, family = _normalise_ip(address)
         if candidate.get("dhcp_lease_ids") and not current_dhcp_evidence and managed_static is None:
             # Preserve the lease history without promoting expired/inactive
             # DHCP evidence into a current asset assignment. A managed static
             # record is not DHCP evidence, so stale leases never suppress it.
+            if linked_lease:
+                db.add(_past_lease_link(user, asset.id, normalised, family, linked_lease, now))
             continue
         ip_row = managed_static or db.query(IPAddress).filter(IPAddress.address == normalised).order_by(IPAddress.id.asc()).first()
-        if not ip_row:
+        if not ip_row and not linked_lease:
             continue
         existing = db.query(AssetNetworkAssignment).filter(AssetNetworkAssignment.asset_id == asset.id, AssetNetworkAssignment.address == normalised, AssetNetworkAssignment.status == "confirmed", AssetNetworkAssignment.ended_at.is_(None)).first()
         if not existing:
@@ -513,7 +618,11 @@ def adopt_discovered_device(db: Session, user, candidate: dict, *, asset_id: int
                     continue
                 raise ValueError("The observed address is already assigned to another asset.")
             provenance = MANAGED_STATIC_PROVENANCE if managed_static else "discovered_device_adoption"
-            db.add(AssetNetworkAssignment(asset_id=asset.id, address=normalised, address_family=family, vlan_id=ip_row.vlan_id, network_cidr=ip_row.vlan.subnet_cidr if ip_row.vlan else None, ip_address_id=ip_row.id, started_at=now, provenance=provenance, status="confirmed", confirmed_by=user.id, confirmed_at=now))
+            vlan = ip_row.vlan if ip_row else linked_vlan
+            db.add(AssetNetworkAssignment(asset_id=asset.id, address=normalised, address_family=family, vlan_id=vlan.id if vlan else None, network_cidr=vlan.subnet_cidr if vlan else None, ip_address_id=ip_row.id if ip_row else None, dhcp_lease_id=linked_lease.id if linked_lease else None, started_at=now, provenance=provenance, status="confirmed", confirmed_by=user.id, confirmed_at=now))
+        elif linked_lease:
+            # Leave the asset's own assignment alone: it may be a static one.
+            db.add(_past_lease_link(user, asset.id, normalised, family, linked_lease, now))
         if managed_static:
             # The asset now holds its managed static address: earlier DHCP
             # addresses of the same MAC stop being current but stay as history.
@@ -528,14 +637,32 @@ def adopt_discovered_device(db: Session, user, candidate: dict, *, asset_id: int
             for row in superseded:
                 row.ended_at = max(row.started_at, now)
             closed_assignment_ids = [row.id for row in superseded]
+    metadata = {"asset_id": asset.id, "managed_static_ip_address_id": managed_static.id, "closed_assignment_ids": closed_assignment_ids} if managed_static else None
+    detail = "Adopted a reviewed discovery into Asset Manager"
+    if unidentified:
+        detail += " after confirming that no MAC address or DHCP client identifier was reported"
+        metadata = {
+            "asset_id": asset.id,
+            "asset_action": "linked" if asset_id else "created",
+            "override": "missing_hardware_identifier",
+            "missing_identifiers": ["mac", "dhcp_client_id"],
+            "source_kind": candidate["kind"],
+            "sources": candidate.get("sources") or [],
+            "provider": candidate.get("provider_name"),
+            "observed_name": candidate["name"],
+            "ip_addresses": candidate["ip_addresses"],
+            "network_context": candidate.get("vlan_context") or [],
+            "first_seen_at": candidate.get("first_seen_at"),
+            "last_seen_at": candidate.get("last_seen_at"),
+        }
     audit = write_audit(
         db,
         user,
         "adopt",
         "discovered_device",
         candidate["id"],
-        detail="Adopted a reviewed discovery into Asset Manager",
-        metadata={"asset_id": asset.id, "managed_static_ip_address_id": managed_static.id, "closed_assignment_ids": closed_assignment_ids} if managed_static else None,
+        detail=detail,
+        metadata=metadata,
         force=True,
         commit=False,
     )
