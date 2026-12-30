@@ -61,16 +61,13 @@ and check them for passwords or tokens before sharing them.
 **You need:** an empty Linux host with Docker, and a copy of a real v0.40.1 installation made
 from a backup.
 
-`install-kaya.sh` and `upgrade-kaya.sh` accept only stable versions such as `v0.41.0`, so
-they refuse DEV and `-rc` builds.
-
 | Build | New installation | Upgrade |
 | --- | --- | --- |
-| DEV | In an empty folder, download `docker-compose.yml` from the tested commit on GitHub. Put `KAYA_VERSION=dev` and `KAYA_IMAGE=ghcr.io/antybubbs/kaya:dev-<first 12 characters of the commit>` in a file named `.env`. Run `docker compose up -d` | On the copy only: back up as in [step 2 of the DEV steps](deployment.md#upgrade-a-dev-installation), set `KAYA_VERSION=dev` in `.env`, then follow steps 3 to 6 |
-| `-rc` | The same, with the tag's `docker-compose.yml` and only `KAYA_VERSION=vX.Y.Z-rc.N` | Make the same backup, replace `docker-compose.yml` with the tag's file, change `KAYA_VERSION`, then run `docker compose pull` and `docker compose up -d --wait` |
+| DEV | [Install a DEV build](deployment.md#upgrade-a-dev-installation) | On the copy only, run the [DEV upgrade](deployment.md#upgrade-a-dev-installation). Confirm the move from stable to DEV |
+| `-rc` | The scripts do not accept `-rc` builds. Use the tag's `docker-compose.yml`, with only `KAYA_VERSION=vX.Y.Z-rc.N` in `.env`, and run `docker compose up -d` | Back up first. Replace `docker-compose.yml` with the tag's file, change `KAYA_VERSION`, then run `docker compose pull` and `docker compose up -d --wait` |
 
 The setup token is in `docker compose logs kaya`. When the stable release is published,
-repeat steps 1, 4 and 5 with the real scripts before you upgrade production.
+repeat steps 1, 4 and 7 with the real scripts before you upgrade production.
 
 | Step | Expected result |
 | --- | --- |
@@ -78,9 +75,11 @@ repeat steps 1, 4 and 5 with the real scripts before you upgrade production.
 | 2. Create the first administrator, sign out and sign in | Sign-in works and the setup page is closed |
 | 3. On the copy, write down the number of assets, IP addresses, runbooks and users | |
 | 4. Upgrade the copy | All containers are healthy, and About Kaya shows the new version or commit |
-| 5. Compare the numbers from step 3 | They are the same |
-| 6. Open a saved secret and a runbook with images. Sign in with two-factor | All work without entering anything again |
-| 7. Roll back with the [documented steps](deployment.md#roll-back-or-recover) | v0.40.1 runs with the data from step 3 |
+| 5. Run `docker compose ps`, if you use the Flow Collector | Every Kaya container has the same image, and flow data still arrives |
+| 6. Run the same upgrade command again | It says that nothing needs to change, and nothing restarts |
+| 7. Compare the numbers from step 3 | They are the same |
+| 8. Open a saved secret and a runbook with images. Sign in with two-factor | All work without entering anything again |
+| 9. Roll back with the [documented steps](deployment.md#roll-back-or-recover) | v0.40.1 runs with the data from step 3 |
 
 **Fail:** any missing record, a saved secret that does not open, or a rollback that needs an
 undocumented step.

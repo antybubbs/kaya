@@ -229,11 +229,12 @@ This is the only critical Debian record in `postgres:16.16`.
 Each upgrade leaves two private folders that nothing removes:
 
 - `postgres-backups/kaya-upgrade-<timestamp>-<pid>/`, a full database dump
-- `.kaya-upgrade-backup-<timestamp>-<pid>/`, the previous Compose files and `.env`
+- `.kaya-upgrade-backup-<timestamp>-<pid>/`, the previous Compose files and `.env`, Kaya's
+  encryption key and the database password
 
 The backup worker only prunes `kaya-*.dump` files at the top of the backup
 directory. The new folders therefore use disk space and keep password hashes
-until an administrator deletes them.
+and keys until an administrator deletes them.
 
 Work required: choose how many to keep, then prune only folders with these exact
 names, after a later upgrade succeeds. Never prune the newest folder, a folder

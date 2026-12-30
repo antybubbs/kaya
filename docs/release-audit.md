@@ -13,6 +13,7 @@ or an upstream release.
 
 | Before v0.41.0 | Needed | Who |
 | --- | --- | --- |
+| Upgrade script | Review and commit the [correction](#upgrade-script), then repeat section A of the checklist with the new DEV build | Owner approves, maintainer |
 | Acceptance | Pass the [checklist](release-acceptance.md#owner-checklist) on real systems | Owner |
 | Pillow | [Release blocker](security/FOLLOW_UPS.md#release-blocker). Install a fixed version once one is released and tested | Maintainer, then owner |
 | Other security findings | Decide on each row of the [risk table](security/FOLLOW_UPS.md#findings-that-can-be-considered-for-acceptance) | Owner |
@@ -227,6 +228,31 @@ GitHub publishes an image for every pushed commit, for amd64 only:
 Follow [Upgrade a DEV installation](deployment.md#upgrade-a-dev-installation), which finds the
 newest one, then the [owner checklist](release-acceptance.md#owner-checklist). The owner's
 installation was not touched.
+
+## Upgrade script
+
+The owner's live test on 29 December 2026 found that an upgrade could leave the Flow Collector
+on its old version, where it restarted endlessly. The cause was the separate Compose profile
+used up to v0.40.0. The upgrade script for v0.41.0 had the same fault and still reported success.
+The earlier readiness assessment missed it.
+
+The script now updates that collector, brings unedited Compose files up to date, supports DEV
+builds, and backs up Kaya's keys. It also checks disk space, a second upgrade running at the same
+time and the database schema first. It was tested in disposable Docker engines, with made-up data:
+
+| Scenario | Result |
+| --- | --- |
+| The owner's case: DEV build with the old collector restarting | One healthy collector on the DEV image, same address, still enabled |
+| v0.28.0, v0.28.2, v0.31.0 and v0.40.0 to v0.40.1, with and without `.env` | Passed. Data and settings kept |
+| v0.40.1 to v0.41.0, rollback and new installation | Passed. No existing table changed |
+| Edited Compose file, override file, custom folder, ports and proxy address | Kept |
+| Edited Compose file that lacks something the new release needs | Refused with a list of what is missing. Nothing changed |
+| DEV installation, newest build, chosen build, unpublished build | Passed. The unpublished build was refused |
+| Stable to DEV, and back to a release older than the database | Needs confirmation. The older release was refused |
+| Failed download, interruption, failed start, busy port, second upgrade | Nothing lost. Running it again finished the upgrade |
+| Documented rollback, with and without a database restore | Passed |
+
+Not tested: High Availability pairs, Podman and external PostgreSQL.
 
 ## Repository cleanup
 

@@ -1,12 +1,31 @@
 #!/usr/bin/env bash
+# Upgrades Kaya in place. Run it again to finish an interrupted upgrade.
+#   upgrade-kaya.sh                     newest stable release
+#   upgrade-kaya.sh vX.Y.Z              one stable release
+#   upgrade-kaya.sh --dev               newest published DEV build, for testing only
+#   upgrade-kaya.sh --dev --commit SHA  one DEV build
+#   Add --check to see what would happen without changing anything.
 set -Eeuo pipefail
 
 APP_DIR="${APP_DIR:-/opt/kaya}"
 REPOSITORY="${KAYA_REPOSITORY:-antybubbs/kaya}"
-TARGET_VERSION="${KAYA_VERSION:-${1:-}}"
+TARGET_VERSION="${KAYA_VERSION:-}"
+channel=stable; check=false; commit=""; target_image=""
 
 die() { echo "Kaya upgrade failed: $*" >&2; exit 1; }
 version_number() { printf '%s\n' "$1" | sed 's/^v//' | awk -F. '{ printf "%d%06d%06d\n", $1, $2, $3 }'; }
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dev) channel=dev ;;
+    --check) check=true ;;
+    --commit) chosen=true; commit="${2:-}"; [[ "$commit" =~ ^[0-9a-f]{12,40}$ ]] || die "--commit needs at least the first 12 characters of the commit."; shift ;;
+    v*) TARGET_VERSION="${TARGET_VERSION:-$1}"; explicit=true ;;
+    *) die "Unknown option $1. Use vX.Y.Z, --dev, --commit SHA or --check." ;;
+  esac
+  shift
+done
+[[ -z "$commit" || "$channel" == dev ]] || die "Use --commit together with --dev."
+[[ "$channel" == stable || -z "${explicit:-}" ]] || die "Choose either --dev or a stable release."
 command -v docker >/dev/null 2>&1 || die "docker is required."
 command -v curl >/dev/null 2>&1 || die "curl is required."
 command -v python3 >/dev/null 2>&1 || die "python3 is required."
@@ -18,35 +37,132 @@ umask 077
 cd "$APP_DIR"
 APP_DIR="$PWD"
 for file in .env docker-compose.yml docker-compose.upgrade.yml; do
-  [[ -f "$file" && ! -L "$file" ]] || die "Expected regular managed files. Review legacy or custom deployment manually."
+  [[ ! -L "$file" && ( ! -e "$file" || -f "$file" ) ]] || die "Expected regular managed files. Review legacy or custom deployment manually."
 done
 [[ -z "${COMPOSE_FILE:-}" ]] || die "Review custom COMPOSE_FILE manually."
-current="$(sed -n 's/^KAYA_VERSION=//p' .env | head -n 1)"
 unset KAYA_VERSION
-[[ "$current" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Installed Kaya version is not a stable release tag; review it before upgrading."
-if [ -z "$TARGET_VERSION" ]; then
-  TARGET_VERSION="$(curl --connect-timeout 10 --max-time 60 --fail --silent --show-error --location --proto '=https' --tlsv1.2 -H 'Accept: application/vnd.github+json' -H 'User-Agent: Kaya-upgrader' "https://api.github.com/repos/$REPOSITORY/releases/latest" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("tag_name", ""))')"
+if ! "$check" && command -v flock >/dev/null; then
+  exec 9<"$APP_DIR"
+  flock -n 9 || die "Another upgrade is running."
 fi
-[[ "$TARGET_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Target must be an exact stable release tag."
-if [ "$(version_number "$TARGET_VERSION")" -lt "$(version_number "$current")" ]; then
+docker compose config --quiet || die "The current settings are not valid. Nothing was changed."
+container="$(docker compose ps -aq kaya)"
+[ -n "$container" ] || die "No Kaya container found in $APP_DIR."
+label() { docker inspect -f "{{index .Config.Labels \"$1\"}}" "$container"; }
+project="$(label com.docker.compose.project)"
+current=""; [ ! -f .env ] || current="$(sed -n 's/^KAYA_VERSION=//p' .env | head -n 1)"
+[ -n "$current" ] || current="$(label org.opencontainers.image.version)"
+if [[ "$current" == dev ]]; then
+  installed=dev
+elif [[ "$current" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  installed=stable
+else
+  die "Installed Kaya version is neither a stable release nor DEV; review it before upgrading."
+fi
+if [[ "$installed" == dev && "$channel" == stable && -z "$TARGET_VERSION" ]]; then
+  die "This is a DEV installation. Use --dev, or name the stable release to move to."
+fi
+fetch() { curl --connect-timeout 10 --max-time 60 --fail --silent --show-error --location --proto '=https' --tlsv1.2 -H 'User-Agent: Kaya-upgrader' "$@"; }
+if [[ "$channel" == dev ]]; then
+  # Only a published image can be chosen. The registry says which commit it was
+  # built from, so an unfinished or failed build is never selected.
+  build="$(python3 - "$commit" "$(docker version -f '{{.Server.Arch}}')" <<'PY'
+import json
+import re
+import sys
+import urllib.error
+import urllib.request
+
+commit, arch = sys.argv[1:]
+image, api = "antybubbs/kaya", "https://ghcr.io/"
+kinds = "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json"
+
+
+def get(path, headers):
+    request = urllib.request.Request(api + path, headers=headers)
+    with urllib.request.urlopen(request, timeout=60) as reply:
+        return reply.headers.get("Docker-Content-Digest"), json.load(reply)
+
+
+try:
+    _, reply = get(f"token?scope=repository:{image}:pull", {})
+    headers = {"Authorization": "Bearer " + reply["token"], "Accept": kinds}
+    tag = "dev-" + commit[:12] if commit else "dev"
+    digest, index = get(f"v2/{image}/manifests/{tag}", headers)
+    found = [m for m in index["manifests"] if m["platform"]["architecture"] == arch]
+    if not found:
+        raise SystemExit(f"Kaya upgrade failed: this DEV build has no {arch} image.")
+    _, manifest = get(f"v2/{image}/manifests/{found[0]['digest']}", headers)
+    _, config = get(f"v2/{image}/blobs/{manifest['config']['digest']}", headers)
+    revision = config["config"]["Labels"]["org.opencontainers.image.revision"]
+    pinned, _ = get(f"v2/{image}/manifests/dev-{revision[:12]}", headers)
+except urllib.error.HTTPError as error:
+    if error.code == 404:
+        raise SystemExit("Kaya upgrade failed: no image is published for this DEV build.")
+    raise SystemExit("Kaya upgrade failed: the image registry refused the request.")
+except (OSError, KeyError, ValueError):
+    raise SystemExit("Kaya upgrade failed: could not read the image registry.")
+if (
+    not re.fullmatch(r"[0-9a-f]{40}", revision)
+    or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest or "")
+    or not revision.startswith(commit)
+    or pinned != digest
+):
+    raise SystemExit("Kaya upgrade failed: the DEV image does not match its commit.")
+print(revision, f"ghcr.io/{image}:dev-{revision[:12]}@{digest}")
+PY
+)"
+  read -r commit target_image <<<"$build"
+  TARGET_VERSION=dev; source_ref="$commit"
+  target_name="DEV build ${commit:0:12}"
+else
+  if [ -z "$TARGET_VERSION" ]; then
+    TARGET_VERSION="$(fetch -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$REPOSITORY/releases/latest" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("tag_name", ""))')"
+  fi
+  [[ "$TARGET_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Target must be an exact stable release tag."
+  source_ref="$TARGET_VERSION"; target_name="$TARGET_VERSION"
+fi
+current_name="$(label org.opencontainers.image.version)"
+[[ "$current_name" != dev ]] || current_name="DEV build $(label org.opencontainers.image.revision | cut -c1-12)"
+if [[ "$installed$channel" == stablestable ]] && [ "$(version_number "$TARGET_VERSION")" -lt "$(version_number "$current")" ]; then
   die "Refusing to downgrade Kaya from $current to $TARGET_VERSION. Restore a compatible database backup before any rollback."
 fi
 
 tmp_dir="$(mktemp -d)"
 backup_dir="$APP_DIR/.kaya-upgrade-backup-$(date -u +%Y%m%dT%H%M%SZ)-$$"
 trap 'rm -rf "$tmp_dir"' EXIT
-file=docker-compose.yml
-curl --connect-timeout 10 --max-time 60 --fail --silent --show-error --location --proto '=https' --tlsv1.2 -H 'User-Agent: Kaya-upgrader' "https://raw.githubusercontent.com/$REPOSITORY/$TARGET_VERSION/$file" -o "$tmp_dir/$file" || die "Could not download $file for $TARGET_VERSION."
+for file in docker-compose.yml docker-compose.upgrade.yml; do
+  fetch "https://raw.githubusercontent.com/$REPOSITORY/$source_ref/$file" -o "$tmp_dir/$file" || die "Could not download $file for $target_name."
+done
+echo "Installed: ${current_name:-$current}"
+echo "Target:    $target_name"
 
-# Use only the release's managed image defaults. Never execute downloaded code.
-python3 - "$tmp_dir" "$TARGET_VERSION" <<'PY'
+# An unedited official Compose file is replaced by the new one. An edited file is
+# kept, and only Kaya's own image defaults in it change. Downloads are never run.
+python3 - "$tmp_dir" "$TARGET_VERSION" "$target_image" "$current" "$project" <<'PY'
+import errno
+import hashlib
 import json
 import re
+import socket
 import subprocess
 import sys
 from pathlib import Path
 
-tmp, target = Path(sys.argv[1]), sys.argv[2]
+tmp, target, target_image, current, project = Path(sys.argv[1]), *sys.argv[2:]
+# Every official docker-compose.yml since v0.28.0, without its image versions.
+# Add the new value when that file changes. A test checks this.
+OFFICIAL = {
+    "7b922f35e9f52f28",  # v0.28.0
+    "8878f4ae73e576d9",  # v0.28.2
+    "2d1aefd04549d713",  # v0.30.0 to v0.40.0
+    "34826d2281bedd00",  # DEV
+    "bdfd38421108ce2f",  # DEV
+    "be9df70749732e57",  # v0.40.1
+    "babb0d8f020a91ee",  # v0.41.0
+}
+KAYA_SERVICES = ("kaya", "flow-collector", "secure-send-gateway")
+DEV_IMAGE = r"ghcr\.io/antybubbs/kaya:dev(-[0-9a-f]{12})?(@sha256:[0-9a-f]{64})?"
 
 
 def stop(reason):
@@ -55,6 +171,27 @@ def stop(reason):
 
 def read(path):
     return path.read_bytes().decode("utf-8")
+
+
+def official(text):
+    text = text.replace("\r\n", "\n")
+    for name in ("KAYA_POSTGRES_IMAGE:-postgres:16", "KAYA_GUACD_IMAGE:-guacamole/guacd"):
+        text = re.sub(r"(\$\{" + name + r")[.:][\d.]+\}", r"\1}", text)
+    return hashlib.sha256(text.encode()).hexdigest()[:16] in OFFICIAL
+
+
+def setting(text, key):
+    found = re.findall(r"(?m)^[ \t]*(?:export[ \t]+)?" + key + r"[ \t]*=(.*)$", text)
+    if len(found) > 1:
+        stop("Expected at most one " + key + " in .env.")
+    return found[0].strip() if found else None
+
+
+def put(text, key, value):
+    if setting(text, key) is None:
+        return text + ("" if not text or text.endswith("\n") else "\n") + f"{key}={value}\n"
+    line = r"(?m)^[ \t]*(?:export[ \t]+)?" + key + r"[ \t]*=[^\r\n]*"
+    return re.sub(line, lambda _: f"{key}={value}", text)
 
 
 def image(text, service):
@@ -77,6 +214,14 @@ def image(text, service):
 
 compose = Path("docker-compose.yml")
 local, release = read(compose), read(tmp / compose)
+managed_file = official(local)
+in_use = subprocess.run(
+    ["docker", "ps", "--filter", "label=com.docker.compose.service=flow-collector"]
+    + ["--filter", "label=com.docker.compose.project=" + project]
+    + ["--format", "{{.ID}}"],
+    capture_output=True,
+    text=True,
+).stdout.strip()
 pattern = r"\$\{KAYA_POSTGRES_IMAGE:-postgres:16\.(\d{1,4})\}"
 baseline = image(release, "postgres").group(1)
 wanted = re.fullmatch(pattern, baseline)
@@ -105,15 +250,33 @@ if not re.fullmatch(r"guacamole/guacd:\d+\.\d+\.\d+", guacd):
 old_proxy = image(local, "guacd")
 if proxy and re.fullmatch(proxy_pattern, old_proxy.group(1)):
     local = local[: old_proxy.start(1)] + guacd_default + local[old_proxy.end(1) :]
-env = read(Path(".env"))
-if re.search(r"(?m)^\s*(?:export\s+)?COMPOSE_FILE\s*=", env):
+env = rollback_env = read(Path(".env")) if Path(".env").exists() else ""
+if setting(env, "COMPOSE_FILE") is not None:
     stop("Custom Compose file selection requires manual review.")
-env, count = re.subn(r"(?m)^KAYA_VERSION=[^\r\n]*", "KAYA_VERSION=" + target, env)
-if (
-    count != 1
-    or len(re.findall(r"(?m)^[ \t]*(?:export[ \t]+)?KAYA_VERSION[ \t]*=", env)) != 1
-):
-    stop("Expected one release tag.")
+own_image = (setting(env, "KAYA_IMAGE") or "").strip("\"'")
+if target_image and own_image and not re.fullmatch(DEV_IMAGE, own_image):
+    stop("KAYA_IMAGE in .env is your own image. Remove that line to use DEV builds.")
+env = put(env, "KAYA_VERSION", target)
+if target_image:
+    env = put(env, "KAYA_IMAGE", target_image)
+elif re.fullmatch(DEV_IMAGE, own_image):
+    env = re.sub(r"(?m)^[ \t]*(?:export[ \t]+)?KAYA_IMAGE[ \t]*=.*(?:\n|$)", "", env)
+# Up to v0.40.0 the Flow Collector was behind a profile, so a plain "docker compose
+# up" left it on the old image. Keep a collector that is in use, and keep it current.
+profile = in_use and re.search(r"(?m)^    profiles:.*flow-collector", local)
+if setting(rollback_env, "KAYA_VERSION") is None:
+    rollback_env = put(rollback_env, "KAYA_VERSION", current)
+if profile:
+    names = (setting(env, "COMPOSE_PROFILES") or "").split(",")
+    names = ",".join([n for n in names if n and n != "flow-collector"] + ["flow-collector"])
+    rollback_env = put(rollback_env, "COMPOSE_PROFILES", names)
+    if not managed_file:
+        env = put(env, "COMPOSE_PROFILES", names)
+    elif setting(env, "KAYA_FLOW_COLLECTOR_ENABLED") is None:
+        env = put(env, "KAYA_FLOW_COLLECTOR_ENABLED", "true")
+(tmp / "rollback.env").write_bytes(rollback_env.encode())
+if managed_file:
+    local = release
 (tmp / "candidate.yml").write_bytes(local.encode())
 (tmp / "candidate.env").write_bytes(env.encode())
 
@@ -121,13 +284,16 @@ if (
 # Resolve overrides without printing or saving expanded configuration.
 def config(*args):
     result = subprocess.run(
-        ["docker", "compose", *args, "config", "--format", "json"],
+        ["docker", "compose", "--profile", "*", *args, "config", "--format", "json"],
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
     )
     if result.returncode:
         stop("Compose validation failed.")
-    return json.loads(result.stdout)["services"]
+    return json.loads(result.stdout)
+
+
+OVERRIDE = "docker-compose.override.yml"
 
 
 if any(
@@ -136,28 +302,64 @@ if any(
         "compose.yml",
         "compose.yaml",
         "docker-compose.yaml",
-        "docker-compose.override.yml",
         "docker-compose.override.yaml",
         "compose.override.yml",
         "compose.override.yaml",
     )
 ):
     stop("Review additional Compose files manually.")
-before = config()
-after = config(
-    "--project-directory",
-    str(Path.cwd()),
-    "--env-file",
-    str(tmp / "candidate.env"),
-    "-f",
-    str(tmp / "candidate.yml"),
-)
-if set(before) != set(after) or "kaya" not in after or "postgres" not in after:
+new = ["--project-directory", str(Path.cwd()), "--env-file", str(tmp / "candidate.env")]
+extra = ["-f", OVERRIDE] if Path(OVERRIDE).exists() else []
+before = config()["services"]
+after = config(*new, "-f", str(tmp / "candidate.yml"), *extra)["services"]
+
+
+# An edited file is kept, so it must already have everything that Kaya's file has.
+# Additions, ports, folders and settings meant for .env may differ.
+def compare(kaya, yours, path):
+    for key, want in kaya.items():
+        where, have = path + key, yours.get(key)
+        if key in ("image", "build", "container_name", "restart"):
+            continue
+        if key not in yours:
+            missing.append(where)
+        elif isinstance(want, dict) and isinstance(have, dict):
+            compare(want, have, where + ".")
+        elif isinstance(want, list) and key not in ("command", "entrypoint", "test"):
+            names = [
+                {str(i["target"] if isinstance(i, dict) else i).split(":")[0] for i in items}
+                for items in (want, have or [])
+            ]
+            missing.extend(where + " " + name for name in sorted(names[0] - names[1]))
+        elif want is not None and want != have and path.startswith("services."):
+            if not re.search(r"(?m)^      " + re.escape(key) + r": \$\{", release):
+                missing.append(where)
+
+
+if not managed_file:
+    missing = []
+    kaya_file = config(*new, "-f", str(tmp / compose))
+    your_file = config(*new, "-f", str(tmp / "candidate.yml"))
+    for part in ("services", "networks", "volumes"):
+        compare(kaya_file.get(part, {}), your_file.get(part, {}), part + ".")
+    if missing:
+        stop(
+            "your docker-compose.yml has your own changes, and these parts are"
+            " missing or differ from what "
+            + target
+            + " needs:\n  "
+            + "\n  ".join(missing)
+            + "\nNothing was changed. Follow 'If you changed docker-compose.yml itself'"
+            " in docs/deployment.md, then run this again."
+        )
+if "kaya" not in after or "postgres" not in after:
     stop("Unexpected services or override files.")
-for name, service in before.items():
-    old_image = service.pop("image", None)
-    new_image = after[name].pop("image", None)
-    if service != after[name]:
+if not managed_file and set(before) != set(after):
+    stop("Unexpected services or override files.")
+for name, service in after.items():
+    new_image = service.get("image")
+    old_image = before.get(name, {}).get("image", new_image)
+    if not managed_file and {**before[name], "image": 0} != {**service, "image": 0}:
         stop("Unexpected changes outside image settings. Review overrides manually.")
     if name == "postgres":
         match = re.fullmatch(r"postgres:16\.(\d{1,4})", new_image or "")
@@ -193,7 +395,17 @@ for name, service in before.items():
                 " from older layouts' in docs/deployment.md. If you set KAYA_IMAGE"
                 " yourself, remove it or use an exact version."
             )
-        if new_image != "ghcr.io/antybubbs/kaya:" + target:
+        if target_image:
+            if new_image != target_image:
+                stop("KAYA_IMAGE is set outside .env. Remove it to use DEV builds.")
+        elif new_image != "ghcr.io/antybubbs/kaya:" + target:
+            if new_image.startswith("ghcr.io/antybubbs/kaya:") and "@" not in new_image:
+                stop(
+                    name
+                    + " is fixed to another Kaya version, so it would not be upgraded."
+                    " Nothing was changed. Remove that version from KAYA_IMAGE or"
+                    " docker-compose.yml."
+                )
             print(
                 "Preserving administrator image for "
                 + name
@@ -202,6 +414,30 @@ for name, service in before.items():
             )
     elif old_image != new_image:
         stop("Unexpected custom image change.")
+# The newer file always starts the collector, so its port must be free.
+for port in after.get("flow-collector", {}).get("ports", []) if not in_use else []:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.bind((port.get("host_ip", ""), int(port["published"])))
+        except OSError as error:
+            if error.errno == errno.EADDRINUSE and "flow-collector" not in before:
+                stop(
+                    "UDP port " + port["published"] + " is in use. Set another"
+                    " KAYA_FLOW_COLLECTOR_PORT in .env."
+                )
+if len({after[n]["image"] for n in KAYA_SERVICES if n in after}) > 1:
+    stop("Kaya's services would run different images. Nothing was changed.")
+(tmp / "images").write_text(
+    "".join(f"{n} {after[n]['image']}\n" for n in KAYA_SERVICES if n in after)
+)
+if managed_file:
+    print("Compose:   Kaya's own file, kept in step with the target version")
+    (tmp / "managed").touch()
+else:
+    print(
+        "Compose:   your docker-compose.yml has your own changes, so it is kept. Only"
+        " the image versions change. See 'Custom settings' in docs/deployment.md."
+    )
 PY
 
 target_pg="$(cat "$tmp_dir/postgres")"
@@ -209,16 +445,58 @@ running="$(docker compose exec -T postgres psql -U kaya -d kaya -Atqc 'SHOW serv
 [[ "$running" =~ ^16[0-9]{4}$ ]] || die "Only running PostgreSQL 16 is supported."
 patch="${target_pg##*.}"
 (( 10#$patch >= running - 160000 )) || die "Refusing PostgreSQL downgrade."
-if cmp -s docker-compose.yml "$tmp_dir/candidate.yml" && cmp -s .env "$tmp_dir/candidate.env" && (( 10#$patch == running - 160000 )); then
+kaya_image="$(awk '$1 == "kaya" { print $2 }' "$tmp_dir/images")"
+# Prints each running Kaya container that does not use the expected image.
+outdated() {
+  docker ps --filter "label=com.docker.compose.project=$project" --format '{{.Label "com.docker.compose.service"}} {{.ID}}' |
+    while read -r service id; do
+      case "$service" in kaya | flow-collector | secure-send-gateway)
+        grep -qxF "$service $(docker inspect -f '{{.Config.Image}}' "$id")" "$tmp_dir/images" || echo "$service" ;;
+      esac
+    done
+}
+if cmp -s docker-compose.yml "$tmp_dir/candidate.yml" && cmp -s .env "$tmp_dir/candidate.env" && (( 10#$patch == running - 160000 )) && [ -z "$(outdated)" ]; then
   echo "Kaya release and managed defaults already match."
   exit 0
 fi
+if "$check"; then
+  echo "Run this again without --check to bring Kaya up to date. Nothing was changed."
+  exit 0
+fi
+if [[ "$installed" != "$channel" ]]; then
+  echo "This moves Kaya from $installed to $channel. Going back may need the database backup."
+  echo "Type $channel to continue:"
+  { read -r answer </dev/tty; } 2>/dev/null || die "Changing between stable and DEV must be confirmed in a terminal."
+  [[ "$answer" == "$channel" ]] || die "Not confirmed. Nothing was changed."
+fi
+# Room for the new images, and for a database dump beside the installation.
+# Prints nothing where the folder is not visible, for example with Docker Desktop.
+free_kb() { { df -Pk "$1" 2>/dev/null || true; } | awk 'NR == 2 { print $4 }'; }
+free="$(free_kb "$(docker info -f '{{.DockerRootDir}}')")"
+[ -z "$free" ] || (( free > 2500000 )) || die "At least 2.5 GB of free disk space is needed for the new images."
+size="$(docker compose exec -T postgres psql -U kaya -d kaya -Atqc "SELECT pg_database_size('kaya') / 1024")"
+free="$(free_kb .)"
+[ -z "$free" ] || (( free > size )) || die "Not enough free disk space for the database backup."
+
+# Download everything while the old version keeps running.
+new=(docker compose --project-directory "$APP_DIR" --env-file "$tmp_dir/candidate.env" -f "$tmp_dir/candidate.yml")
+[ ! -f docker-compose.override.yml ] || new+=(-f docker-compose.override.yml)
+"${new[@]}" pull || die "Download failed. Nothing was changed."
+if [[ "$installed$channel" == devdev && -z "${chosen:-}" ]]; then
+  created() { docker image inspect -f '{{.Created}}' "$1"; }
+  [[ ! "$(created "$kaya_image")" < "$(created "$(docker inspect -f '{{.Image}}' "$container")")" ]] || die "The published DEV build is older than the installed one."
+fi
+revision="$(docker compose exec -T postgres psql -U kaya -d kaya -Atqc 'SELECT version_num FROM alembic_version')"
+[[ "$revision" =~ ^[A-Za-z0-9_]+$ ]] || die "Cannot read the database schema version."
+docker run --rm --network none --entrypoint grep "$kaya_image" -rqE "^revision[^=]*= *[\"']${revision}[\"']" migrations/versions ||
+  die "$target_name is older than this database and cannot use it. Nothing was changed."
+
 # The host umask does not reach the container. Set it there, before anything is
 # created, and use a new directory so an existing open one never exposes the dump.
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 backup_name="kaya-upgrade-$stamp-$$/kaya-application-upgrade-$stamp.dump"
 if ! docker compose exec -T postgres sh -eu -c "umask 077; cd /var/backups/kaya-postgres; mkdir ${backup_name%/*}; pg_dump -U kaya -d kaya --format=custom --no-owner --file=$backup_name; pg_restore --list $backup_name >/dev/null"; then
-  die "Verified PostgreSQL backup failed; no deployment files or images were changed."
+  die "Verified PostgreSQL backup failed; no deployment files or containers were changed."
 fi
 echo "Verified pre-upgrade PostgreSQL backup created: $backup_name"
 # The fresh verified dump is in the postgres container. The running
@@ -238,23 +516,38 @@ raise SystemExit(main())
 fi
 
 mkdir "$backup_dir"
-cp docker-compose.yml docker-compose.upgrade.yml .env "$backup_dir/"
-restore_files() {
-  cp "$backup_dir/docker-compose.yml" "$backup_dir/.env" .
-}
-trap restore_files ERR
-cp "$tmp_dir/candidate.yml" docker-compose.yml
-cp "$tmp_dir/candidate.env" .env
-if ! docker compose config --quiet || ! docker compose pull; then
-  restore_files
-  die "Validation or pull failed. Previous files restored."
+cp docker-compose.yml "$backup_dir/"
+[ ! -f docker-compose.upgrade.yml ] || cp docker-compose.upgrade.yml "$backup_dir/"
+[ ! -f docker-compose.override.yml ] || cp docker-compose.override.yml "$backup_dir/"
+cp "$tmp_dir/rollback.env" "$backup_dir/.env"
+if ! docker compose cp kaya:/app/data/.runtime.env "$backup_dir/runtime.env" ||
+  ! docker compose cp postgres:/run/kaya-secrets/postgres_password "$backup_dir/postgres_password"; then
+  die "Could not back up Kaya's encryption key and database password. Nothing was changed."
 fi
-trap - ERR
-if ! docker compose up -d --wait; then
+docker compose images > "$backup_dir/images.txt"
+echo "Backed up settings and keys to $backup_dir. Uploads and recordings are not included."
+
+# The files change only now, just before the containers do.
+trap '' INT TERM
+cp "$tmp_dir/candidate.yml" docker-compose.yml
+[ ! -f "$tmp_dir/managed" ] || cp "$tmp_dir/docker-compose.upgrade.yml" .
+cp "$tmp_dir/candidate.env" .env
+trap 'echo "Interrupted. Run the same command again to finish the upgrade." >&2; exit 130' INT TERM
+# guacd reports its health only every five minutes, so do not wait for it.
+services="$(docker compose config --services | grep -vxE 'guacd|postgres-secret-init')"
+# shellcheck disable=SC2086
+if ! docker compose up -d || ! docker compose up -d --wait $services; then
   echo "Upgrade did not complete. Existing data and secrets were preserved." >&2
-  echo "Recovery: retain $backup_dir and the verified dump. Check migration state before restoring any files or starting older images." >&2
+  echo "Check 'docker compose logs kaya', then run the same command again." >&2
+  echo "Recovery: to go back, follow 'Roll back or recover' in docs/deployment.md with $backup_dir. Do not start the older version before that." >&2
   exit 1
 fi
+left="$(outdated)"
+[ -z "$left" ] || die "Still on another image: $left. Recovery files: $backup_dir"
 observed="$(docker compose exec -T postgres psql -U kaya -d kaya -Atqc 'SHOW server_version_num')" || die "Verify PostgreSQL manually. Recovery files: $backup_dir"
 [[ "$observed" =~ ^16[0-9]{4}$ ]] && (( observed == 160000 + 10#$patch )) || die "Unexpected PostgreSQL version. Recovery files: $backup_dir"
-echo "Kaya upgraded from $current to $TARGET_VERSION. Backup: $backup_dir"
+if [[ "$channel" == stable && "$kaya_image" != "ghcr.io/antybubbs/kaya:$TARGET_VERSION" ]]; then
+  echo "Settings updated for $target_name. Kaya runs the image you chose, $kaya_image, so its version is up to you. Backup: $backup_dir"
+  exit 0
+fi
+echo "Kaya upgraded from ${current_name:-$current} to $target_name. Backup: $backup_dir"

@@ -23,23 +23,30 @@ if you upgrade from a DEV build that already had it set up. See the
 
 ## Before you upgrade
 
-Most installations can use the updated `upgrade-kaya.sh`. Check this table first:
+Upgrade with one command. It works for v0.28.0 and later, with or without an `.env` file:
 
-| How Kaya was installed | How to upgrade |
-| --- | --- |
-| `install-kaya.sh` from v0.40.1 or later | Upgrade helper |
-| Repository Compose file from v0.28.2 or later, with `docker-compose.yml`, `docker-compose.upgrade.yml` and the running version in `.env` | Upgrade helper |
-| Repository Compose file without `.env` | [Manual steps](https://github.com/antybubbs/kaya/blob/main/docs/deployment.md#manual-upgrade-from-older-layouts) |
-| Repository Compose file from v0.28.0 or v0.28.1 | Manual steps |
-| `install-kaya.sh` from v0.28.0 to v0.40.0 | Manual steps, and see below |
-| `install-kaya.sh` from v0.21.0 to v0.27.4 (SQLite) | Manual steps, including the SQLite migration |
+```bash
+curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+  https://raw.githubusercontent.com/antybubbs/kaya/main/upgrade-kaya.sh -o upgrade-kaya.sh
+sudo APP_DIR=/opt/kaya bash ./upgrade-kaya.sh
+```
 
-The helper refuses the manual cases before it changes anything. It also refuses:
+- **Your settings are kept,** including a Compose file that you edited. If you did not edit it,
+  the script now also brings it up to date. If your edited file lacks something this release
+  needs, the script says what and stops without changing anything.
+- **The Flow Collector is upgraded too.** Before v0.40.1 it was started separately, and could
+  stay on an old version that stopped working after an upgrade.
+- **Kaya's keys are now in the automatic backup,** with the database and your settings. Uploads
+  and recordings are not.
+- **New options:** `--check` shows what would happen and changes nothing. `--dev` upgrades a
+  test installation to the newest DEV build.
 
-- installations that run a `latest` or untagged Kaya image, including through
-  `KAYA_IMAGE`
-- extra or renamed Compose files, and layouts it does not recognise
-- downgrades, and any PostgreSQL major version other than 16
+The Flow Collector is now always present, but stays off until you turn it on. It uses UDP
+port 2055 on the server itself. If another program uses that port, set
+`KAYA_FLOW_COLLECTOR_PORT` in `.env`.
+
+For versions older than v0.28.0, or if the script stops, use the
+[manual steps](https://github.com/antybubbs/kaya/blob/main/docs/deployment.md#manual-upgrade-from-older-layouts).
 
 ## Known problem: installers from v0.28.0 to v0.40.0
 
@@ -59,7 +66,8 @@ In both cases, never run `docker compose down -v`. It deletes the database.
 ## Upgrade backups
 
 **New backups are private.** The helper now creates its backup folders so that
-only their owner can read them.
+only their owner can read them. They contain password hashes and Kaya's encryption key, so
+keep every copy private.
 
 **Older backups may not be.** Earlier database dumps may be readable by every user
 on the host, and they contain password hashes. Kaya does not change them. To
@@ -124,7 +132,7 @@ data from the remote computer. Until a supported image is available:
 ## Improved
 
 - The [upgrade guide](https://github.com/antybubbs/kaya/blob/main/docs/deployment.md#installation-and-upgrade)
-  is now one place for standard, customised, manual and DEV upgrades. It explains
+  is shorter, and covers stable, DEV and manual upgrades. It explains
   how bundled versions such as PostgreSQL are updated, what is backed up, and how to
   roll back without deleting the current database.
 - About Kaya no longer asks you to update bundled software such as Python or

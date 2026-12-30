@@ -334,12 +334,15 @@ sudo APP_DIR=/opt/kaya bash ./upgrade-kaya.sh
 `/opt/kaya` is the standard location. Change it if you installed Kaya elsewhere.
 
 - **You don't need to update components yourself.** Each Kaya release includes tested versions of PostgreSQL, guacd and Kaya's other dependencies. The script updates the recognised versions in your setup.
-- **Your data and settings are kept,** including your `.env` file and recognised customisations. If the script finds a setup it doesn't recognise, it stops without changing it.
-- **The script checks and backs up first.** It saves the database and deployment files. Back up the `data` and `uploads` folders yourself, because they hold your encryption key and files.
+- **Your data and settings are kept,** including your `.env` file and your own Compose changes. If the script finds a setup it doesn't recognise, it stops without changing it.
+- **The script checks and backs up first.** It saves the database, your settings and Kaya's encryption key. Uploads and recordings stay in place, but copy them yourself if you want a full backup.
+- **Want to look first?** Add `--check` to see what would happen without changing anything.
 
 Kaya is briefly unavailable while it restarts. Afterwards, check the version under **System Settings → About Kaya**.
 
-Installed before v0.40.1, or did the script stop? See the [upgrade guide](docs/deployment.md#installation-and-upgrade), which also covers manual upgrades and rollback.
+Kaya runs on standard Docker Compose, but you don't need to edit Compose files or image versions to upgrade.
+
+Did the script stop, or is your version older than v0.28.0? See the [upgrade guide](docs/deployment.md#installation-and-upgrade), which also covers rollback and [DEV builds](docs/deployment.md#upgrade-a-dev-installation).
 
 ---
 
