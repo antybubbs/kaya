@@ -1,6 +1,6 @@
 # Release readiness: v0.41.0
 
-Reviewed 31 December 2026. The last public release is v0.40.1.
+v0.41.0 was published on 31 December 2026. See the [release results](#release-results-31-december-2026).
 
 | | |
 | --- | --- |
@@ -36,6 +36,27 @@ report left out the findings of the v0.25 and v0.27 reviews. They are now in the
 - Keep the official guacd and PostgreSQL images. Kaya will not build its own guacd image.
 - Keep MP4 export, but only where the server can enforce its file protection.
 - Leave the performance capture files until after v0.41.0.
+
+## Release results, 31 December 2026
+
+| Item | Value |
+| --- | --- |
+| Release | [v0.41.0](https://github.com/antybubbs/kaya/releases/tag/v0.41.0), marked as latest |
+| Commit | `cedf232beb634e4463cdf1458fe899661b21b681`, the merge of pull request 110. It contains `v0.41.0-rc.1`, and only two documents differ from it |
+| Image | `ghcr.io/antybubbs/kaya:v0.41.0` and `latest`, digest `sha256:b8ba23d47179695b8ff647dcc5e0e275100d2488332fb695fa9263df8a1f0e26` |
+
+These checks used the published files on disposable Ubuntu 24.04 systems with made-up data. They are
+simulated, not owner tests.
+
+| Check | Result |
+| --- | --- |
+| Published image | 550 files identical to the commit |
+| CI, Docker and Database Integration on `main` | Passed |
+| Security checks on `main` | Failed, only for Pillow, `gosu` and guacd. 24 CodeQL alerts open, none dismissed |
+| New installation with the README command | Passed in 1 minute 22 seconds |
+| One-time setup, then `sudo kaya-upgrade` from v0.40.1 | Passed in 1 minute 7 seconds. A second run changed nothing |
+| Data after the upgrade | No table lost a row. Of 134 tables, six differ: the schema version, and records that Kaya writes while it runs. A saved secret opens and a password works |
+| Update notice | v0.40.1 finds v0.41.0 |
 
 ## Owner acceptance
 
