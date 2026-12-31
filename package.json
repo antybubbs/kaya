@@ -12,7 +12,7 @@
   "devDependencies": {
     "playwright": "^1.64.0",
     "@tailwindcss/cli": "4.1.18",
-    "tailwindcss": "4.1.18"
+    "tailwindcss": "4.3.5"
   },
   "scripts": {
     "css": "tailwindcss -i frontend/kaya.css -o app/static/css/kaya-ui.css --minify",
