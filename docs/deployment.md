@@ -755,14 +755,19 @@ trusted-proxy configuration.
 
 ### Proxy logs
 
-The address of an RDP or VNC session contains a token with the remote user name and password,
-encrypted with Kaya's key. Kaya keeps it out of its own logs, but your proxy may record the full
-address. Leave the part after `?` out of the proxy's access log. In Nginx, for example, use
-`$uri` instead of `$request`:
+Some of Kaya's addresses contain a secret token: RDP and VNC sessions, password reset links,
+single sign-on, shared Wallboards and Secure Send links. Kaya keeps these tokens out of its own
+logs, but your proxy may record the full address. In Nginx, add this to the `http` section. It
+leaves out everything after `?`, and the token in shared Wallboard and Secure Send links:
 
 ```nginx
-log_format path_only '$remote_addr [$time_local] "$request_method $uri" $status $body_bytes_sent';
-access_log /var/log/nginx/kaya.log path_only;
+map $uri $kaya_path {
+    ~^/monitoring/ip-wan-monitor/wallboard/shared/  /monitoring/ip-wan-monitor/wallboard/shared/[redacted];
+    "~^/[A-Za-z0-9_-]{64}(/|$)"                     /[redacted];
+    default                                         $uri;
+}
+log_format kaya '$remote_addr [$time_local] "$request_method $kaya_path" $status $body_bytes_sent';
+access_log /var/log/nginx/kaya.log kaya;
 ```
 
 Nginx's error log can still contain the full address when a connection fails. Keep proxy logs
@@ -770,8 +775,14 @@ private, and check them before you share them.
 
 ### Logs from v0.40.1 and earlier
 
-Kaya v0.40.1 wrote these tokens to its own log, and earlier versions may have too. Upgrading stops
-this, but it cannot remove what was already written.
+Kaya v0.40.1 wrote some of these tokens to its own log, and earlier versions may have too.
+Upgrading stops this, but it cannot remove what was already written.
+
+| Token in the log | What someone could do with it |
+| --- | --- |
+| RDP or VNC session | Read the remote user name and password, but only with Kaya's encryption key |
+| Password reset link | Nothing once it has been used, replaced by a newer link, or is an hour old |
+| Shared Wallboard link | Open the Wallboard's sign-in page. They still need its PIN or passcode. The link works until you replace it |
 
 1. **Find the copies.** The upgrade replaces Kaya's container, and Docker deletes the old
    container's log with it. Copies stay in the system journal, a log server, backups, saved
@@ -779,7 +790,7 @@ this, but it cannot remove what was already written.
 2. **Check a file** for tokens without showing them. This counts the affected lines:
 
    ```bash
-   grep -cE '/(rdp|vnc)/ws\?.*token=' kaya.log
+   grep -cE '/((rdp|vnc)/ws|reset-password)/?\?.*token=|/wallboard/shared/[A-Za-z0-9_-]{20}' kaya.log
    ```
 
 3. **Delete the copies you do not need,** and keep the others private.
@@ -787,6 +798,14 @@ this, but it cannot remove what was already written.
    Kaya's encryption key, for example from a backup of the `data` folder. The key is what makes
    the passwords readable. A token alone stops working after 10 minutes by default, and works
    only for the user who opened the session.
+5. **Replace the shared Wallboard link** if someone else may have seen a log. Choose
+   **Re-generate URL** under **Site Administration > Module Settings > Uptime**, then open the
+   new link on your displays.
+
+A Secure Send link was recorded only if someone opened it on Kaya's own address instead of the
+Secure Send address. It also needs the PIN and passphrase. Revoke the package if you are unsure.
+Such a link can also be in Kaya's audit log, and so can a shared Wallboard link if a request
+failed with an internal error. Both stay there until your audit retention period ends.
 
 ## Backup Considerations
 

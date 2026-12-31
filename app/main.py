@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import re
 from datetime import datetime
 from pathlib import Path
 from time import perf_counter
@@ -17,7 +16,7 @@ from sqlalchemy import inspect
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.core.config import get_settings
-from app.core.logging import install_log_redaction
+from app.core.logging import install_log_redaction, redact
 from app.core.paths import STATIC_DIR
 from app.core.performance import (
     begin_request_metrics,
@@ -250,13 +249,8 @@ def audit_entity_for_path(path: str) -> str:
 
 
 def audit_safe_path(path: str) -> str:
-    """Redact bearer-like Wallboard URL identifiers before audit persistence."""
-    return re.sub(
-        r"(?<=/monitoring/ip-wan-monitor/wallboard/shared/)[A-Za-z0-9_-]{20,80}",
-        "[redacted]",
-        path,
-        count=1,
-    )
+    """Redact link tokens before audit persistence, with the same rules as the logs."""
+    return redact(path)
 
 
 @app.middleware("http")
@@ -307,7 +301,7 @@ async def audit_requests(request: Request, call_next):
                     db,
                     user,
                     action,
-                    audit_entity_for_path(path),
+                    audit_entity_for_path(safe_path),
                     ip_address=context.get("ip_address"),
                     detail=f"{request.method} {safe_path} returned {response.status_code}",
                     status_code=response.status_code,
@@ -327,9 +321,9 @@ async def audit_requests(request: Request, call_next):
                 db,
                 user,
                 "request_error",
-                audit_entity_for_path(path),
+                audit_entity_for_path(safe_path),
                 ip_address=context.get("ip_address"),
-                detail=f"{request.method} {path} raised {type(exc).__name__}",
+                detail=f"{request.method} {safe_path} raised {type(exc).__name__}",
                 severity="error",
                 status_code=500,
                 metadata={"duration_ms": round((perf_counter() - started) * 1000, 1)},

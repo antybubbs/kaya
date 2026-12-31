@@ -1,8 +1,11 @@
-"""KAYA-RDP-001: remote session tokens must not reach any server log."""
+"""KAYA-RDP-001 and related: tokens in addresses must not reach any server log."""
 
 import asyncio
 import io
 import logging
+import subprocess
+import sys
+from types import SimpleNamespace
 from urllib.parse import quote
 
 import pytest
@@ -10,11 +13,15 @@ import uvicorn
 import websockets
 from cryptography.fernet import Fernet
 from starlette.applications import Starlette
+from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 from starlette.routing import Route, WebSocketRoute
 
-from app.core.logging import install_log_redaction
+from app.core.logging import install_log_redaction, redact
 
+LINK_TOKEN = "synthetic_-" + "a1B2" * 8 + "Z"  # the shape of secrets.token_urlsafe(32)
+SEND_TOKEN = "synthetic_-" + "a1B2" * 13 + "Z"  # the shape of secrets.token_urlsafe(48)
+WALLBOARD = "/monitoring/ip-wan-monitor/wallboard/shared/"
 TOKEN = Fernet(Fernet.generate_key()).encrypt(b'{"username":"synthetic","password":"fake"}').decode()
 
 
@@ -65,6 +72,7 @@ async def visit(path):
             WebSocketRoute("/remote-manager/2/{protocol}/ws", reject),
             WebSocketRoute("/remote-manager/3/{protocol}/ws", crash),
             Route("/remote-manager/1/{protocol}/ws", page),
+            Route("/{path:path}", page, methods=["GET", "POST"]),
         ]
     )
     server = uvicorn.Server(uvicorn.Config(app, port=0, log_config=None))
@@ -108,6 +116,44 @@ def test_uvicorn_never_logs_a_session_token(log, protocol, prefix, host, expecte
     assert f"/remote-manager/{host}/{protocol}/ws" in text  # still useful for support
 
 
+@pytest.mark.parametrize("prefix", ["http", ""], ids=["http", "websocket"])
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        (f"/reset-password?token={LINK_TOKEN}", "/reset-password?[redacted]"),
+        (f"/reset-password/?token={LINK_TOKEN}&utm=1", "/reset-password/?[redacted]"),
+        (f"/kaya/reset-password?a=1&token={LINK_TOKEN}", "/kaya/reset-password?[redacted]"),
+        (f"/auth/oidc/link/invitation?token={LINK_TOKEN}", "/auth/oidc/link/invitation?[redacted]"),
+        (f"/auth/oidc/callback?code={LINK_TOKEN}&state={LINK_TOKEN}", "/auth/oidc/callback?[redacted]"),
+        (f"{WALLBOARD}{LINK_TOKEN}", f"{WALLBOARD}[redacted]"),
+        (f"{WALLBOARD}{LINK_TOKEN}/data?after=7", f"{WALLBOARD}[redacted]/data?after=7"),
+        (f"/{SEND_TOKEN}", "/[redacted]"),
+        (f"/{SEND_TOKEN}/unlock", "/[redacted]/unlock"),
+    ],
+)
+def test_uvicorn_never_logs_a_link_token(log, prefix, path, expected):
+    asyncio.run(visit(f"{prefix}{path}"))
+    text = log.getvalue()
+    assert LINK_TOKEN[:20] not in text
+    assert SEND_TOKEN[:20] not in text
+    assert f"{expected} HTTP/1.1" in text if prefix else f'"WebSocket {expected}" 403' in text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "/reset-password",
+        "/networking/dns-manager?tab=clients&q=reset-password",
+        "/monitoring/ip-wan-monitor/wallboard/preferences",
+        f"/var/lib/docker/overlay2/{'0a' * 32}/merged",  # 64 characters, but not a link
+        f"sha256:{'0a' * 32}",
+        f"/{'a' * 63}",
+    ],
+)
+def test_addresses_without_a_token_are_unchanged(text):
+    assert redact(text) == text
+
+
 @pytest.mark.parametrize(
     "write",
     [
@@ -147,7 +193,44 @@ def test_ordinary_messages_are_unchanged(log):
     assert log.getvalue() == "host=192.0.2.4 port=3389 ms=1.2 path=/remote-manager/4/panel?view=1\n100% done\n"
 
 
-def test_kaya_installs_the_redaction():
-    import app.main  # noqa: F401
+@pytest.mark.parametrize("module", ["app.main", "app.security_gateway"])
+def test_kaya_and_the_secure_send_gateway_install_the_redaction(module):
+    code = f"import logging, {module}; assert logging.getLogRecordFactory().redacts_credentials"
+    subprocess.run([sys.executable, "-c", code], check=True, timeout=120)
 
-    assert getattr(logging.getLogRecordFactory(), "redacts_credentials", False)
+
+@pytest.mark.parametrize("token_path", [f"{WALLBOARD}{LINK_TOKEN}/data", f"/{SEND_TOKEN}"])
+def test_the_audit_log_never_contains_a_link_token(monkeypatch, token_path):
+    import app.main as main
+
+    details, written = [], []
+    monkeypatch.setattr(main, "SessionLocal", lambda: SimpleNamespace(close=lambda: None, get=lambda *_: None))
+
+    def write_audit(*args, **kwargs):
+        details.append(kwargs["detail"])
+        written.append(repr((args[1:], kwargs)))
+
+    monkeypatch.setattr(main, "write_audit", write_audit)
+    request = Request({"type": "http", "method": "GET", "path": token_path, "query_string": b"", "headers": []})
+
+    async def missing(_request):
+        return PlainTextResponse("missing", status_code=404)
+
+    async def fail(_request):
+        raise RuntimeError("synthetic")
+
+    asyncio.run(main.audit_requests(request, missing))
+    with pytest.raises(RuntimeError):
+        asyncio.run(main.audit_requests(request, fail))
+    expected = redact(token_path)
+    assert "[redacted]" in expected
+    assert details == [f"GET {expected} returned 404", f"GET {expected} raised RuntimeError"]
+    assert LINK_TOKEN[:20] not in str(written)
+    assert SEND_TOKEN[:20] not in str(written)
+
+
+def test_performance_diagnostics_never_keep_a_link_token():
+    from app.core.performance import _safe_route
+
+    request = Request({"type": "http", "path": f"/{SEND_TOKEN}", "query_string": b"", "headers": [(b"host", b"kaya")]})
+    assert _safe_route(request) == "/[redacted]"

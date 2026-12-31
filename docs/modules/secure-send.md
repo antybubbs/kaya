@@ -23,7 +23,7 @@ Expose the main Kaya port only to trusted users. Publish the Secure Send gateway
 
 Back up Kaya's persistent encryption key together with normal operational recovery material. A database or file-volume backup without that key cannot decrypt Secure Send data. Restoring an old backup does not make already-expired packages accessible: both the gateway and cleanup worker enforce the stored expiry before serving content.
 
-The Secure Send URL token is one of three required factors and must still be treated as sensitive. Configure any reverse proxy, WAF, CDN and upstream load balancer not to record full Secure Send request paths, or to redact the 64-character token segment. Kaya can suppress its own gateway access log but cannot control logging performed by infrastructure in front of it. HTTPS is mandatory for public deployment.
+The Secure Send URL token is one of three required factors and must still be treated as sensitive. Configure any reverse proxy, WAF, CDN and upstream load balancer not to record full Secure Send request paths, or to redact the 64-character token segment. The [deployment guide](../deployment.md#proxy-logs) has an example for Nginx. Kaya can suppress its own gateway access log but cannot control logging performed by infrastructure in front of it. HTTPS is mandatory for public deployment.
 
 ## Operation
 

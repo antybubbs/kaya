@@ -3,17 +3,25 @@
 import logging
 import re
 
-# Addresses whose query carries a remote session token or a sign-in code.
+# Addresses whose query carries a remote session, sign-in, invitation or reset token.
 _SENSITIVE_QUERY = re.compile(
     r"(/remote-manager/\d+/(?:rdp|vnc)/ws"
-    r"|/auth/oidc/(?:callback|link/invitation))\?[^\s\"']*"
+    r"|/auth/oidc/(?:callback|link/invitation)"
+    r"|/reset-password)(/?)\?[^\s\"']*"
+)
+# Links whose path carries the token: shared Wallboards, and Secure Send at the site root.
+_SENSITIVE_PATH = re.compile(
+    r"(/monitoring/ip-wan-monitor/wallboard/shared/)[^/?\s\"']+"
+    r"|(?<![^\s\"'])/[\w-]{64}(?![\w-])"
 )
 # Remote session tokens, and everything else that Kaya encrypts, start like this.
 _ENCRYPTED_VALUE = re.compile(r"gAAAA[\w-]{16,}(?:=|%3[Dd])*")
 
 
 def redact(text: str) -> str:
-    return _ENCRYPTED_VALUE.sub("[redacted]", _SENSITIVE_QUERY.sub(r"\1?[redacted]", text))
+    text = _SENSITIVE_QUERY.sub(r"\1\2?[redacted]", text)
+    text = _SENSITIVE_PATH.sub(lambda match: (match[1] or "/") + "[redacted]", text)
+    return _ENCRYPTED_VALUE.sub("[redacted]", text)
 
 
 def _clean(value):

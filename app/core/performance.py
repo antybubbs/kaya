@@ -17,6 +17,8 @@ from time import perf_counter
 from typing import Iterator
 from uuid import uuid4
 
+from app.core.logging import redact
+
 
 # Uvicorn configures this logger consistently in both packaged and local runs.
 logger = logging.getLogger("uvicorn.error")
@@ -280,7 +282,7 @@ def capture_bundle(owner_session_id: str) -> dict | None:
 
 def _safe_route(request) -> str:
     route = getattr(getattr(request, "scope", {}).get("route"), "path", None)
-    path = str(route or urlsplit(str(request.url.path or "/")).path or "/")
+    path = str(route or redact(urlsplit(str(request.url.path or "/")).path) or "/")
     path = re.sub(r"/(?:[0-9]+|[0-9a-f]{8}-[0-9a-f-]{27,})", "/{id}", path, flags=re.IGNORECASE)
     if len(path) > 300:
         path = path[:300]

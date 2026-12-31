@@ -4,13 +4,14 @@ Reviewed 31 December 2026. The last public release is v0.40.1.
 
 | | |
 | --- | --- |
-| Candidate | The commit on `dev` named "fix(security): keep remote session tokens out of the logs". After the earlier `b1f68ff`, it is the only change to Kaya's code |
+| Candidate | The commit on `dev` named "fix(security): keep link tokens out of the logs". After the earlier `b1f68ff`, Kaya's code changed only in this commit and in `a77ad43`, which did the same for RDP and VNC |
 | DEV image | `ghcr.io/antybubbs/kaya:dev-<first 12 characters of that commit>` |
 | Proposed version | v0.41.0, starting with v0.41.0-rc.1. Neither is approved for publication |
 
 **Assessment: not ready to publish yet.** The automated results are good, and the owner has
 accepted the upgrade. The logging part of KAYA-RDP-001, an earlier finding in Kaya's own code,
-is [corrected](security/FOLLOW_UPS.md#rdp-and-vnc-session-tokens). Earlier versions of this
+is [corrected](security/FOLLOW_UPS.md#rdp-and-vnc-session-tokens), and so is the logging of
+[other tokens](security/FOLLOW_UPS.md#other-tokens-in-addresses). Earlier versions of this
 report left out the findings of the v0.25 and v0.27 reviews. They are now in the
 [register](security/FOLLOW_UPS.md#findings-in-kayas-own-code).
 

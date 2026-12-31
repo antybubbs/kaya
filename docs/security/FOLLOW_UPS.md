@@ -206,6 +206,24 @@ again until it expires. Older logs can still contain tokens: see
 after v0.41.0: give the browser a random one-time reference, and keep the encrypted details
 in Kaya.
 
+## Other tokens in addresses
+
+**Corrected on 31 December 2026**, with the same redaction. It also affects v0.40.1. All of Kaya's
+addresses were checked for credentials, and each kind was used for real on the previous and the
+corrected build, with made-up accounts:
+
+| Credential | Lines in Kaya's logs before | After |
+| --- | --- | --- |
+| Password reset link | 6 | None |
+| Shared Wallboard link | 8. A test also showed it in the audit log after an internal error | None |
+| Secure Send link | 2, and 1 in the audit log: opened on Kaya's own address, or as a WebSocket | None |
+| Single sign-on codes and account-link invitations | None | None |
+| Session cookies, passwords and two-factor secrets | None | None |
+
+The first-run setup token is shown in the log on purpose. It stops working once the first
+administrator exists. **What remains:** your own reverse proxy can record these addresses, and
+older logs can still contain them. See [Proxy logs](../deployment.md#proxy-logs).
+
 ## FFmpeg isolation
 
 FFmpeg converts RDP and VNC recordings to MP4. A crafted recording could attack its WebM,
