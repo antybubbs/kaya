@@ -29,9 +29,9 @@
       <div class="settings-callout network-mapping-guidance"><strong>Use VLAN/IP Manager as the source of truth.</strong><span>Only configured NetFlow v9 and Cisco NSEL sources and their authorised exporter identities can be mapped. SNMP sources and typed CIDRs are not accepted.</span><a class="button secondary" href="/system/site-administration?tab=module-vlan-ip-manager">Open VLAN/IP Manager</a></div>
       <div class="network-mapping-form" data-network-mapping-form role="group" aria-label="Network mapping editor" hidden>
         <input type="hidden" name="id">
-        <label><strong>Flow source</strong><select name="source_id" required data-network-mapping-source><option value="">Select a supported flow source</option></select></label>
-        <label><strong>Authorised exporter</strong><select name="exporter_identity" required data-network-mapping-exporter><option value="">Select an exporter</option></select></label>
-        <label><strong>VLAN/IP Manager network</strong><select name="vlan_id" required data-network-mapping-vlan><option value="">Select a VLAN with a valid subnet</option></select></label>
+        <label><strong>Flow source</strong><select name="source_id" aria-required="true" data-network-mapping-source><option value="">Select a supported flow source</option></select></label>
+        <label><strong>Authorised exporter</strong><select name="exporter_identity" aria-required="true" data-network-mapping-exporter><option value="">Select an exporter</option></select></label>
+        <label><strong>VLAN/IP Manager network</strong><select name="vlan_id" aria-required="true" data-network-mapping-vlan><option value="">Select a VLAN with a valid subnet</option></select></label>
         <label class="compact-toggle-row"><span><strong>Enabled</strong><small>Disabled mappings stop future discovery classification.</small></span><input class="remote-switch" name="is_enabled" type="checkbox" checked></label>
         <div class="traffic-form-actions"><button class="button" type="button" data-network-mapping-save>Save mapping</button><button class="button secondary" type="button" data-network-mapping-cancel>Cancel</button></div>
       </div>
