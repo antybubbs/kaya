@@ -91,18 +91,31 @@ container="$(docker compose ps -aq kaya)"
 label() { docker inspect -f "{{index .Config.Labels \"$1\"}}" "$container"; }
 project="$(label com.docker.compose.project)"
 current=""; [ ! -f .env ] || current="$(sed -n 's/^KAYA_VERSION=//p' .env | head -n 1)"
-[ -n "$current" ] || current="$(label org.opencontainers.image.version)"
-if [[ "$current" == dev ]]; then
-  installed=dev
-elif [[ "$current" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  installed=stable
-else
-  die "Installed Kaya version is neither a stable release nor DEV; review it before upgrading."
+fetch() { curl --connect-timeout 10 --max-time 60 --fail --silent --show-error --location --proto '=https' --tlsv1.2 -H 'User-Agent: Kaya-upgrader' "$@"; }
+api="https://api.github.com/repos/$REPOSITORY"
+release_commit() { fetch -H 'Accept: application/vnd.github.sha' "$api/commits/tags/$1"; }
+if [[ ! "$current" =~ ^(dev|v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+  # A setting such as "latest" does not say what is installed. The image of the running
+  # container does. A release must also have been built from the commit of its own tag.
+  unknown="Could not establish which Kaya version is installed, because KAYA_VERSION in .env is '${current:-not set}'"
+  advice="Set KAYA_VERSION in .env to the exact version that About Kaya shows, for example v0.40.1, then run this again."
+  read -r state image_id <<<"$(docker inspect -f '{{.State.Status}} {{.Image}}' "$container")"
+  [ "$state" == running ] || die "$unknown and Kaya is not running. Start Kaya, then run this again."
+  read -r current revision <<<"$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$image_id")"
+  [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || die "$unknown and its image does not say. $advice"
+  if [[ "$current" == dev ]]; then
+    current="dev-${revision:0:12}"
+  elif [[ "$current" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    built="$(release_commit "$current")" || die "Could not check the installed version with GitHub. Try again."
+    [ "$built" == "$revision" ] || die "$unknown and its image was not built from release $current. $advice"
+  else
+    die "$unknown and its image is not a release or DEV build. $advice"
+  fi
 fi
+installed=stable; [[ "$current" != dev* ]] || installed=dev
 if [[ "$installed" == dev && "$channel" == stable && -z "$TARGET_VERSION" ]]; then
   die "This is a DEV installation. Use --dev, or name the stable release to move to."
 fi
-fetch() { curl --connect-timeout 10 --max-time 60 --fail --silent --show-error --location --proto '=https' --tlsv1.2 -H 'User-Agent: Kaya-upgrader' "$@"; }
 if [[ "$channel" == dev ]]; then
   # Only a published image can be chosen. The registry says which commit it was
   # built from, so an unfinished or failed build is never selected.
@@ -169,10 +182,9 @@ if [[ "$installed$channel" == stablestable ]] && [ "$(version_number "$TARGET_VE
 fi
 
 tmp_dir="$(mktemp -d)"
-api="https://api.github.com/repos/$REPOSITORY"
 if [[ "$channel" == stable ]]; then
   # The commit that the release tag names. Everything must come from this commit.
-  source_ref="$(fetch -H 'Accept: application/vnd.github.sha' "$api/commits/tags/$TARGET_VERSION")" || die "Could not find release $TARGET_VERSION. Nothing was changed."
+  source_ref="$(release_commit "$TARGET_VERSION")" || die "Could not find release $TARGET_VERSION. Nothing was changed."
 fi
 [[ "$source_ref" =~ ^[0-9a-f]{40}$ ]] || die "Could not identify the commit of $target_name. Nothing was changed."
 # Git's own ID for every file in that commit. A download with other contents is refused.
@@ -342,7 +354,8 @@ elif re.fullmatch(DEV_IMAGE, own_image):
 # Up to v0.40.0 the Flow Collector was behind a profile, so a plain "docker compose
 # up" left it on the old image. Keep a collector that is in use, and keep it current.
 profile = in_use and re.search(r"(?m)^    profiles:.*flow-collector", local)
-if setting(rollback_env, "KAYA_VERSION") is None:
+# "latest" would start the newer version on the older database.
+if setting(rollback_env, "KAYA_VERSION") != current:
     rollback_env = put(rollback_env, "KAYA_VERSION", current)
 if profile:
     names = (setting(env, "COMPOSE_PROFILES") or "").split(",")

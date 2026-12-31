@@ -442,9 +442,16 @@ To continue, go back to Kaya's own file. You then get every later change automat
 it could then restart endlessly. The script finds a running collector, keeps it enabled with
 its address and port, and updates it with Kaya.
 
+**`KAYA_VERSION=latest` in `.env`.** This older setting does not say which version is
+installed, so the script reads it from the image of the running Kaya container and checks a
+release against its GitHub tag. The upgrade then writes the exact version to `.env`. Kaya
+must be running. This needs v0.41.1 or later as the target. To upgrade to v0.41.0, first set
+`KAYA_VERSION` to the exact version that About Kaya shows, for example `v0.40.1`.
+
 The script stops, without changing anything, when it finds:
 
 - `COMPOSE_FILE`, or an extra Compose file other than `docker-compose.override.yml`
+- an installed version that it cannot establish
 - a `latest` or untagged Kaya image in a file with your own changes, or set through `KAYA_IMAGE`
 - a `docker-compose.yml` with your own changes that lacks something the new release needs
 - a service layout or PostgreSQL image that it does not recognise

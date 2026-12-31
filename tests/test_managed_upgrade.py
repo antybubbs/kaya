@@ -425,10 +425,15 @@ def test_real_compose_resolution(tmp_path, monkeypatch):
         "unsupported",
         "latest",
         "revision",
+        # Not a failure: KAYA_VERSION=latest, while v0.9.0 is running.
+        "moving",
     ],
 )
 def test_upgrade_transaction(tmp_path, failure):
     original = deployment(tmp_path)
+    if failure == "moving":
+        env = (tmp_path / ".env").read_text().replace("v1.0.0", "latest")
+        (tmp_path / ".env").write_text(env)
     if failure == "unsupported":
         original = original.replace("postgres:16.14", "postgres:17.1")
         (tmp_path / "docker-compose.yml").write_text(original)
@@ -445,6 +450,8 @@ case "$*" in
     tag=v1.0.0; if [[ "$FAIL" == latest ]]; then tag=latest; fi
     echo '{"services":{"postgres":{"image":"postgres:'"$version"'"},"kaya":{"image":"ghcr.io/antybubbs/kaya:'"$tag"'"}}}'
     ;;
+  *State.Status*) echo "running sha256:installed";;
+  *"image inspect"*image.version*sha256:installed) echo "v0.9.0 $(printf v0.9.0 | sha1sum | cut -c1-40)";;
   *"image inspect"*revision*)
     if [[ "$FAIL" == revision ]]; then echo other; else printf v1.0.0 | sha1sum | cut -c1-40; fi;;
   *"ps -aq kaya"*) echo container;;
@@ -570,6 +577,11 @@ esac
     assert result.returncode == 0, result.stderr
     if failure == "pin":
         assert "Administrator pin" in result.stdout
+    assert "KAYA_VERSION=v1.0.0\n" in (tmp_path / ".env").read_text()
+    if failure == "moving":
+        # Going back must start the version that this database belongs to.
+        saved = next(tmp_path.glob(".kaya-upgrade-backup-*/.env")).read_text()
+        assert saved == "KAYA_VERSION=v0.9.0\n# synthetic\nCUSTOM=retain\n"
     # Numbered stages in order, a sign of life during slow work, and a summary.
     out = result.stdout
     assert re.findall(r"(?m)^\[(\d)/5\] ", out) == list("12345")
@@ -640,12 +652,21 @@ exit 7
 """
 
 
-def start(tmp_path, *arguments, target=TARGET_SCRIPT, fault="", folder="kaya", **env):
+def start(
+    tmp_path,
+    *arguments,
+    target=TARGET_SCRIPT,
+    fault="",
+    folder="kaya",
+    setting="v1.0.0",
+    **env,
+):
     """Start the script from a file, with stand-ins for GitHub and Docker."""
     app, source = tmp_path / folder, tmp_path / "source"
     for path in (app, source, tmp_path / "bin", tmp_path / "tmp"):
         path.mkdir(parents=True, exist_ok=True)
     deployment(app)
+    (app / ".env").write_text(f"KAYA_VERSION={setting}\n" if setting else "")
     (app / "upgrade-kaya.sh").write_text("echo OUTDATED COPY\n")
     (source / "upgrade-kaya.sh").write_text(target)
     real_python = sys.executable
@@ -657,7 +678,8 @@ def start(tmp_path, *arguments, target=TARGET_SCRIPT, fault="", folder="kaya", *
         "docker": """echo "docker $*" >> "$CALLS"
 case "$*" in
   *"ps -aq kaya"*) echo container;;
-  *image.version*) echo "${INSTALLED:-v1.0.0}";;
+  *State.Status*) echo "${STATE:-running} sha256:installed";;
+  *image.version*) echo "${INSTALLED-v1.0.0}";;
 esac""",
     }.items():
         (tmp_path / "bin" / tool).write_text("#!/bin/bash\n" + script + "\n")
@@ -775,6 +797,61 @@ def test_refusals_come_before_any_script_is_downloaded(tmp_path):
     assert "Refusing to downgrade" in result.stderr and "https:" not in calls
 
 
+RELEASE = "v1.0.0 " + commit_of("v1.0.0")
+DEV_BUILD = "dev " + "c" * 40
+
+
+@linux
+@pytest.mark.parametrize(
+    ("setting", "installed", "arguments", "expected"),
+    [
+        # The setting is exact, so the image is not asked.
+        ("v1.0.0", "", [], "TARGET v1.2.0 "),
+        ("dev", "", ["--dev"], "TARGET --dev "),
+        ("dev", "", [], "This is a DEV installation"),
+        # The running image says what is installed.
+        ("latest", RELEASE, [], "TARGET v1.2.0 "),
+        ("latest", RELEASE, ["v1.0.1", "--check"], "TARGET v1.0.1 --check "),
+        ("latest", RELEASE, ["v0.9.0"], "Refusing to downgrade Kaya from v1.0.0"),
+        ('"v1.0.0"', RELEASE, [], "TARGET v1.2.0 "),
+        ("", RELEASE, [], "TARGET v1.2.0 "),
+        # A DEV build stays on DEV, also behind "latest" or pinned to one build.
+        ("latest", DEV_BUILD, [], "This is a DEV installation"),
+        ("latest", DEV_BUILD, ["--dev"], "TARGET --dev "),
+        ("dev-" + "c" * 12, DEV_BUILD, [], "This is a DEV installation"),
+        ("dev-" + "c" * 12, DEV_BUILD, ["--dev"], "TARGET --dev "),
+        # Never a guess.
+        ("latest", "", [], "its image does not say"),
+        ("latest", "v1.0.0", [], "its image does not say"),
+        ("latest", commit_of("v1.0.0"), [], "its image does not say"),
+        ("latest", "main " + "c" * 40, [], "not a release or DEV build"),
+        ("latest", "v1.0.0-rc.1 " + "c" * 40, [], "not a release or DEV build"),
+        ("latest", "v1.0.0 " + "c" * 40, [], "not built from release v1.0.0"),
+    ],
+)
+def test_the_installed_version_is_established(
+    tmp_path, setting, installed, arguments, expected
+):
+    result, calls, _ = start(tmp_path, *arguments, setting=setting, INSTALLED=installed)
+    started = expected.startswith("TARGET")
+    assert expected in (result.stdout if started else result.stderr), result.stderr
+    assert ("TARGET" in result.stdout) == started
+    if not started:
+        assert result.returncode == 1 and "https://raw." not in calls
+        assert "Your Kaya installation was not changed." in result.stderr
+
+
+@linux
+def test_an_unknown_version_needs_a_running_kaya_and_github(tmp_path):
+    result, calls, _ = start(tmp_path, setting="latest", STATE="exited")
+    assert "Kaya is not running" in result.stderr and "https:" not in calls
+    result, _, _ = start(
+        tmp_path, setting="latest", INSTALLED=RELEASE, fault="commit exit 22"
+    )
+    assert "Could not check the installed version" in result.stderr
+    assert result.returncode == 1 and "TARGET" not in result.stdout
+
+
 @linux
 @pytest.mark.parametrize(
     "name", ["upgrade-kaya.sh", "install-kaya.sh", "kaya-launcher.sh"]
@@ -795,7 +872,8 @@ def test_an_incomplete_script_runs_nothing(tmp_path, name):
             cwd=tmp_path,
             env={"PATH": "/nonexistent", "APP_DIR": str(tmp_path / "kaya")},
         )
-        assert result.returncode == 2, (cut, result.stderr)
+        # Bash uses 1 instead of 2 when the cut is inside a list.
+        assert result.returncode in (1, 2), (cut, result.stderr)
         assert not result.stdout and "Kaya " not in result.stderr, cut
         assert "syntax error" in result.stderr or "unexpected EOF" in result.stderr
 
@@ -1005,6 +1083,7 @@ def test_setup_refuses_a_wrong_folder_and_ordinary_users(tmp_path):
         ("v1.0.0", ["--check"], "main", "--check"),
         ("v1.0.0", ["v1.0.1"], "main", "v1.0.1"),
         ("v1.0.0", ["--dev"], "dev", "--dev"),
+        ("latest", [], "main", ""),
         ("dev", [], "dev", "--dev"),
         ("dev", ["--check"], "dev", "--dev --check"),
         ("dev", ["--dev"], "dev", "--dev"),
