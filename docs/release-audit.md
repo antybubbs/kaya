@@ -4,8 +4,8 @@ Reviewed 31 December 2026. The last public release is v0.40.1.
 
 | | |
 | --- | --- |
-| Candidate | The commit tagged `v0.41.0-rc.1` |
-| Image | `ghcr.io/antybubbs/kaya:v0.41.0-rc.1` |
+| Candidate | [`v0.41.0-rc.1`](https://github.com/antybubbs/kaya/releases/tag/v0.41.0-rc.1), commit `4065bf546fb876d5274c335f47abb42f680c8dd9` |
+| Image | `ghcr.io/antybubbs/kaya:v0.41.0-rc.1`, digest `sha256:339400a29fb569ae1d14d9e3b6d50e5f5077aef7a20b18d32be1594bc207172d` |
 | Proposed version | v0.41.0. Not approved for publication yet |
 
 **Recommendation: CONDITIONAL PASS.** The conditions are the owner's decisions in the next
@@ -49,21 +49,25 @@ steps, so only what was reported is recorded.
 | C. High Availability | Passed | A real node failed, service moved to Node 2, and later returned safely to the preferred node. A failure while Kaya is stopped (step 12) was not mentioned |
 | B, D, E, F, G, H, I, J | No result reported | |
 
-## Current results, 31 December 2026
+## Release candidate results, 31 December 2026
 
-These are for `b1f68ff`. The sections after this one are the history of earlier commits.
+These are for `v0.41.0-rc.1`. The sections after this one are the history of earlier commits.
+Only documents have changed on `dev` since the candidate.
 
-| Check | Result |
-| --- | --- |
-| CI, Docker, Database Integration, RC Release Readiness (Tier A and B) | Passed on GitHub |
-| Security checks | Failed, only for the known Pillow, `gosu` and guacd findings |
-| CodeQL | 24 open alerts, [listed below](#codeql-alerts). Alerts 84 and 85 are closed |
-| Secret scanning on GitHub | No open alerts |
-| Full suites, run before the upgrade command was added | 3,539 passed with PostgreSQL and 2,848 without. No application, dependency, Dockerfile or Compose file has changed since |
-| Published image | Its 465 application and migration files are identical to the commit |
-| One-time setup, then `sudo kaya-upgrade --dev`, on a clean Ubuntu server with only GitHub's files | Upgraded `577b3d9` to `b1f68ff` in 44 seconds. A second run changed nothing |
-| Upgrade on the owner's system | Passed, reported by the owner |
-| Upstream fixes | None available today for Pillow, guacd, `gosu` or the Debian packages |
+| Check | How | Result |
+| --- | --- | --- |
+| CI, Docker, Database Integration, RC Release Readiness (Tier A and B) | Automated | Passed on GitHub |
+| Security checks | Automated | Failed, only for the known Pillow, `gosu` and guacd findings. The same 30 advisories as before |
+| CodeQL | Automated | 24 open alerts, [listed below](#codeql-alerts). None dismissed |
+| Full suite without PostgreSQL | Automated | 2,955 passed, 0 failed, 380 skipped. Run before the Site Administration fix. GitHub then ran its own suites on the exact commit |
+| Full suite with PostgreSQL | Automated | Last run on 30 December, before the candidate: 3,539 passed. Not repeated. GitHub's PostgreSQL tests passed on the candidate |
+| Published image | Automated | 550 files identical to the commit. The revision label matches |
+| New installation, with the `-rc` steps of the [checklist](release-acceptance.md#a-installation-and-upgrade) | Simulated | All containers healthy, and `/setup` opens |
+| Upgrade from v0.40.1 with the same steps, with made-up data | Simulated | 134 tables compared. Only the schema version and the Flow Collector's running status differ. A saved secret opens and a password works |
+| Rollback to v0.40.1 | Simulated | Every table identical after the restore. The secret and password work |
+| High Availability pages, Optional Features and Site Administration in a signed-in browser | Simulated | No Beta label. Turning High Availability on and off, and saving settings, work. 60 screenshots in both themes at 1920, 1280 and 390 pixels, without overflow. A viewer cannot open Site Administration. Pages of a deployed cluster were not shown, because the test had no real nodes |
+| `sudo kaya-upgrade` | Real | Passed on the owner's DEV system. It does not install `-rc` builds, so repeat steps 1, 4 and 7 of section A when v0.41.0 is published |
+| Merge into `main` | Automated | No conflicts. The result is identical to `dev` |
 
 One high finding is new since 29 December:
 [CVE-2026-159452](security/FOLLOW_UPS.md#high-cves-by-package) in SQLite, with no fix and no
