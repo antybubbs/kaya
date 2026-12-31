@@ -1,7 +1,13 @@
-# Kaya v0.41.0 release notes (draft)
+# Kaya v0.41.0
 
-> Draft, not released. Rename this file before release. The links below
-> work once this release is on `main`.
+This release adds Security Centre and a single command for upgrades. It also fixes security
+issues in runbooks and session recordings.
+
+**Before you upgrade, check three things:**
+
+- Set up the new upgrade command once, as described under **Upgrading**.
+- MP4 export of RDP and VNC recordings now needs Linux 6.2 or later on the Docker host.
+- If your first installation never started, see **Known problem** below.
 
 ## New: Security Centre
 
@@ -26,7 +32,7 @@ Test each integration's connection again, then activate it. The same happens onc
 if you upgrade from a DEV build that already had it set up. See the
 [Security Centre guide](https://github.com/antybubbs/kaya/blob/main/docs/guides/security-centre.md).
 
-## Before you upgrade
+## Upgrading
 
 Upgrading is now one short command:
 
@@ -81,7 +87,7 @@ In both cases, never run `docker compose down -v`. It deletes the database.
 
 ## Upgrade backups
 
-**New backups are private.** The helper now creates its backup folders so that
+**New backups are private.** The upgrade script now creates its backup folders so that
 only their owner can read them. They contain password hashes and Kaya's encryption key, so
 keep every copy private.
 

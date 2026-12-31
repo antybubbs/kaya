@@ -1,24 +1,29 @@
 # Release readiness: v0.41.0
 
-Reviewed 29 December 2026. The last public release is v0.40.1.
+Reviewed 31 December 2026. The last public release is v0.40.1.
 
 | | |
 | --- | --- |
-| Tested code | `1a8e23c` on `dev`. The commit after it changes only documentation. One line of the licence notices is the only part of it in the image |
+| Candidate | `b1f68ff` on `dev`. Later commits may change documentation only, or the checks must be repeated |
+| DEV image | `ghcr.io/antybubbs/kaya:dev-b1f68ff2ca52`, digest `sha256:25ee0217c52a8ba4da607c23fbdc42af11886329a0e3bffe9036bc49b4c1e18e` |
 | Proposed version | v0.41.0, starting with v0.41.0-rc.1. Neither is approved for publication |
 
-**Assessment: ready for the owner's acceptance tests, not ready to publish.** The automated
-results are good, and no known flaw in Kaya's own code is open. What remains needs the owner
-or an upstream release.
+**Assessment: not ready to publish yet.** The automated results are good, and the owner has accepted the
+upgrade. One earlier finding in Kaya's own code, KAYA-RDP-001, needs a decision. Earlier versions
+of this report left out the findings of the v0.25 and v0.27 reviews. They are now in the
+[register](security/FOLLOW_UPS.md#findings-in-kayas-own-code).
 
 | Before v0.41.0 | Needed | Who |
 | --- | --- | --- |
-| Upgrade script | Review and commit the [correction](#upgrade-script), then repeat section A of the checklist with the new DEV build | Owner approves, maintainer |
-| Acceptance | Pass the [checklist](release-acceptance.md#owner-checklist) on real systems | Owner |
+| Acceptance | Record a result for each section of the [checklist](release-acceptance.md#results). So far only the upgrade is reported as passed | Owner |
+| Release candidate | Approve `v0.41.0-rc.1`, which the [release standard](../Kaya_Engineering_Standards/standards/GIT_AND_RELEASE_STANDARD.md) requires, or approve going without one | Owner |
+| KAYA-RDP-001 | Decide whether to correct the [logging of RDP and VNC sessions](security/FOLLOW_UPS.md#findings-in-kayas-own-code) before release. Recommended | Owner |
 | Pillow | [Release blocker](security/FOLLOW_UPS.md#release-blocker). Install a fixed version once one is released and tested | Maintainer, then owner |
 | Other security findings | Decide on each row of the [risk table](security/FOLLOW_UPS.md#findings-that-can-be-considered-for-acceptance) | Owner |
 | Brand images | Confirm their [origin and rights](#brand-images) | Owner |
 | Debian data | Send the [question to Debian](security/FOLLOW_UPS.md#debian-security-data-licence), and decide whether to wait for the answer | Owner |
+
+**Accepted by the owner on 31 December 2026:** the upgrade mechanism, after a live test.
 
 **Decisions made by the owner on 29 December 2026**
 
@@ -26,10 +31,33 @@ or an upstream release.
 - Keep MP4 export, but only where the server can enforce its file protection.
 - Leave the performance capture files until after v0.41.0.
 
+## Current results, 31 December 2026
+
+These are for `b1f68ff`. The sections after this one are the history of earlier commits.
+
+| Check | Result |
+| --- | --- |
+| CI, Docker, Database Integration, RC Release Readiness (Tier A and B) | Passed on GitHub |
+| Security checks | Failed, only for the known Pillow, `gosu` and guacd findings |
+| CodeQL | 24 open alerts, [listed below](#codeql-alerts). Alerts 84 and 85 are closed |
+| Secret scanning on GitHub | No open alerts |
+| Full suites, run before the upgrade command was added | 3,539 passed with PostgreSQL and 2,848 without. No application, dependency, Dockerfile or Compose file has changed since |
+| Published image | Its 465 application and migration files are identical to the commit |
+| One-time setup, then `sudo kaya-upgrade --dev`, on a clean Ubuntu server with only GitHub's files | Upgraded `577b3d9` to `b1f68ff` in 44 seconds. A second run changed nothing |
+| Upgrade on the owner's system | Passed, reported by the owner |
+| Upstream fixes | None available today for Pillow, guacd, `gosu` or the Debian packages |
+
+One high finding is new since 29 December:
+[CVE-2026-159452](security/FOLLOW_UPS.md#high-cves-by-package) in SQLite, with no fix and no
+known route through Kaya. High CVEs are now 48 in Kaya's image, 17 in the Agent's and 56 in
+PostgreSQL's.
+
 ## GitHub results
 
 The results for the newest commit are on
 [its checks page](https://github.com/antybubbs/kaya/commits/dev).
+
+**Earlier commits, 29 December 2026**
 
 | Workflow | `e4bab45` | `f592ea0` |
 | --- | --- | --- |
@@ -61,7 +89,7 @@ fixes arrive, so read its report instead of its colour.
 
 ## Security before and after
 
-| | Before this work | Now |
+| | Before this work | 29 December 2026 |
 | --- | --- | --- |
 | CodeQL alerts on GitHub | 27 open, 8 high. Python only | 24 open, 6 high. Python, JavaScript and workflows |
 | Kaya image, critical CVEs | 12 | 4, none with a fix |
@@ -298,20 +326,20 @@ still contains them.
 The commit with this report follows them.
 `git diff --stat cf2d43f..dev` lists every file.
 
-**Migrations and compatibility:** these commits add no migration. The head is
-`20261223_01`. Upgrading from v0.40.1 runs the migrations that were already on `dev`. API,
+**Migrations and compatibility:** the commits in this table add no migration. The head was
+`20261223_01` then, and is `20261230_02` now. Upgrading from v0.40.1 runs the migrations that were already on `dev`. API,
 settings and Compose files for users are unchanged. RDP and VNC recordings that are not
 WebM are now refused. Kaya's own recorder makes only WebM. MP4 export now needs Linux 6.2 or
 later on the Docker host.
 
 **Version:** `v0.41.0`, starting with `v0.41.0-rc.1`, because Security Centre is a new
-module. The [release notes](ReleaseNotes/RELEASE_NOTES_NEXT.md) are drafted. The install and
+module. The [release notes](ReleaseNotes/RELEASE_NOTES_v0.41.0.md) are ready. The install and
 upgrade scripts accept only stable versions, so the checklist has separate steps for the
 `-rc` build.
 
 Merge the code and documentation together, and publish the release straight afterwards. The
-README's upgrade command runs `upgrade-kaya.sh` from `main`. That script hands over to the
-newest release's own script. Until v0.41.0 is published, it stops without changing anything,
+README's one-time setup downloads `kaya-launcher.sh` from `main`, so it works only after the
+merge. Between the merge and the release, a stable upgrade stops without changing anything,
 because the v0.40.1 script is too old to hand over to.
 
 ## Integrity review, 30 December 2026

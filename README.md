@@ -43,7 +43,7 @@ Use it, don't use it. It's entirely up to you really (but it is quite cool if I 
 
 # A New Chapter for Kaya
 
-Version 0.40.0 marks a significant milestone in the development of Kaya.
+Version 0.40.0 marked a significant milestone in the development of Kaya.
 
 A considerable amount of work has gone into rebuilding and consolidating the user interface, improving consistency across the application and establishing a stronger foundation for future development.
 
@@ -51,21 +51,11 @@ The updated interface uses Tailwind CSS v4.1.18 and introduces a consistent desi
 
 This is more than just a visual refresh. It is about getting the foundations right, reducing technical debt and creating a platform that can continue to grow.
 
+Version 0.41.0 builds on that with [Security Centre](docs/guides/security-centre.md), which shows which of your hosts need updates, and a single command for [upgrading Kaya](#upgrading-kaya).
+
 I genuinely feel that this is the start of a great future for Kaya, and I am really excited about what comes next.
 
-## Command Theme
-
-<!-- INSERT COMMAND THEME SCREENSHOT HERE -->
-
-## Light Ops Theme
-
-<!-- INSERT LIGHT OPS THEME SCREENSHOT HERE -->
-
-## Monitor Mode
-
-<!-- INSERT MONITOR MODE SCREENSHOT HERE -->
-
-More screenshots are available on the [Kaya website](https://www.kaya-app.uk/screenshots).
+Screenshots are available on the [Kaya website](https://www.kaya-app.uk/screenshots).
 
 ---
 
@@ -105,6 +95,7 @@ Kaya is more than a homelab inventory or monitoring dashboard. It brings togethe
 - Pi-hole integration
 - DNS analytics
 - DHCP client tracking and history
+- Network traffic monitoring with SNMP and NetFlow
 
 ## 📊 Monitoring
 
@@ -124,7 +115,7 @@ Kaya is more than a homelab inventory or monitoring dashboard. It brings togethe
 Access your infrastructure directly from your browser without constantly switching between separate remote access applications.
 
 - Browser-based SSH sessions
-- Browser-based RDP sessions
+- Browser-based RDP and VNC sessions
 - Multiple session tabs
 - Split-screen console
 - Session recording
@@ -146,6 +137,7 @@ Keep infrastructure documentation alongside the systems it relates to.
 
 ## 🛡️ Security & Access Management
 
+- Security Centre: patch compliance from PatchMon, and matching CVE, CISA, Ubuntu and Debian advisories
 - Secret Vault
 - Secure Send
 - Multi-factor authentication (MFA)
@@ -233,11 +225,11 @@ tag as the installer argument.
 
 Already have Kaya? See [Upgrading Kaya](#upgrading-kaya).
 
-For development from a checkout, clone the repository and configure an exact
-`KAYA_VERSION` in `.env` before starting Compose:
-
 PostgreSQL and Guacamole's guacd service are included in the default Docker
 Compose deployment. You do not need to install them separately.
+
+If you used the installer, continue with [Complete Initial Setup](#4-complete-initial-setup).
+Steps 1 to 3 are for running Kaya from a copy of the repository instead.
 
 ## 1. Clone the Repository
 
@@ -253,10 +245,10 @@ Choose a published stable release from the [Releases page](https://github.com/an
 
 Check out the corresponding release tag and create a `.env` file alongside `docker-compose.yml` with the matching image tag.
 
-For example, v0.40.1:
+For example, v0.41.0:
 
 ```env
-KAYA_VERSION=v0.40.1
+KAYA_VERSION=v0.41.0
 ```
 
 For production installations, I recommend using an explicit release tag rather than an unpinned development image.
@@ -280,6 +272,8 @@ PostgreSQL credentials are generated automatically and preserved across restarts
 
 The PostgreSQL database is connected through the private Docker Compose network and is not exposed directly on host port 5432.
 
+Kaya accepts the hostname or IP address you use to reach it, whether that is direct Docker port access or a reverse proxy such as NetBird.
+
 ## 4. Complete Initial Setup
 
 Open your browser:
@@ -288,10 +282,7 @@ Open your browser:
 http://SERVER-IP:8080/setup
 ```
 
-Retrieve the one-time setup token from the Kaya container logs:
-The default stack uses PostgreSQL 16.16 on a private Compose network and
-accepts the hostname or IP address you use to reach it, whether that is direct
-Docker port access or a reverse proxy such as NetBird.
+Retrieve the one-time setup token from the Kaya container logs. Run this in Kaya's folder:
 
 ```bash
 docker compose logs kaya
@@ -350,7 +341,7 @@ This runs the download with `sudo` only if it matches the SHA-256 shown here. If
 - **Your data and settings are kept,** including your `.env` file and your own Compose changes. If the upgrade finds a setup it doesn't recognise, it stops without changing it.
 - **It backs up first.** It saves the database, your settings and Kaya's encryption key. Uploads and recordings stay in place, but copy them yourself if you want a full backup.
 
-Kaya is briefly unavailable while it restarts. Afterwards, check the version under **System Settings → About Kaya**.
+Read the [release notes](https://github.com/antybubbs/kaya/releases) first. Kaya is briefly unavailable while it restarts. Afterwards, check the version under **System Settings → About Kaya**. If a page looks wrong, do a hard refresh in your browser.
 
 Did the upgrade stop, or is your version older than v0.28.0? See the [upgrade guide](docs/deployment.md#installation-and-upgrade), which also covers rollback and [DEV builds](docs/deployment.md#upgrade-a-dev-installation).
 
@@ -403,31 +394,6 @@ Use a PostgreSQL-aware backup method and regularly test your recovery process. C
 Never delete the PostgreSQL volume as part of a routine update.
 
 See the [Deployment & Backup Guide](docs/deployment.md) for further information.
-
----
-
-# Updating Kaya
-
-Before updating:
-
-1. Read the release notes.
-2. Create a verified backup.
-3. Preserve your application data and runtime secrets.
-4. Check out the intended release configuration.
-5. Update `KAYA_VERSION` to the intended released version.
-
-Then run:
-
-```bash
-docker compose pull
-docker compose up -d
-```
-
-Kaya handles supported application database migrations during startup.
-
-PostgreSQL major-version migrations and legacy SQLite migrations are separate operations and must follow their respective documented procedures.
-
-If you are upgrading following a UI or theme update, you may need to perform a hard browser refresh to clear previously cached stylesheets.
 
 ---
 
@@ -519,6 +485,7 @@ However, no application can guarantee complete security. Administrators remain r
 For security-related concerns, please refer to the project's security documentation.
 
 - [Security Documentation](docs/security.md)
+- [Known security issues and their status](docs/security/FOLLOW_UPS.md)
 - [Security Engineering Standards](SECURITY_ENGINEERING.md)
 
 Please avoid including credentials, tokens, encryption keys or other sensitive information when reporting issues.

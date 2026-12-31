@@ -849,8 +849,8 @@ def test_documents_use_the_mandatory_upgrade_command():
         text = (ROOT / path).read_text(encoding="utf-8")
         for options in ("", " --dev", " --check", " --dev --commit SHA"):
             assert f"`sudo kaya-upgrade{options}`" in text, (path, options)
-    guides = ["README.md", "docs/deployment.md"]
-    for path in guides + sorted((ROOT / "docs/ReleaseNotes").glob("*_NEXT.md")):
+    notes = "docs/ReleaseNotes/RELEASE_NOTES_v0.41.0.md"
+    for path in ("README.md", "docs/deployment.md", notes):
         text = (ROOT / path).read_text(encoding="utf-8")
         assert "```bash\nsudo kaya-upgrade\n```" in text, path
         assert (

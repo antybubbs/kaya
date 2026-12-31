@@ -29,7 +29,7 @@ Authorisation is implemented with FastAPI dependencies:
 
 Session handling uses Starlette `SessionMiddleware`, so session data is stored client-side in a signed cookie. Authenticated requests require a matching active `AppSession` row for an enabled user. Revoked, expired or missing sessions are denied.
 
-Session cookies use `same_site=strict`. The secure flag can be configured and is reinforced for HTTPS requests.
+Session cookies use `same_site=lax`. The separate Secure Send gateway uses `strict`. The secure flag can be configured and is reinforced for HTTPS requests.
 
 ## Passwords And Secrets
 
@@ -80,16 +80,16 @@ The shared public evaluation deployment and its cross-cutting application mode w
 
 ## Runtime maintenance residual risks
 
-On 29 December 2026 the Kaya build used Debian 13, Python 3.12.16 and Node
-24.24.0. Trivy reported no fixable HIGH or CRITICAL findings for the local Kaya and
-Agent builds. Unfixed findings remain open and are listed below. These scans cover
+On 30 December 2026 the Kaya build used Debian 13, Python 3.12.16 and Node
+24.24.0. Trivy reported no fixable HIGH or CRITICAL findings for the Kaya and
+Agent images built by CI. Unfixed findings remain open and are listed below. These scans cover
 image contents only. Recheck the exact release images before approval.
 
 | Image | Base | Critical CVEs | High CVEs |
 |---|---|---|---|
-| Kaya | Debian 13 (was Debian 12) | 4 (was 12) | 47 (was 114) |
-| Kaya Docker Agent | Debian 13 | 0 | 16 |
-| `postgres:16.16` | Debian 13 | 2 | 55 |
+| Kaya | Debian 13 (was Debian 12) | 4 (was 12) | 48 (was 114) |
+| Kaya Docker Agent | Debian 13 | 0 | 17 |
+| `postgres:16.16` | Debian 13 | 2 | 56 |
 | `guacamole/guacd:1.6.0` | Alpine 3.18, out of support | Unknown | Unknown |
 
 Kaya, Flow Collector and Secure Send use the same Kaya image.
@@ -129,7 +129,7 @@ critical CVEs. The remaining critical CVEs are:
 | CVE-2026-6653 | `libxml2` 2.9.14 | FFmpeg's Blu-ray, DASH and SVG support needs it | No. Kaya limits FFmpeg to WebM video and has no other XML parser | Debian fixes libxml2 |
 
 FFmpeg converts RDP and VNC recordings to MP4. It brings in three of the four critical
-CVEs and 22 of the 47 high ones. The owner has decided to keep MP4 export. Kaya reads
+CVEs and 22 of the 48 high ones. The owner has decided to keep MP4 export. Kaya reads
 recordings only as WebM with VP8 or VP9 video, and only administrators can export them.
 FFmpeg's own code still reads that video, so a new flaw in its WebM, VP8 or VP9 support
 would affect Kaya. To limit the damage, FFmpeg runs without Kaya's keys and with limits on
@@ -141,7 +141,7 @@ The high findings, by package:
 | Packages | CVEs | Can Kaya reach them? |
 |---|---|---|
 | `libexpat1`, `libxml2` | 11 | No. Kaya parses no XML |
-| `libsqlite3-0` | 6 | No. They need full-text search, changesets or the `.recover` command, which Kaya does not use |
+| `libsqlite3-0` | 7 | No. They need full-text search, changesets or the `.recover` command, which Kaya does not use |
 | `openssh-client` | 5 | No. They concern the SSH server, Kerberos sign-in or the `ssh` command line |
 | `libcjson1`, `libsndfile1`, `libtiff6` | 7 | No. They are FFmpeg libraries for other formats. Kaya's photo library, Pillow, has its own copies |
 | `libx11-6`, `libxi6`, `libxrender1` | 4 | No. They need a graphical desktop connection |
@@ -155,7 +155,7 @@ runs as an unprivileged user.
 
 ### Kaya Docker Agent image
 
-There are no critical CVEs. The 16 high ones are in Debian base packages that the Kaya
+There are no critical CVEs. The 17 high ones are in Debian base packages that the Kaya
 image also has: `util-linux`, `libsqlite3-0`, `dpkg`, `libacl1`, `libc6`, `ncurses`,
 `systemd` libraries and `perl-base`. Debian lists no fixes.
 

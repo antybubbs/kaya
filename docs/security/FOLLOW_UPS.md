@@ -1,10 +1,11 @@
 # Security follow-ups
 
-Open items that Kaya's code cannot close alone. Reviewed 30 December 2026.
+Open security items for v0.41.0. Reviewed 31 December 2026: no new fix is available for any of
+them, and one high finding was added, CVE-2026-159452 in `libsqlite3-0`.
 
 ## Risks waiting for the owner
 
-This is the complete list of open security findings for v0.41.0. Nothing here is accepted
+These tables list the open security findings for v0.41.0. Nothing here is accepted
 yet: the owner decides each one, and a decision for an earlier release does not carry over.
 The recommendations and review dates are proposals.
 
@@ -26,20 +27,38 @@ These have no fix that Kaya can install today.
 | CVE-2026-115490, CVE-2026-116375 | `libmbedcrypto16` in Kaya's image | Critical | Not reachable. FFmpeg's streaming support is blocked | FFmpeg isolation | None from Debian | Accept | 29 January 2027 |
 | CVE-2026-60002 | `openssh-client` in Kaya's image | Critical | Not reachable. Kaya runs only `ssh-keyscan`, not `ssh` | Sessions use another library | None from Debian | Accept | 29 January 2027 |
 | CVE-2026-6653 | `libxml2` in the Kaya and PostgreSQL images | Critical | Not reachable. Kaya parses no XML and uses no XML features of PostgreSQL | FFmpeg isolation. PostgreSQL has no host port | None from Debian | Accept | 29 January 2027 |
-| [46 other CVEs](#high-cves-by-package) | Debian packages in Kaya's image | High | No known route | Read-only container, unprivileged user, no new privileges | None from Debian | Accept as a group | 29 January 2027 |
-| [15 other CVEs](#high-cves-by-package) | Debian packages in the Docker Agent image | High | No known route | None are in the Agent's own code | None from Debian | Accept as a group | 29 January 2027 |
+| [47 other CVEs](#high-cves-by-package) | Debian packages in Kaya's image | High | No known route | Read-only container, unprivileged user, no new privileges | None from Debian | Accept as a group | 29 January 2027 |
+| [16 other CVEs](#high-cves-by-package) | Debian packages in the Docker Agent image | High | No known route | None are in the Agent's own code | None from Debian | Accept as a group | 29 January 2027 |
 | CVE-2025-68121 and [29 more](#high-cves-by-package) | `gosu` in `postgres:16.16` | 1 critical, 29 high | Not reachable. `gosu` only switches user at start | PostgreSQL has no host port | Fixed in Go, but no official image has it | Accept. Install the next official 16.x image after testing | 29 January 2027, and at each 16.x image |
-| [25 other CVEs](#high-cves-by-package) | Debian packages in `postgres:16.16` | High | Not through Kaya | PostgreSQL has no host port and needs a password | None from Debian | Accept as a group | 29 January 2027 |
+| [26 other CVEs](#high-cves-by-package) | Debian packages in `postgres:16.16` | High | Not through Kaya | PostgreSQL has no host port and needs a password | None from Debian | Accept as a group | 29 January 2027 |
 | CodeQL 68, 69, 80, 81, 82, 83 | Developer script, release workflow, runbook editor | High | False positives | [Evidence for each](../release-audit.md#codeql-alerts) | Not applicable | Agree to dismiss them in GitHub as false positives | When the code changes |
 | CodeQL 2, 3, 4, 6, 24, 25, 26, 31, 34, 39, 40, 41, 60, 66, 73, 76, 77 | Redirects inside Kaya | Medium | False positives. Every redirect starts with a fixed Kaya path | [Evidence for each](../release-audit.md#codeql-alerts), with tests | Not applicable | The same | When the code changes |
 | CodeQL 74 | High Availability helper listens on all addresses | Medium | Intended. DHCP needs it | Tied to one interface, and closes after the check | Not applicable | Dismiss in GitHub as intended | When the code changes |
 
 "Reachable" and "not reachable" describe Kaya's code on 29 December 2026. The scans also
-list medium, low and unrated CVEs: 442 in Kaya's image (including Pillow's), 118 in the Agent's and 209 in
+list medium, low and unrated CVEs: 489 in Kaya's image (including Pillow's), 127 in the Agent's and 218 in
 PostgreSQL's. Kaya's release checks cover high and critical findings only, so those were not
 examined one by one.
 
 `npm audit` and the secret scan report nothing.
+
+### Findings in Kaya's own code
+
+Two earlier reviews, the [v0.25 audit](INITIAL_SECURITY_AUDIT.md) and the
+[v0.27 register](../../security-review/FINDINGS_REGISTER.md), still show findings as open. Each
+one was compared with the code on 31 December 2026. These remain:
+
+| Reference | Severity | What remains | Controls | Recommended decision |
+| --- | --- | --- | --- | --- |
+| KAYA-RDP-001 | High | The address of an RDP or VNC session contains the remote user name and password, encrypted with Kaya's key. Server and proxy logs can record that address | Works only for the same signed-in user and host, by default for 10 minutes. Reading the password needs Kaya's encryption key. **Treat Kaya's and the proxy's logs as private** | Correct the logging before release. Replace the token with a one-time reference afterwards |
+| KAYA-HA-001 | High when recorded. Now limited | High Availability is beta. While a node gives up DHCP, for up to 60 seconds, its next role change waits | The original delays and checks on becoming active are gone. A node never turns DHCP on by itself | Accept for the beta, if section C of the acceptance tests passes |
+| KAYA-SEC-005 | Medium | Requests to Pi-hole follow redirects and have no size limit | Only administrators set the address. Requests time out | Accept, and correct after v0.41.0 |
+| KAYA-SEC-008 | Medium | Remote hosts, assets and licences have no permissions of their own. Access depends on role and module | Module permissions. Secret Vault and Secure Send check each item | Accept as the design. Give accounts only to people you trust |
+| KAYA-SEC-009 | Medium | The encryption key is stored in the same data folder as Kaya's files | The database is in a separate volume. Upgrade backups are private | Accept. Keep backups private |
+| KAYA-SEC-013, 014 | Low | Pages allow inline styles. Some error messages from Pi-hole and Docker hosts are shown as received | Scripts are limited to Kaya's own | Accept |
+
+Closed by later work: KAYA-BG-001, KAYA-DB-001, and KAYA-SEC-001 to 004, 006, 007, 010, 011, 012
+and 016.
 
 ### High CVEs by package
 
@@ -49,7 +68,7 @@ Kaya's exposure to each package is in the
 | Package | CVEs | Images |
 | --- | --- | --- |
 | `util-linux` | CVE-2026-76642, 78408, 78409, 78410 | Kaya, Agent, PostgreSQL |
-| `libsqlite3-0` | CVE-2026-119373, 119374, 119379, 119586, 154739, 154740 | Kaya, Agent, PostgreSQL |
+| `libsqlite3-0` | CVE-2026-119373, 119374, 119379, 119586, 154739, 154740, 159452 | Kaya, Agent, PostgreSQL |
 | `dpkg`, `libacl1`, `systemd` libraries, `perl-base` | CVE-2026-91094, 54369, 16742, 9538 | Kaya, Agent, PostgreSQL |
 | `ncurses` | CVE-2025-69720 | Kaya, Agent, PostgreSQL |
 | `gpgv` or `gnupg` | CVE-2026-24882 | Kaya, PostgreSQL |
@@ -61,6 +80,11 @@ Kaya's exposure to each package is in the
 | `libsndfile1`, `libtiff6` | CVE-2026-37555, 52490 | Kaya |
 | `libx11-6`, `libxi6`, `libxrender1` | CVE-2026-88806, 109089, 109090, 88807 | Kaya |
 | `gosu` (Go) | CVE-2025-61726, CVE-2025-61729, CVE-2026-25679, 27145, 32280, 32281, 32283, 33811, 33814, 33818, 39820, 39821, 39822, 39836, 42499, 42504, 56853, 56858, 56859, 56860, 56862, 78667, 78669, 97031, 97044, 97048, 97049, 97053, 111943 | PostgreSQL |
+
+**CVE-2026-159452,** published on 24 December 2026, is a memory error in SQLite's full-text
+search (FTS5). It needs a crafted database and a full-text query. Kaya has no such query. Its
+production database is PostgreSQL, and it opens SQLite files only to upgrade an old installation
+or restore an old backup. Debian calls it a minor issue and has no fix for Debian 13.
 
 ### Other decisions
 
@@ -91,7 +115,7 @@ files, and a mismatched manifest is rejected by a test.
 
 ## Pillow CVE-2026-137940
 
-- **Checked 30 December 2026:** the advisory (GHSA-rr9w-vmjp-9cg9) covers 13.0.0 and
+- **Checked 31 December 2026:** the advisory (GHSA-rr9w-vmjp-9cg9) covers 13.0.0 and
   earlier and lists no fixed version. 13.0.0 is still the latest release on PyPI. The
   2 January date is upstream's plan, not proof, so step 1 below comes first.
 - **Reachable:** no. The flaw is in `ImageMath` division and modulo, which Kaya
@@ -130,8 +154,8 @@ contain the fix, ask the owner to review this decision.
   user, but other containers on the Kaya network can reach it.
 - **Scanner result:** Trivy reports no vulnerabilities because Alpine 3.18 no
   longer receives advisories. Treat this as unknown, not clean.
-- **Upstream, checked 30 December 2026:** 1.6.0 is the latest release. The upstream `latest` image, rebuilt on
-  29 December 2026, still uses Alpine 3.18. A move to Alpine 3.24 is proposed in
+- **Upstream, checked 31 December 2026:** 1.6.0 is the latest release. The upstream `latest` image, rebuilt on
+  31 December 2026, still uses Alpine 3.18. A move to Alpine 3.24 is proposed in
   [pull request 740](https://github.com/apache/guacamole-server/pull/740)
   (GUACAMOLE-1891). It is open since 13 November, one maintainer has approved it, and it
   has no release date.
@@ -200,7 +224,7 @@ would have to maintain.
 
 ## gosu in the PostgreSQL image
 
-Checked 30 December 2026: there is no PostgreSQL 16.17, the official image has not been
+Checked 31 December 2026: there is no PostgreSQL 16.17, the official image has not been
 rebuilt, and `gosu` 1.20 is the latest version. The owner's decision is to keep the
 official image.
 
