@@ -1,7 +1,7 @@
 # Kaya v0.41.0
 
-This release adds Security Centre and a single command for upgrades. It also fixes security
-issues in runbooks and session recordings.
+This release adds Security Centre and a single command for upgrades, and High Availability is no
+longer Beta. It also fixes security issues in runbooks and session recordings.
 
 **Before you upgrade, check four things:**
 
@@ -33,6 +33,19 @@ If you restore a backup later, Security Centre pauses with **Needs revalidation*
 Test each integration's connection again, then activate it. The same happens once
 if you upgrade from a DEV build that already had it set up. See the
 [Security Centre guide](https://github.com/antybubbs/kaya/blob/main/docs/guides/security-centre.md).
+
+## High Availability is no longer Beta
+
+High Availability for two Pi-hole v6 nodes is now a standard feature. It passed a real
+node failure: the other node took over, and service later returned safely to the preferred node.
+
+- **Nothing changes in how it works,** and existing clusters need no action.
+- **It is still off until you turn it on,** now under **Site Administration → General → Optional
+  Features**. That page was called Experimental Features.
+- **It does not replace backups.** Test a failover on your own network before you rely on it. See the
+  [High Availability guide](https://github.com/antybubbs/kaya/blob/main/docs/guides/high-availability.mdx).
+
+Backup Manager is still Beta.
 
 ## Upgrading
 
@@ -131,6 +144,12 @@ data from the remote computer. Until a supported image is available:
 - if you do not use RDP or VNC, stop the service with `docker compose stop guacd`,
   and repeat this after each upgrade or `docker compose up`
 
+## Known issue: Pillow
+
+Security scanners report CVE-2026-137940 (medium) in Pillow 13.0.0, a library that Kaya uses for
+photos and QR codes. Kaya does not use the affected feature. No fixed version of Pillow existed when this
+release was prepared. The fix is planned for Kaya v0.41.1 in early January 2027.
+
 ## Security fixes
 
 - **Runbooks.** Someone who can edit runbooks could write text that added hidden HTML
@@ -162,6 +181,9 @@ data from the remote computer. Until a supported image is available:
 
 ## Fixed
 
+- **Save settings** on the Site Administration page, and the buttons that turn on High Availability and
+  Backup Manager, did nothing for administrators with access to the Uptime module. This also affects
+  v0.40.1.
 - Flagging a DNS query from a client's page saved the flag but then showed an error.
 - An image used as a link in a runbook now shows the image.
 

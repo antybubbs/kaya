@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="module-header ha-header"><div><div class="ha-title-line"><h1>Edit {{ node.display_name }}</h1>{% set maturity_label='Beta' %}{% include 'components/maturity_badge.html' %}</div><p class="muted">{{ cluster.name }} · {{ node.role|title }} node</p></div><a class="button secondary" href="/high-availability/clusters/{{ cluster.public_id }}/nodes">Cancel</a></section>
+<section class="module-header ha-header"><div><div class="ha-title-line"><h1>Edit {{ node.display_name }}</h1></div><p class="muted">{{ cluster.name }} · {{ node.role|title }} node</p></div><a class="button secondary" href="/high-availability/clusters/{{ cluster.public_id }}/nodes">Cancel</a></section>
 {% include '_high_availability_nav.html' %}
 {% if error %}<div class="alert" role="alert">{{ error }}</div>{% endif %}
 <form class="panel ha-node-edit" method="post" action="/high-availability/clusters/{{ cluster.public_id }}/nodes/{{ node.public_id }}/edit">

@@ -4,12 +4,13 @@ Reviewed 31 December 2026. The last public release is v0.40.1.
 
 | | |
 | --- | --- |
-| Candidate | The commit on `dev` named "fix(security): keep link tokens out of the logs". After the earlier `b1f68ff`, Kaya's code changed only in this commit and in `a77ad43`, which did the same for RDP and VNC |
-| DEV image | `ghcr.io/antybubbs/kaya:dev-<first 12 characters of that commit>` |
-| Proposed version | v0.41.0, starting with v0.41.0-rc.1. Neither is approved for publication |
+| Candidate | The commit tagged `v0.41.0-rc.1` |
+| Image | `ghcr.io/antybubbs/kaya:v0.41.0-rc.1` |
+| Proposed version | v0.41.0. Not approved for publication yet |
 
-**Assessment: not ready to publish yet.** The automated results are good, and the owner has
-accepted the upgrade. The logging part of KAYA-RDP-001, an earlier finding in Kaya's own code,
+**Recommendation: CONDITIONAL PASS.** The conditions are the owner's decisions in the next
+table. The automated results are good, and the owner has accepted the upgrade and High
+Availability. The logging part of KAYA-RDP-001, an earlier finding in Kaya's own code,
 is [corrected](security/FOLLOW_UPS.md#rdp-and-vnc-session-tokens), and so is the logging of
 [other tokens](security/FOLLOW_UPS.md#other-tokens-in-addresses). Earlier versions of this
 report left out the findings of the v0.25 and v0.27 reviews. They are now in the
@@ -17,20 +18,36 @@ report left out the findings of the v0.25 and v0.27 reviews. They are now in the
 
 | Before v0.41.0 | Needed | Who |
 | --- | --- | --- |
-| Acceptance | Record a result for each section of the [checklist](release-acceptance.md#results). So far only the upgrade is reported as passed | Owner |
-| Release candidate | Approve `v0.41.0-rc.1`, which the [release standard](../Kaya_Engineering_Standards/standards/GIT_AND_RELEASE_STANDARD.md) requires, or approve going without one | Owner |
-| Pillow | [Release blocker](security/FOLLOW_UPS.md#release-blocker). Install a fixed version once one is released and tested | Maintainer, then owner |
-| Other security findings | Decide on each row of the [risk table](security/FOLLOW_UPS.md#findings-that-can-be-considered-for-acceptance) | Owner |
-| Brand images | Confirm their [origin and rights](#brand-images) | Owner |
-| Debian data | Send the [question to Debian](security/FOLLOW_UPS.md#debian-security-data-licence), and decide whether to wait for the answer | Owner |
+| Security risks | Decide on each numbered row, R1 to R13 and K1 to K6, in the [risk table](security/FOLLOW_UPS.md#risks-waiting-for-the-owner) | Owner |
+| Debian data | Approve the [recommended position](security/FOLLOW_UPS.md#position-for-v0410), D1 | Owner |
+| Other acceptance tests | Report a result for the [sections without one](#owner-acceptance), or approve the release without them | Owner |
+| Publication | Approve the merge to `main` and the release | Owner |
 
-**Accepted by the owner on 31 December 2026:** the upgrade mechanism, after a live test.
+**Accepted by the owner on 31 December 2026**
+
+- The upgrade mechanism, after a live test.
+- High Availability, after a real node failure. It is no longer Beta.
+- The use and distribution of Kaya's [logo and branding](#brand-images).
+- Deferring the [Pillow vulnerability](security/FOLLOW_UPS.md#pillow-cve-2026-137940) to v0.41.1, due in
+  early January 2027. It stays visible in About Kaya and in CI.
 
 **Decisions made by the owner on 29 December 2026**
 
 - Keep the official guacd and PostgreSQL images. Kaya will not build its own guacd image.
 - Keep MP4 export, but only where the server can enforce its file protection.
 - Leave the performance capture files until after v0.41.0.
+
+## Owner acceptance
+
+Results that the owner reported on 31 December 2026, for the sections of the
+[checklist](release-acceptance.md#owner-checklist). The owner did not state the build or the individual
+steps, so only what was reported is recorded.
+
+| Section | Result | Reported |
+| --- | --- | --- |
+| A. Installation and upgrade | Upgrade passed | The live DEV upgrade. A new installation, the rollback and steps 10 to 16 were not mentioned |
+| C. High Availability | Passed | A real node failed, service moved to Node 2, and later returned safely to the preferred node. A failure while Kaya is stopped (step 12) was not mentioned |
+| B, D, E, F, G, H, I, J | No result reported | |
 
 ## Current results, 31 December 2026
 
@@ -119,6 +136,7 @@ Image details are in the [security guide](security.md#kaya-application-image).
 | Runbook text could add HTML attributes to a page. Since v0.19.0 | Needs an account that can edit runbooks. In a test page the script ran. With Kaya's browser policy it was blocked, but styling and other attributes were not | Both the server and the live preview changed. 20,000 random texts tested |
 | A disguised RDP or VNC recording could pull another media file into the MP4 export | Needs access to Remote Manager, and an administrator to export it. Local media files only | Kaya checks uploads for WebM, and limits FFmpeg to local WebM, VP8 and VP9 |
 | The MP4 converter ran with Kaya's keys and could read all of Kaya's files | Only together with a flaw in FFmpeg. None is known in the formats that it accepts | FFmpeg is [isolated](security/FOLLOW_UPS.md#ffmpeg-isolation). MP4 export is off where the server cannot do that |
+| **Save settings** in Site Administration, and the buttons that enable High Availability and Backup Manager, did nothing for administrators with access to the Uptime module. Found on 31 December 2026 | A fault, not a security flaw. Also in v0.40.1. Empty required fields in a hidden form stopped the browser | The fields no longer block the page. Kaya still checks them, in the browser and on the server. Tested in a browser, with a regression test |
 | Flagging a DNS query from a client's page returned an error after saving | A fault, not a security flaw. Also in v0.40.1 | Fixed, with a test |
 
 The runbook flaw was in no CodeQL alert. It was found while checking whether the
@@ -177,7 +195,7 @@ Every redirect starts with a fixed Kaya path. The tests send hostile addresses s
 | Other scripts, fonts and icons | Checked and listed in [Third-party notices](../THIRD_PARTY_NOTICES.md). The exact version of the Inter font could not be confirmed |
 | Python, npm and Debian packages in the image | Their licence files are in the image. All allow distribution with an MIT application |
 | Debian security data | **Open.** No licence found. Kaya downloads it from Debian at runtime. The image and the current source files have none: the test samples are now invented. The [alternatives](security/FOLLOW_UPS.md#alternatives-checked-on-29-december-2026) are less accurate. A question to Debian is drafted, not sent |
-| Brand images | **Open.** The owner must confirm the rights to the files [below](#brand-images) |
+| Brand images | Origin confirmed, and use and distribution approved, by the owner on 31 December 2026. See [below](#brand-images) |
 
 A test fails if a bundled component has no licence or notice. It passes for this version.
 
@@ -200,9 +218,10 @@ file itself says.
 The commits call the icons the "approved Kaya logo image". The README also shows a logo that
 is stored on GitHub, not in the repository.
 
-**The owner should confirm:** who made the logo, and with which tool. That its terms allow
-use in a public MIT project. That the logo does not copy another brand. Whether the logo
-should be covered by the MIT licence or kept separate as a trademark.
+**Owner's statement, 31 December 2026:** Kaya's original logo and branding were created using
+ChatGPT under the direction of Anthony Hales, the project owner. The owner approves their use
+and distribution as part of Kaya. Third-party fonts and icons remain subject to their
+respective licences, listed in [Third-party notices](../THIRD_PARTY_NOTICES.md).
 
 ## Test results
 

@@ -336,7 +336,7 @@ def execute_sync(
             + "). An administrator must explicitly approve them before applying."
         )
     if plan.get("blocked_groups"):
-        raise HASyncError("Resolve collection drift before applying this Beta synchronisation plan: " + ", ".join(plan["blocked_groups"]))
+        raise HASyncError("Resolve collection drift before applying this synchronisation plan: " + ", ".join(plan["blocked_groups"]))
     if plan.get("deletion_count") and not allow_deletions:
         raise HASyncError("This plan contains deletions. Review the plan and explicitly confirm them before applying.")
     source = db.get(HANode, run.source_node_id)

@@ -463,7 +463,7 @@ Do not silently overwrite a manually managed static IP record because an externa
 
 ## 13. High Availability Rules
 
-High Availability is currently **BETA** and should be treated as a high-risk area.
+High Availability is no longer Beta, but is still a high-risk area to change.
 
 The initial HA implementation focuses on paired Pi-hole nodes.
 

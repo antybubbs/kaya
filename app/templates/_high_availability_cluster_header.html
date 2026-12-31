@@ -1,6 +1,6 @@
 <section class="module-header ha-header">
   <div>
-    <div class="ha-title-line"><h1>{{ cluster.name }}</h1><span class="table-chip ha-status-chip is-{{ cluster.status|lower|replace('_', '-') }}" data-ha-cluster-field="status">{{ cluster.status|replace('_', ' ')|title }}</span>{% set maturity_label='Beta' %}{% include 'components/maturity_badge.html' %}</div>
+    <div class="ha-title-line"><h1>{{ cluster.name }}</h1><span class="table-chip ha-status-chip is-{{ cluster.status|lower|replace('_', '-') }}" data-ha-cluster-field="status">{{ cluster.status|replace('_', ' ')|title }}</span></div>
     <p class="muted">{{ cluster.description or 'Resilient Pi-hole DNS and DHCP service' }}</p>
   </div>
   <div class="ha-header-actions"><span class="ha-agent-state is-pending" data-ha-live-indicator aria-live="polite">Connecting</span><a class="button secondary" href="/high-availability/clusters/{{ cluster.public_id }}/report">Download report</a><a class="button secondary" href="/high-availability/clusters">Back to clusters</a></div>

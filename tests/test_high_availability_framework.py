@@ -161,20 +161,36 @@ def test_admin_toggle_is_audited_and_preserves_dns_links_and_history():
         assert audit.action == "feature_enabled"
 
 
-def test_feature_ui_is_gated_operational_and_uses_reusable_maturity_badges():
+def test_feature_ui_is_gated_operational_and_not_marked_beta():
     base = Path("app/templates/base.html").read_text(encoding="utf-8")
     settings = Path("app/templates/settings.html").read_text(encoding="utf-8")
     overview = Path("app/templates/high_availability.html").read_text(encoding="utf-8")
     services = Path("app/templates/high_availability_services.html").read_text(encoding="utf-8")
     badge = Path("app/templates/components/maturity_badge.html").read_text(encoding="utf-8")
+    pages = list(Path("app/templates").glob("*high_availability*.html"))
+    assert len(pages) > 10
+    assert not [page.name for page in pages if "maturity" in page.read_text(encoding="utf-8")]
+    assert "High Availability is a beta feature" not in base
+    assert "<header><span>High Availability</span></header>" in settings
     assert "high_availability_enabled|default(false)" in base
-    assert "Experimental Features" in settings
+    assert "Optional Features" in settings and "Experimental Features" not in settings
     assert "feature_status" in settings
     assert "manage controlled failover" in overview
     assert "Milestone" not in overview
     assert "managed within High Availability" in services
     assert "maturity-badge--" in badge
     assert "tabindex=\"0\"" in badge
+
+
+def test_hidden_mapping_fields_do_not_block_the_site_administration_form():
+    # The panel sits inside the site settings form. An empty required field in a hidden
+    # editor makes the browser refuse to submit "Save settings" and the enable buttons.
+    panel = Path("app/templates/_network_traffic_admin_panel.html").read_text(encoding="utf-8")
+    editor = panel.split("data-network-mapping-form", 1)[1].split("data-network-mapping-save", 1)[0]
+    assert editor.count('aria-required="true"') == 3
+    assert " required " not in editor
+    script = Path("app/static/js/network_traffic_admin.js").read_text(encoding="utf-8")
+    assert "!sourceSelect.value || !exporterSelect.value || !vlanSelect.value" in script
 
 
 def test_draft_reuses_two_unique_pihole_integrations_without_copying_secrets(monkeypatch):

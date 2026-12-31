@@ -78,7 +78,7 @@
     {% endif %}
     {% if 'high_availability' in module_access and request.state.high_availability_enabled|default(false) %}
     <details class="nav-group" data-sidebar-menu="high-availability">
-      <summary><span class="nav-icon">{{ icon("waypoints", "size-[18px]") }}</span><span class="nav-label">High Availability</span>{% set maturity_label='Beta' %}{% set maturity_tooltip='High Availability is a beta feature.' %}{% include 'components/maturity_badge.html' %}</summary>
+      <summary><span class="nav-icon">{{ icon("waypoints", "size-[18px]") }}</span><span class="nav-label">High Availability</span></summary>
       <div class="nav-children">
         <a class="nav-link" href="/high-availability"><span class="nav-label">Overview</span></a>
         <a class="nav-link" href="/high-availability/clusters"><span class="nav-label">Clusters</span></a>

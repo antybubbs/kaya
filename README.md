@@ -97,6 +97,15 @@ Kaya is more than a homelab inventory or monitoring dashboard. It brings togethe
 - DHCP client tracking and history
 - Network traffic monitoring with SNMP and NetFlow
 
+## 🔁 High Availability
+
+- Two Pi-hole v6 nodes behind one shared DNS address
+- Controlled and automatic failover, which keeps working when Kaya is offline
+- Configuration synchronisation, and optional DHCP continuity
+- Controlled return to the preferred node
+
+High Availability is off until an administrator turns it on. It does not replace tested backups. See the [High Availability guide](docs/guides/high-availability.mdx).
+
 ## 📊 Monitoring
 
 - Central infrastructure dashboard
@@ -185,15 +194,9 @@ See the [Notification Documentation](docs/notifications.md) for configuration an
 
 ---
 
-# Experimental & Development Features
+# Development Features
 
 Kaya continues to evolve, and some functionality is still under active development.
-
-## High Availability (Beta)
-
-High Availability remains an area of ongoing development.
-
-It should be treated as beta functionality rather than a replacement for a properly tested backup and disaster recovery strategy.
 
 New or experimental functionality available on development branches may not be included in the current stable release.
 

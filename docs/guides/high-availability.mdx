@@ -5,7 +5,7 @@ description: Build and operate resilient provider and application services with 
 
 # High Availability
 
-Kaya High Availability is a resilience framework for supported providers and applications. Each integration defines its own topology, health checks, configuration controls and recovery actions. Pi-hole is the first Beta integration; High Availability is not limited to DNS services.
+Kaya High Availability is a resilience framework for supported providers and applications. Each integration defines its own topology, health checks, configuration controls and recovery actions. Pi-hole is the first integration; High Availability is not limited to DNS services.
 
 ## How Kaya fits into your service
 
@@ -41,7 +41,7 @@ the same DNS Manager provider history.
 
 ## Guided setup
 
-1. Enable **High Availability (Beta)** in Site Administration.
+1. Open **Site Administration → General → Optional Features** and select **Enable High Availability**.
 2. Select **Create cluster**, then choose the provider or application. Pi-hole is the available Phase 1 integration.
 3. Choose **DNS only** or **DNS + DHCP**.
 4. Enter both node API addresses and application passwords.
@@ -132,7 +132,7 @@ During a proven local hard failover, the surviving Agent's signed completion
 event can establish that the failed peer is offline; Kaya may then repair DHCP
 configuration on the sole Virtual IP owner without moving the Virtual IP.
 
-## Beta verification checklist
+## Verification checklist
 
 Use non-production nodes and an unused Virtual IP for this test. Replace the example values with addresses from your test network.
 
