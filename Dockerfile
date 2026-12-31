@@ -5,7 +5,7 @@ WORKDIR /build
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 
-FROM python:3.12.16-slim-trixie
+FROM python:3.15.3-slim-trixie
 
 ARG APP_VERSION=dev
 
