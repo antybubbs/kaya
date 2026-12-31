@@ -6,7 +6,7 @@
   "main": "scripts/guacamole-server.cjs",
   "dependencies": {
     "guacamole-lite": "^1.2.0",
-    "ssh2": "^1.17.0",
+    "ssh2": "^2.0.0",
     "ws": "^8.23.4"
   },
   "devDependencies": {
