@@ -5,14 +5,13 @@ import logging
 from datetime import datetime, timedelta
 from time import monotonic
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 from starlette import status
-from starlette.datastructures import URL
 
 from app.core.csrf import csrf_context, validate_csrf_token
 from app.core.templating import templates
@@ -776,11 +775,12 @@ def flag_dns_investigation(
             },
         )
     redirect_target = "/networking/dns-manager?tab=query-log"
-    candidate_return_to = return_to.strip()
+    candidate_return_to = return_to.strip().replace("\\", "")
+    parsed_return_to = urlsplit(candidate_return_to)
     if (
-        candidate_return_to.startswith("/networking/dns-manager/clients/")
-        and "\\" not in candidate_return_to
-        and URL(candidate_return_to).is_relative_url
+        not parsed_return_to.scheme
+        and not parsed_return_to.netloc
+        and candidate_return_to.startswith("/networking/dns-manager/clients/")
     ):
         redirect_target = candidate_return_to
     return RedirectResponse(redirect_target, status_code=303)
@@ -1224,8 +1224,8 @@ def analyse_dns_insights(
         raise HTTPException(status_code=404, detail="DNS provider not found.")
     try:
         result = analyse_provider(db, provider, known_hostnames_raw=get_site_setting(db, "dns_known_hostnames"))
-    except AnalysisAlreadyRunning as exc:
-        return JSONResponse({"ok": False, "message": str(exc)}, status_code=409)
+    except AnalysisAlreadyRunning:
+        return JSONResponse({"ok": False, "message": "An insight analysis is already running for this provider."}, status_code=409)
     except Exception:
         write_audit(
             db, user, "analyse", "dns_insights", str(provider.id), request.client.host if request.client else None,

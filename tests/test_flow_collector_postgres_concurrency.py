@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from threading import Barrier
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -30,7 +31,7 @@ def _record(index: int, *, key: str = "") -> NormalizedFlowRecord:
 
 def test_postgres_conflict_safe_aggregate_and_dedup_writes():
     if not POSTGRES_URL:
-        return
+        pytest.skip("FLOW_POSTGRES_TEST_URL is not configured")
     engine = create_engine(POSTGRES_URL, pool_size=10, max_overflow=0, pool_pre_ping=True)
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine)

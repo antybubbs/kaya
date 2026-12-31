@@ -16,7 +16,7 @@ from app.services.oidc_client import PRIVILEGED_AUTH_TIME_CLOCK_SKEW_SECONDS, OI
 from app.services.oidc_discovery import OIDCDiscoveryError, normalise_issuer, validate_metadata
 from app.services.oidc_role_mapping import claim_groups, claim_value, email_is_allowed, mapped_role
 from app.services.site_settings import oidc_form_action_source
-from app.core.logging import SensitiveAuthenticationLogFilter
+from app.core.logging import redact_record
 import logging
 
 
@@ -306,7 +306,7 @@ def test_nested_claims_domains_and_highest_role_mapping():
 ])
 def test_oidc_credential_query_values_are_redacted_from_access_log(path):
     record = logging.LogRecord("uvicorn.access", logging.INFO, __file__, 1, '%s - "%s %s HTTP/%s" %d', ("client", "GET", path, "1.1", 303), None)
-    SensitiveAuthenticationLogFilter().filter(record)
+    redact_record(record)
     assert "secret-code" not in record.getMessage()
     assert "?[redacted]" in record.getMessage()
 

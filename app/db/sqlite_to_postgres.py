@@ -44,6 +44,7 @@ STATE_FAILED = "FAILED"
 DEFAULT_BATCH_SIZE = 2_000
 SUPPORTED_POSTGRES_MAJOR = 16
 ALEMBIC_SEEDED_DATA_TABLES = {"hardware_asset_tag_sequences"}
+SECURITY_CENTRE_CONFIGURATION_TABLE = "security_centre_configurations"
 MIGRATION_SAFETY_MARGIN_MIN_BYTES = 512 * 1024 * 1024
 MIGRATION_WAL_GROWTH_MIN_BYTES = 256 * 1024 * 1024
 
@@ -694,10 +695,33 @@ def _copy_table(
                 tuple(row[column] for column in primary_key): dict(row)
                 for row in connection.execute(text(f"SELECT {', '.join(columns)} FROM {table_name}")).mappings()
             }
-        if table_name in ALEMBIC_SEEDED_DATA_TABLES and existing:
+        replace_keys: set[tuple[Any, ...]] = set()
+        if table_name in ALEMBIC_SEEDED_DATA_TABLES:
+            replace_keys = set(existing)
+        elif table_name == SECURITY_CENTRE_CONFIGURATION_TABLE:
+            # 20261107_02 seeds one disabled singleton while preparing a new
+            # target. Replace only that exact migration default; an imported
+            # configuration with any changed value remains a real conflict.
+            replace_keys = {
+                key for key, row in existing.items()
+                if row.get("id") == 1
+                and row.get("lifecycle_state") == "disabled"
+                and row.get("configuration_generation") == 1
+                and row.get("sync_interval_seconds") == 3600
+                and row.get("retention_days") == 90
+                and row.get("updated_by_user_id") is None
+            }
+        if replace_keys:
             with target.begin() as connection:
-                connection.execute(text(f"DELETE FROM {table_name}"))
-            existing = {}
+                for key in replace_keys:
+                    predicates = " AND ".join(
+                        f"{column} = :seed_{index}" for index, column in enumerate(primary_key)
+                    )
+                    connection.execute(
+                        text(f"DELETE FROM {table_name} WHERE {predicates}"),
+                        {f"seed_{index}": value for index, value in enumerate(key)},
+                    )
+            existing = {key: row for key, row in existing.items() if key not in replace_keys}
     count = 0
     batches = 0
     started = time.monotonic()

@@ -11,6 +11,10 @@ This document is the authoritative engineering standard for Kaya. It defines the
 
 The objective is not to make Kaya unnecessarily complex. The objective is to keep the product understandable, dependable and safe as it grows.
 
+**Kaya must be easy to install, use, upgrade and maintain.** Simplicity, usability and
+maintainability are fundamental requirements for every change, on the same level as security
+and data protection. Section 5.2 says how to apply them.
+
 These standards apply equally to code written manually and code produced with AI assistance.
 
 ## 2. Source of truth
@@ -79,7 +83,18 @@ Similar features should behave similarly. Differences must be intentional and ex
 
 ### 5.2 Simplicity
 
-Use the simplest design that safely meets the requirement.
+Use the simplest design that safely meets the requirement. If two designs give the same
+reliable result, choose the simpler one.
+
+Before building, ask:
+
+- Does Kaya, Docker Compose or another existing tool already do this?
+- Can the user finish the task with one documented step and sensible defaults?
+- Can the check happen automatically, instead of adding a question, setting or option?
+- Will another maintainer understand it without the author's help?
+
+Every new option, setting, service, dependency or file needs a real, current use. Kaya is an
+infrastructure management application, not a container orchestration platform.
 
 Avoid:
 
@@ -164,6 +179,18 @@ Application logs and audit logs serve different purposes:
 - audit logs record security and user-relevant actions.
 
 Do not use one as an incomplete substitute for the other.
+
+**Long-running operations.** Anything in Kaya that can take more than a few seconds, in the web
+interface or in a script, must show the user that it is working:
+
+- say what is starting before it starts, and name the stage in multi-stage work;
+- show at least every 15 seconds that it is still running, for example with the elapsed time;
+- tell apart work in progress, success and failure, in words and not only by colour;
+- say when the user must wait, and when it is safe to stop;
+- finish with a short summary of the result, and what to do next if it failed;
+- never show an invented percentage, or any secret.
+
+Script output must be plain lines that also read well in a log file.
 
 ### 5.8 Data integrity
 
@@ -339,6 +366,13 @@ A change is complete only when all applicable items are true:
   rendered screenshots visually inspected; all shared-component consumers and
   applicable configured/unconfigured states have been covered, or the gaps
   and reason are explicitly reported.
+- The acceptance evidence begins at the normal authenticated landing page and
+  follows genuine user journeys through the feature's intended menus and
+  controls. Every displayed navigation link reaches an implemented destination;
+  direct URL checks are supplementary and cannot replace menu-driven testing.
+  Relevant permission, enabled, disabled, unconfigured and error states and
+  complete workflows are covered. A feature that is not discoverable or
+  accessible through its intended user interface fails acceptance.
 - Central CSS has been compiled and generated output has been checked for
   reproducibility.
 - Accessibility has been considered and tested proportionately.

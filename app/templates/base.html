@@ -78,7 +78,7 @@
     {% endif %}
     {% if 'high_availability' in module_access and request.state.high_availability_enabled|default(false) %}
     <details class="nav-group" data-sidebar-menu="high-availability">
-      <summary><span class="nav-icon">{{ icon("waypoints", "size-[18px]") }}</span><span class="nav-label">High Availability</span>{% set maturity_label='Beta' %}{% set maturity_tooltip='High Availability is a beta feature.' %}{% include 'components/maturity_badge.html' %}</summary>
+      <summary><span class="nav-icon">{{ icon("waypoints", "size-[18px]") }}</span><span class="nav-label">High Availability</span></summary>
       <div class="nav-children">
         <a class="nav-link" href="/high-availability"><span class="nav-label">Overview</span></a>
         <a class="nav-link" href="/high-availability/clusters"><span class="nav-label">Clusters</span></a>
@@ -95,6 +95,9 @@
         {% if 'licence_manager' in module_access %}<a class="nav-link" href="/security/license-keys"><span class="nav-label">License Keys</span></a>{% endif %}
       </div>
     </details>
+    {% endif %}
+    {% if 'security_centre' in module_access %}
+    <details class="nav-group" data-sidebar-menu="security-centre"><summary><span class="nav-icon">{{ icon("shield-alert", "size-[18px]") }}</span><span class="nav-label">Security Centre</span></summary><div class="nav-children"><a class="nav-link" href="/security-centre"><span class="nav-label">Overview</span></a><a class="nav-link" href="/security-centre/patch-compliance"><span class="nav-label">Patch Compliance</span></a><a class="nav-link" href="/security-centre/vulnerabilities"><span class="nav-label">Vulnerabilities</span></a><a class="nav-link" href="/security-centre/threat-intelligence"><span class="nav-label">Threat Intelligence</span></a></div></details>
     {% endif %}
     {% if 'network_monitor' in module_access %}
     <details class="nav-group" data-sidebar-menu="monitoring">
@@ -113,7 +116,7 @@
       </div>
     </details>
     {% endif %}
-    {% set known_module_keys = ['dashboard', 'rack_manager', 'backup_manager', 'asset_manager', 'compute_manager', 'remote_manager', 'vlan_ip_manager', 'dns_manager', 'domain_manager', 'high_availability', 'secret_vault', 'secure_send', 'licence_manager', 'network_monitor', 'runbooks'] %}
+    {% set known_module_keys = ['dashboard', 'rack_manager', 'backup_manager', 'asset_manager', 'compute_manager', 'remote_manager', 'vlan_ip_manager', 'dns_manager', 'domain_manager', 'high_availability', 'secret_vault', 'secure_send', 'security_centre', 'licence_manager', 'network_monitor', 'runbooks'] %}
     {% for module in request.state.enabled_modules|default([], true) if module.key in module_access and module.key not in known_module_keys %}
     <a class="nav-link" href="{{ module.path_prefixes[0] }}"><span class="nav-icon">{{ icon("boxes", "size-[18px]") }}</span><span class="nav-label">{{ module.label }}</span></a>
     {% endfor %}

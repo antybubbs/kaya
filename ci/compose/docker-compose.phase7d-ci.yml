@@ -3,6 +3,8 @@
 # stable production names from colliding on a shared runner.
 services:
   sqlite-postgres-upgrade:
+    # Run only by name. In a normal start it would race Kaya to create the database.
+    profiles: [upgrade-only]
     image: ${PHASE7D_IMAGE:?PHASE7D_IMAGE is required}
     container_name: ${PHASE7D_PROJECT:?PHASE7D_PROJECT is required}_sqlite_postgres_upgrade
     environment:
@@ -62,12 +64,14 @@ services:
       - ${PHASE7D_ROOT}/backups:/var/backups/kaya-postgres
 
   postgres-role-init:
+    profiles: [upgrade-only]
     image: ${PHASE7D_IMAGE}
     volumes: !override
       - postgres_secret:/run/kaya-secrets:ro
       - ${PHASE7D_ROOT}/backups:/var/backups/kaya-postgres:ro
 
   postgres-role-migration-backup:
+    profiles: [upgrade-only]
     image: ${KAYA_POSTGRES_IMAGE:-postgres:16.16}
     volumes: !override
       - postgres_secret:/run/kaya-secrets:ro

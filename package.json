@@ -7,12 +7,12 @@
   "dependencies": {
     "guacamole-lite": "^1.2.0",
     "ssh2": "^1.17.0",
-    "ws": "^8.23.0"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "playwright": "^1.64.0",
-    "@tailwindcss/cli": "4.1.11",
-    "tailwindcss": "4.1.11"
+    "@tailwindcss/cli": "4.1.18",
+    "tailwindcss": "4.1.18"
   },
   "scripts": {
     "css": "tailwindcss -i frontend/kaya.css -o app/static/css/kaya-ui.css --minify",

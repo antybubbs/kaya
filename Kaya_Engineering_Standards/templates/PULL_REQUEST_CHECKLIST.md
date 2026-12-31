@@ -16,6 +16,8 @@
 - [ ] Authorisation is enforced server-side.
 - [ ] Secrets and sensitive data are not logged or exposed.
 - [ ] CSRF, XSS, SSRF, file and redirect risks were considered where relevant.
+- [ ] New CodeQL and image findings were reviewed one by one, and none was dismissed without owner approval.
+- [ ] New third-party files have a licence that allows distribution, and are listed in `THIRD_PARTY_NOTICES.md`.
 
 ## Data and compatibility
 
@@ -29,6 +31,7 @@
 - [ ] Tests were actually run and the command/result is recorded.
 - [ ] Logging and auditing are appropriate.
 - [ ] Performance impact was considered.
+- [ ] No replaced files, copies, test output or logs were left behind.
 
 ## UI
 
@@ -36,6 +39,10 @@
 - [ ] Responsive layout checked.
 - [ ] Keyboard and accessibility checked.
 - [ ] Empty, loading, stale and error states are clear.
+- [ ] Authenticated browser acceptance began at the normal landing page and followed genuine user journeys through the intended menus and controls.
+- [ ] Every displayed navigation link was verified to reach an implemented destination; direct URL checks were supplementary only.
+- [ ] Relevant permission, enabled, disabled, unconfigured and error states and complete workflows were tested.
+- [ ] The feature is discoverable and accessible through its intended user interface; otherwise acceptance fails.
 
 ## Documentation
 

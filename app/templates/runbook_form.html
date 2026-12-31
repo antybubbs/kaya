@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block extra_head %}<link rel="stylesheet" href="/static/vendor/highlight/github-dark.min.css?v=11.11.1">{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/vendor/highlight/github-dark.min.css?v=11.13.0">{% endblock %}
 {% block content %}
 <form method="post" class="runbook-editor-form" data-runbook-editor-form data-draft-key="kaya.runbook.draft.{{ page.id if page else 'new' }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -33,4 +33,4 @@
   <footer class="runbook-editor-footer"><span data-runbook-save-state>All changes saved</span><span><strong data-runbook-word-count>0</strong> words &middot; <a href="https://www.markdownguide.org/basic-syntax/" target="_blank" rel="noopener noreferrer">Markdown help</a></span></footer>
 </form>
 {% endblock %}
-{% block extra_scripts %}<script src="/static/vendor/highlight/highlight.min.js?v=11.11.1" defer></script><script src="/static/js/runbooks.js?v={{ asset_version }}&runbook-editor=workspace-1" defer></script>{% endblock %}
+{% block extra_scripts %}<script src="/static/vendor/highlight/highlight.min.js?v=11.13.0" defer></script><script src="/static/js/runbooks.js?v={{ asset_version }}&runbook-editor=workspace-1" defer></script>{% endblock %}

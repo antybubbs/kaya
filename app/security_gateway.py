@@ -24,6 +24,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.core.branding import BRAND_CONTEXT
 from app.core.config import get_settings
+from app.core.logging import install_log_redaction
 from app.core.templating import templates
 from app.db.session import SessionLocal, get_db
 from app.models.models import SecureSendFile, SecureSendPackage
@@ -51,6 +52,7 @@ from app.services.secure_send import (
 from app.services.site_settings import get_site_setting
 
 settings = get_settings()
+install_log_redaction()
 logger = logging.getLogger("kaya.secure_send.gateway")
 app = FastAPI(title="Kaya Secure Send", docs_url=None, redoc_url=None, openapi_url=None)
 

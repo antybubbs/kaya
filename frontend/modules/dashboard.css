@@ -219,10 +219,6 @@
   .widget-option p { @apply mt-1.5 text-xs leading-snug text-muted; }
   .widget-unavailable-reason { @apply mt-1.5 block text-xs text-warn-text; }
   .widget-toggle { @apply relative inline-flex shrink-0; }
-  .widget-toggle input { @apply relative inline-flex h-5 w-9 cursor-pointer appearance-none rounded-full bg-control transition-colors; }
-  .widget-toggle input::before { content: ""; @apply absolute left-0.5 top-0.5 size-4 rounded-full bg-white shadow transition-transform; }
-  .widget-toggle input:checked { @apply bg-accent; }
-  .widget-toggle input:checked::before { @apply translate-x-4; }
   .widget-toggle i { display: none; }
   .widget-manager footer { @apply flex items-center justify-between border-t border-line bg-sunken px-5 py-3; }
 
@@ -238,6 +234,6 @@
     .cc-uptime-row .cc-strip { grid-column: 1 / -1; grid-row: 2; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .cc-dashboard *, .widget-option, .widget-toggle input::before { transition: none !important; animation: none !important; }
+    .cc-dashboard *, .widget-option { transition: none !important; animation: none !important; }
   }
 }

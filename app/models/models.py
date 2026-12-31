@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 from uuid import uuid4
-from sqlalchemy import BigInteger, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint, text
+from sqlalchemy import BigInteger, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint, false, text, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.session import Base
 from app.services.user_names import user_display_name
@@ -993,6 +993,395 @@ class RemoteManagerSetting(Base):
     key: Mapped[str] = mapped_column(String(80), unique=True, index=True)
     value: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class SecurityCentreConfiguration(Base):
+    __tablename__ = "security_centre_configurations"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    lifecycle_state: Mapped[str] = mapped_column(String(30), default="disabled", index=True)
+    configuration_generation: Mapped[int] = mapped_column(Integer, default=1)
+    sync_interval_seconds: Mapped[int] = mapped_column(Integer, default=3600)
+    retention_days: Mapped[int] = mapped_column(Integer, default=90)
+    intelligence_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    catalogue_scope: Mapped[str] = mapped_column(String(10), default="focused", server_default="focused")
+    # The PostgreSQL cluster and database this row was last running in. A restore or copy changes it.
+    database_identity: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    updated_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_by = relationship("User", foreign_keys=[updated_by_user_id])
+
+
+class SecurityCentreSource(Base):
+    __tablename__ = "security_centre_sources"
+    __table_args__ = (
+        UniqueConstraint("source_key", name="uq_security_centre_sources_source_key"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_key: Mapped[str] = mapped_column(String(80), index=True)
+    provider_key: Mapped[str] = mapped_column(String(40), index=True)
+    display_name: Mapped[str] = mapped_column(String(120))
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    validation_state: Mapped[str] = mapped_column(String(30), default="not_configured", index=True)
+    validation_method: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    capabilities_json: Mapped[str] = mapped_column(Text, default="[]")
+    encrypted_credentials: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_validated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    validation_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    endpoint_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    network_scope_json: Mapped[str] = mapped_column(Text, default="[]")
+    encrypted_ca_bundle: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class SecurityCentreSyncState(Base):
+    __tablename__ = "security_centre_sync_states"
+    __table_args__ = (
+        UniqueConstraint("source_id", name="uq_security_centre_sync_states_source"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("security_centre_sources.id", ondelete="CASCADE"), index=True)
+    checkpoint_cursor: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    worker_id: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    lease_generation: Mapped[int] = mapped_column(Integer, default=0)
+    configuration_generation: Mapped[int] = mapped_column(Integer, default=1)
+    last_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    failure_count: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    requested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    progress_done: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    progress_total: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    source = relationship("SecurityCentreSource")
+
+
+class SecurityCentrePatchMonHost(Base):
+    __tablename__ = "security_centre_patchmon_hosts"
+    __table_args__ = (
+        UniqueConstraint("source_id", "provider_host_id", name="uq_sc_patchmon_hosts_source_provider"),
+        Index("ix_sc_patchmon_hosts_source_status", "source_id", "effective_status"),
+        Index("ix_sc_patchmon_hosts_source_last_update", "source_id", "last_update_at"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("security_centre_sources.id", ondelete="CASCADE"), index=True)
+    provider_host_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    hostname: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    friendly_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    ip_address: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    os_type: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    os_version: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    agent_version: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    config_version: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    status: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    effective_status: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    reporting_state: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    host_groups_json: Mapped[str] = mapped_column(Text, default="[]")
+    system_info_json: Mapped[str] = mapped_column(Text, default="{}")
+    stats_json: Mapped[str] = mapped_column(Text, default="{}")
+    last_update_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    asset_id: Mapped[int | None] = mapped_column(ForeignKey("hardware_assets.id", ondelete="SET NULL"), nullable=True, index=True)
+    mapping_state: Mapped[str] = mapped_column(String(30), default="unmatched", index=True)
+    # Set by an administrator. A retired host keeps its evidence, but imports skip it and no current figure counts it.
+    retired_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # The agent's latest check-in with PatchMon since the host was retired, if there was one.
+    reported_again_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    source = relationship("SecurityCentreSource")
+    asset = relationship("HardwareAsset")
+
+
+class SecurityCentreDeletedHost(Base):
+    """A PatchMon host an administrator deleted from Kaya, so that later imports don't bring it back."""
+    __tablename__ = "security_centre_deleted_hosts"
+    __table_args__ = (UniqueConstraint("source_id", "provider_host_id", name="uq_sc_deleted_hosts_source_provider"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("security_centre_sources.id", ondelete="CASCADE"))
+    provider_host_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    # Only so that an administrator can recognise it.
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    deleted_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    reported_again_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    source = relationship("SecurityCentreSource")
+
+
+class SecurityCentrePatchMonSnapshot(Base):
+    __tablename__ = "security_centre_patchmon_snapshots"
+    __table_args__ = (Index("ix_sc_patchmon_snapshots_source_completed", "source_id", "completed_at"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("security_centre_sources.id", ondelete="CASCADE"), index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="running", index=True)
+    host_count: Mapped[int] = mapped_column(Integer, default=0)
+    up_to_date_count: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+    outdated_count: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+    security_update_count: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+    error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    source = relationship("SecurityCentreSource")
+
+
+class SecurityCentrePatchMonPackage(Base):
+    __tablename__ = "security_centre_patchmon_packages"
+    __table_args__ = (
+        Index("ix_sc_patchmon_packages_host_snapshot", "host_id", "snapshot_id"),
+        Index("ix_sc_patchmon_packages_security", "snapshot_id", "is_security_update"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    snapshot_id: Mapped[int] = mapped_column(ForeignKey("security_centre_patchmon_snapshots.id", ondelete="CASCADE"), index=True)
+    host_id: Mapped[int] = mapped_column(ForeignKey("security_centre_patchmon_hosts.id", ondelete="CASCADE"), index=True)
+    package_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    installed_version: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    available_version: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    package_type: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    is_security_update: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    evidence_json: Mapped[str] = mapped_column(Text, default="{}")
+    observed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class SecurityCentrePatchMonHostImport(Base):
+    """One host in one import. An unchanged package list isn't stored again: packages_snapshot_id names the import that holds it."""
+    __tablename__ = "security_centre_patchmon_host_imports"
+    __table_args__ = (
+        UniqueConstraint("snapshot_id", "host_id", name="uq_sc_patchmon_host_imports_snapshot_host"),
+        Index("ix_sc_patchmon_host_imports_host_snapshot", "host_id", "snapshot_id"),
+        Index("ix_sc_patchmon_host_imports_packages", "packages_snapshot_id", "host_id"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    snapshot_id: Mapped[int] = mapped_column(ForeignKey("security_centre_patchmon_snapshots.id", ondelete="CASCADE"))
+    host_id: Mapped[int] = mapped_column(ForeignKey("security_centre_patchmon_hosts.id", ondelete="CASCADE"))
+    # No cascade: retention moves the rows to a newer import before deleting an older one, and fails loudly if it didn't.
+    packages_snapshot_id: Mapped[int] = mapped_column(ForeignKey("security_centre_patchmon_snapshots.id"))
+    # Hash of the stored package rows. Null for imports saved before Kaya compared them.
+    inventory_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    package_count: Mapped[int] = mapped_column(Integer, default=0)
+    update_count: Mapped[int] = mapped_column(Integer, default=0)
+    security_count: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class SecurityIntelligenceFeed(Base):
+    """One public intelligence source, or the local matching job, with its lease and progress."""
+    __tablename__ = "security_intelligence_feeds"
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    mode: Mapped[str] = mapped_column(String(10), default="auto")
+    interval_seconds: Mapped[int] = mapped_column(Integer, default=86400)
+    # False until a first import is complete, so partial data is never shown.
+    is_ready: Mapped[bool] = mapped_column(Boolean, default=False)
+    active_generation: Mapped[int] = mapped_column(Integer, default=0)
+    cursor_json: Mapped[str] = mapped_column(Text, default="{}")
+    source_data_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    record_count: Mapped[int] = mapped_column(Integer, default=0)
+    last_download_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    total_download_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    requested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    worker_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    lease_generation: Mapped[int] = mapped_column(Integer, default=0)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    phase: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    progress_done: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    progress_total: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    last_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    failure_count: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class SecurityVulnerability(Base):
+    """One canonical CVE, whichever source or detector mentions it."""
+    __tablename__ = "security_vulnerabilities"
+    __table_args__ = (
+        UniqueConstraint("cve_id", name="uq_security_vulnerabilities_cve_id"),
+        Index("ix_security_vulnerabilities_published", "published_at", "id"),
+        Index("ix_security_vulnerabilities_kev", "kev_added_on"),
+        Index("ix_security_vulnerabilities_local", "affected_hosts", "potential_hosts"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    cve_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    state: Mapped[str] = mapped_column(String(12), default="published")
+    title: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    modified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # As published by score_source. Null means not scored, never low.
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    severity: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    score_version: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    score_source: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    detail: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    record_source: Mapped[str] = mapped_column(String(40), default="cve_list")
+    kev_added_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    kev_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Totals across every detector, refreshed after matching. A mapped asset counts once.
+    affected_hosts: Mapped[int] = mapped_column(Integer, default=0)
+    potential_hosts: Mapped[int] = mapped_column(Integer, default=0)
+    # Hosts whose newest installed kernel predates the fix. Kept apart because one kernel can lack thousands.
+    kernel_hosts: Mapped[int] = mapped_column(Integer, default=0)
+    fix_available: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class SecurityVulnerabilityAlias(Base):
+    """Other names for a CVE, such as a vendor notice. One notice can cover several CVEs."""
+    __tablename__ = "security_vulnerability_aliases"
+    alias: Mapped[str] = mapped_column(String(60), primary_key=True)
+    cve_id: Mapped[str] = mapped_column(String(32), primary_key=True, index=True)
+    feed_key: Mapped[str] = mapped_column(String(40))
+
+
+class SecurityAdvisory(Base):
+    """What a distribution says about one CVE in one source package and release."""
+    __tablename__ = "security_advisories"
+    __table_args__ = (
+        Index("ix_security_advisories_lookup", "feed_key", "generation", "release", "source_name"),
+        Index("ix_security_advisories_cve", "cve_id"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    feed_key: Mapped[str] = mapped_column(String(40))
+    generation: Mapped[int] = mapped_column(Integer)
+    release: Mapped[str] = mapped_column(String(20))
+    source_name: Mapped[str] = mapped_column(String(160))
+    cve_id: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(20))
+    fixed_version: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    # Fixed versions of binary packages numbered differently from their source.
+    binary_versions_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    needs_subscription: Mapped[bool] = mapped_column(Boolean, default=False)
+    priority: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Why the distribution hasn't fixed it, in its own terms: "postponed", "ignored" (a minor issue it doesn't
+    # plan to fix) or "end_of_life" (no more security support). Null when it gives no reason.
+    deferral: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # The distribution's bug tracking the issue, when it names one.
+    vendor_bug: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+
+class SecurityVendorNotice(Base):
+    """A distribution's security notice, such as Debian's DSA or DLA, and the version it published for one package."""
+    __tablename__ = "security_vendor_notices"
+    __table_args__ = (Index("ix_security_vendor_notices_lookup", "feed_key", "generation", "release", "source_name"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    feed_key: Mapped[str] = mapped_column(String(40))
+    generation: Mapped[int] = mapped_column(Integer)
+    notice_id: Mapped[str] = mapped_column(String(30))
+    published_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    release: Mapped[str] = mapped_column(String(20))
+    source_name: Mapped[str] = mapped_column(String(160))
+    fixed_version: Mapped[str] = mapped_column(String(160))
+    cve_count: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class SecurityPackageSource(Base):
+    """Which source package a binary package is built from, per release."""
+    __tablename__ = "security_package_sources"
+    __table_args__ = (Index("ix_security_package_sources_lookup", "feed_key", "generation", "release", "binary_name"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    feed_key: Mapped[str] = mapped_column(String(40))
+    generation: Mapped[int] = mapped_column(Integer)
+    release: Mapped[str] = mapped_column(String(20))
+    binary_name: Mapped[str] = mapped_column(String(255))
+    source_name: Mapped[str] = mapped_column(String(160))
+    # Set only when the binary and source versions differ by more than a rebuild suffix.
+    binary_version: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    source_version: Mapped[str | None] = mapped_column(String(160), nullable=True)
+
+
+class SecurityInventorySubject(Base):
+    """A host as one inventory provider describes it. Assets are linked only by an administrator."""
+    __tablename__ = "security_inventory_subjects"
+    __table_args__ = (UniqueConstraint("source_id", "external_id", name="uq_security_inventory_subjects_external"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("security_centre_sources.id", ondelete="CASCADE"))
+    external_id: Mapped[str] = mapped_column(String(120))
+    patchmon_host_id: Mapped[int | None] = mapped_column(ForeignKey("security_centre_patchmon_hosts.id", ondelete="CASCADE"), nullable=True, index=True)
+    distribution: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    release: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    coverage: Mapped[str] = mapped_column(String(20), default="no_packages")
+    package_count: Mapped[int] = mapped_column(Integer, default=0)
+    identified_count: Mapped[int] = mapped_column(Integer, default=0)
+    inventory_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    observed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    matched_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Set with every change that can alter this host's findings. Cleared only together with saving them.
+    findings_pending: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    kernel_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    kernel_version: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    kernel_fixed_version: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    kernel_fixed_cves: Mapped[int] = mapped_column(Integer, default=0)
+    kernel_open_cves: Mapped[int] = mapped_column(Integer, default=0)
+    patchmon_host = relationship("SecurityCentrePatchMonHost")
+
+
+class SecurityPackage(Base):
+    """One package version in one release, shared by every host that has it."""
+    __tablename__ = "security_packages"
+    __table_args__ = (UniqueConstraint("distribution", "release", "name", "version", name="uq_security_packages_identity"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    distribution: Mapped[str] = mapped_column(String(20))
+    release: Mapped[str] = mapped_column(String(20))
+    name: Mapped[str] = mapped_column(String(255))
+    version: Mapped[str] = mapped_column(String(255))
+    source_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    identity: Mapped[str] = mapped_column(String(20), default="unidentified")
+    # The advisory generations these cached matches were worked out from.
+    matched_with: Mapped[str | None] = mapped_column(String(80), nullable=True)
+
+
+class SecuritySubjectPackage(Base):
+    __tablename__ = "security_subject_packages"
+    subject_id: Mapped[int] = mapped_column(ForeignKey("security_inventory_subjects.id", ondelete="CASCADE"), primary_key=True)
+    package_id: Mapped[int] = mapped_column(ForeignKey("security_packages.id", ondelete="CASCADE"), primary_key=True, index=True)
+    # How far the provider's evidence proves that the package is installed.
+    install_evidence: Mapped[str] = mapped_column(String(20), default="unverified")
+
+
+class SecurityPackageMatch(Base):
+    """A cached result: this package version is affected by this CVE."""
+    __tablename__ = "security_package_matches"
+    package_id: Mapped[int] = mapped_column(ForeignKey("security_packages.id", ondelete="CASCADE"), primary_key=True)
+    cve_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    certainty: Mapped[str] = mapped_column(String(20), default="exact")
+    fixed_version: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    needs_subscription: Mapped[bool] = mapped_column(Boolean, default=False)
+    priority: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+
+class SecurityFinding(Base):
+    """One detector's conclusion about one CVE in one component of one host."""
+    __tablename__ = "security_findings"
+    __table_args__ = (
+        UniqueConstraint("subject_id", "cve_id", "detector", "component", name="uq_security_findings_identity"),
+        Index("ix_security_findings_cve_state", "cve_id", "state"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    subject_id: Mapped[int] = mapped_column(ForeignKey("security_inventory_subjects.id", ondelete="CASCADE"))
+    cve_id: Mapped[str] = mapped_column(String(32))
+    detector: Mapped[str] = mapped_column(String(40), default="kaya")
+    # The detector's own identifier, for providers that have one.
+    external_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    component: Mapped[str] = mapped_column(String(160))
+    package_name: Mapped[str] = mapped_column(String(255))
+    installed_version: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    fixed_version: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    needs_subscription: Mapped[bool] = mapped_column(Boolean, default=False)
+    priority: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    state: Mapped[str] = mapped_column(String(20))
+    reason: Mapped[str] = mapped_column(String(40))
+    # "component" when the affected code must be in an installed package: the source builds only one package, or
+    # the host has every package it builds. "source" when only the source version is known to be vulnerable,
+    # because the distribution doesn't say which of the source's packages contain the affected code.
+    exposure: Mapped[str] = mapped_column(String(20), default="source", server_default="source")
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    subject = relationship("SecurityInventorySubject")
 
 
 class RemoteSessionRecording(Base):

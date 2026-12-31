@@ -27,9 +27,9 @@ Authorisation is implemented with FastAPI dependencies:
 
 ## Sessions
 
-Session handling uses Starlette `SessionMiddleware`, so session data is stored client-side in a signed cookie. The `AppSession` table is an activity ledger, not the source of session validity.
+Session handling uses Starlette `SessionMiddleware`, so session data is stored client-side in a signed cookie. Authenticated requests require a matching active `AppSession` row for an enabled user. Revoked, expired or missing sessions are denied.
 
-Session cookies use `same_site=strict`. The secure flag can be configured and is reinforced for HTTPS requests.
+Session cookies use `same_site=lax`. The separate Secure Send gateway uses `strict`. The secure flag can be configured and is reinforced for HTTPS requests.
 
 ## Passwords And Secrets
 
@@ -73,32 +73,91 @@ The shared public evaluation deployment and its cross-cutting application mode w
 - Agents receive decrypted backup credentials and backup keys when jobs are dispatched.
 - Background jobs run in the web process.
 - Multi-replica deployments could duplicate polling and job processing.
+- Security Centre's public vulnerability sources other than Debian's package
+  indexes aren't signed by their publishers and rely on verified HTTPS. Debian's
+  indexes are checked against Debian's archive keys. See
+  [Vulnerability Intelligence](modules/vulnerability-intelligence.md#security).
 
 ## Runtime maintenance residual risks
 
-The December 2026 runtime maintenance uses Python 3.12.16, Node 24.23.0,
-PostgreSQL 16.16, `npm ci`, and supported Debian package updates. The final
-Kaya image has no fixable HIGH or CRITICAL findings when Trivy is run with
-`--ignore-unfixed`. The non-ignored scan still reports Debian vulnerabilities
-for which the current Debian 12 metadata provides no fixed version. These are
-recorded here as pending owner acceptance for production release; no blanket
-Trivy exclusion is used.
+On 30 December 2026 the Kaya build used Debian 13, Python 3.12.16 and Node
+24.24.0. Trivy reported no fixable HIGH or CRITICAL findings for the Kaya and
+Agent images built by CI. Unfixed findings remain open and are listed below. These scans cover
+image contents only. Recheck the exact release images before approval.
+
+| Image | Base | Critical CVEs | High CVEs |
+|---|---|---|---|
+| Kaya | Debian 13 (was Debian 12) | 4 (was 12) | 48 (was 114) |
+| Kaya Docker Agent | Debian 13 | 0 | 17 |
+| `postgres:16.16` | Debian 13 | 2 | 56 |
+| `guacamole/guacd:1.6.0` | Alpine 3.18, out of support | Unknown | Unknown |
+
+Kaya, Flow Collector and Secure Send use the same Kaya image.
+
+Kaya's maintainers, not its users, keep bundled dependencies current. Dependabot
+proposes weekly updates for Python, npm, Docker, Compose and GitHub Actions, and
+the security workflow below reports advisories. About Kaya shows users the
+advisories, but does not ask them to update a dependency. When adding or closing
+an entry in [FOLLOW_UPS.md](security/FOLLOW_UPS.md), update `MITIGATIONS` and
+`EOL_IMAGES` in `app/services/maintenance.py`.
+
+Security checks retain the full Python and npm audits (including development
+dependencies), Trivy JSON and CycloneDX SBOMs. The image jobs fail for fixable
+HIGH or CRITICAL findings or an unsupported base OS. CI builds the Agent at
+Kaya's recorded submodule revision. A separate Agent change only reaches CI
+after that revision is updated.
+
+Tailwind CLI 4.1.18 removes development dependency `tar` 7.5.24. The previous
+lockfile matched 22 npm advisories (CVE-2026-140118–140119, 140229–140231,
+140234–140241 and 140244–140252). The full npm audit now reports none.
+
+The Agent build at `62a2352` shipped pip 25.0.1 with six Trivy findings
+(CVE-2025-8869, CVE-2026-13346, CVE-2026-3219, CVE-2026-6357,
+CVE-2026-8643 and CVE-2026-1703). The separately tested Agent update
+uses pip 26.3.1 during the build and removes it after checking dependencies.
+Kaya now pins the updated Agent at `ca1f190`.
 
 ### Kaya application image
 
-The unique CRITICAL findings currently reported by Trivy are:
+Debian lists no fix for any of these. Moving from Debian 12 to Debian 13 removed eight
+critical CVEs. The remaining critical CVEs are:
 
-| CVE | Component | Remediation status | Practical exposure and mitigation | Review trigger |
+| CVE | Package | Why it is installed | Can Kaya reach it? | Review when |
 |---|---|---|---|---|
-| CVE-2023-45853 | zlib1g | No fixed version reported by current Debian metadata | Relevant to crafted compressed input. Kaya does not expose a general decompression endpoint; keep package current and constrain upload/media processing. | Debian fix or Trivy vendor-status change |
-| CVE-2023-6879 | libaom3 | No fixed version reported | Relevant to crafted AV1/media input through ffmpeg. Media conversion is bounded and authenticated; update Debian multimedia packages when fixed. | Debian/ffmpeg security update |
-| CVE-2025-47917 | libmbedcrypto7 | No fixed version reported | Transitive multimedia/crypto exposure, not a Kaya protocol endpoint. Keep image refreshed and avoid untrusted media sources. | Debian fix or affected feature change |
-| CVE-2025-7458 | libsqlite3-0 | No fixed version reported | Local database parsing only; no attacker-controlled database file is accepted by normal deployment. Keep database files owner-controlled. | Debian SQLite fix |
-| CVE-2026-135736 | ffmpeg libraries | No fixed version reported | Media parsing risk if an authenticated user submits crafted media. Preserve authentication, size limits and isolated conversion. | Debian/ffmpeg fix |
-| CVE-2026-34873 / CVE-2026-34875 | libmbedcrypto7 | No fixed version reported | Same transitive crypto exposure as above; no direct network listener. | Debian fix |
-| CVE-2026-58016 | libglib2.0-0 | No fixed version reported | Transitive multimedia dependency; exposure depends on crafted media processing. | Debian/ffmpeg fix |
-| CVE-2026-60002 | openssh-client | No fixed version reported | Client-only package used for outbound Remote Manager connections; not an SSH server. Restrict destination, credentials and host-key policy. | Debian OpenSSH fix |
-| CVE-2026-6653 | libxml2 | No fixed version reported | XML parsing is limited to supported application/integration inputs; retain size and format validation. | Debian libxml2 fix |
+| CVE-2026-115490, CVE-2026-116375 | `libmbedcrypto16` 3.6.6 | FFmpeg's SRT and RIST streaming support needs it | No. Both are in TLS 1.3 connections. Kaya limits FFmpeg to local files | Debian fixes mbedTLS |
+| CVE-2026-60002 | `openssh-client` 10.0p1 | Kaya runs `ssh-keyscan` to read a host's SSH key | No. The flaw is in the `ssh` program, when a server renews its keys during a session. Kaya never runs `ssh`: sessions use the Node.js `ssh2` library | Debian fixes OpenSSH |
+| CVE-2026-6653 | `libxml2` 2.9.14 | FFmpeg's Blu-ray, DASH and SVG support needs it | No. Kaya limits FFmpeg to WebM video and has no other XML parser | Debian fixes libxml2 |
+
+FFmpeg converts RDP and VNC recordings to MP4. It brings in three of the four critical
+CVEs and 22 of the 48 high ones. The owner has decided to keep MP4 export. Kaya reads
+recordings only as WebM with VP8 or VP9 video, and only administrators can export them.
+FFmpeg's own code still reads that video, so a new flaw in its WebM, VP8 or VP9 support
+would affect Kaya. To limit the damage, FFmpeg runs without Kaya's keys and with limits on
+files, memory and time. If the host cannot enforce the file limits, MP4 export is off. See
+[FFmpeg isolation](security/FOLLOW_UPS.md#ffmpeg-isolation).
+
+The high findings, by package:
+
+| Packages | CVEs | Can Kaya reach them? |
+|---|---|---|
+| `libexpat1`, `libxml2` | 11 | No. Kaya parses no XML |
+| `libsqlite3-0` | 7 | No. They need full-text search, changesets or the `.recover` command, which Kaya does not use |
+| `openssh-client` | 5 | No. They concern the SSH server, Kerberos sign-in or the `ssh` command line |
+| `libcjson1`, `libsndfile1`, `libtiff6` | 7 | No. They are FFmpeg libraries for other formats. Kaya's photo library, Pillow, has its own copies |
+| `libx11-6`, `libxi6`, `libxrender1` | 4 | No. They need a graphical desktop connection |
+| `libgssapi-krb5-2` and related | 3 | No. Kaya does not use Kerberos |
+| `util-linux`, `libacl1`, `dpkg`, `perl-base`, `gpgv`, `ncurses`, `systemd` libraries | 10 | No. They need commands that Kaya does not run, or local access to the container. `gpgv` is used, but the flaw is in a separate TPM program that is not installed |
+| `libc6` | 1 | Not known to be. The flaw is in glibc's character conversion. Python uses its own |
+
+"No" describes Kaya's code on 29 December 2026. It does not fix the flaw. The
+container's root file system is read-only, processes cannot gain privileges, and Kaya
+runs as an unprivileged user.
+
+### Kaya Docker Agent image
+
+There are no critical CVEs. The 17 high ones are in Debian base packages that the Kaya
+image also has: `util-linux`, `libsqlite3-0`, `dpkg`, `libacl1`, `libc6`, `ncurses`,
+`systemd` libraries and `perl-base`. Debian lists no fixes.
 
 ### Official PostgreSQL image
 
@@ -110,10 +169,30 @@ unique CRITICAL findings:
 | CVE-2025-68121 | gosu Go stdlib `v1.24.6` | Fixed in newer Go releases, but not yet in the official gosu binary | gosu is a startup privilege-drop helper inside the PostgreSQL container, not a Kaya network endpoint. Retain official image, restrict container access and update when Docker Library publishes a rebuilt gosu. | New official PostgreSQL image or gosu release |
 | CVE-2026-6653 | PostgreSQL image libxml2 | No fixed version reported by current image metadata | PostgreSQL container dependency; exposure is through database-side library use, not Kaya HTTP. Keep the official image current and monitor Debian updates. | Official PostgreSQL image refresh |
 
-The same PostgreSQL image also has HIGH gosu/Go standard-library findings and
-Debian OpenSSL/zstd findings. These are genuine upstream results, not
-suppressed scanner records. A custom PostgreSQL image or unsupported package
-replacement is not an approved mitigation.
+The refreshed official image (manifest digest
+`sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084`)
+had 30 fixable HIGH or CRITICAL findings, all in the Go standard library
+bundled with `gosu` 1.20. Recheck the official image on refresh and retain
+the full results.
+
+### Official Guacamole image
+
+`guacamole/guacd:1.6.0` contains Alpine 3.18.12, which is past
+[end of support](https://alpinelinux.org/releases/). Zero reported HIGH or
+CRITICAL findings on this base cannot establish patch coverage. Keep guacd
+internal, connect only to trusted hosts, and retest RDP and VNC when a supported official image
+is available. The owner decided to keep the official image. Its
+[isolation and remaining risk](security/FOLLOW_UPS.md#guacd-160-on-alpine-318) are recorded in
+the follow-ups.
+
+### Python dependencies
+
+`pip-audit` reports one open advisory. It is not suppressed, so the Security
+checks workflow fails until a fixed release is installed.
+
+| CVE | Component | Remediation status | Practical exposure and mitigation | Review trigger |
+|---|---|---|---|---|
+| CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9) | Pillow 13.0.0, installed through `qrcode[pil]` | Open. Fixed upstream (Pillow pull request 10641) but not yet released: no Pillow release after 13.0.0 existed on 31 December 2026. The owner deferred the fix to Kaya v0.41.1, due in early January 2027 | The flaw is in `ImageMath` integer division and modulo, which can crash on a crafted 32-bit integer TIFF. Kaya never calls `ImageMath`. Pillow is used only to draw TOTP QR codes and to read hardware asset photos. Photos must be PNG, JPEG, GIF or WebP with matching file signatures, and each photo is decoded only by its own format's decoder, so a TIFF is never parsed. This restriction reduces exposure; it does not fix the flaw. | A Pillow release containing the fix: pin it directly in `requirements.txt` |
 
 ### Dependency locking improvement
 
@@ -123,15 +202,16 @@ improvement and are intentionally outside this maintenance change.
 
 ### Production release checklist
 
-Before production release, obtain owner acceptance for the residual container
-findings above and complete:
+Before production release, obtain owner acceptance for each residual finding above and
+in the [security follow-ups](security/FOLLOW_UPS.md). Then complete the steps below. The
+[release acceptance plan](release-acceptance.md) has instructions and expected results:
 
 1. Two-node HA replication, synchronisation, failover and recovery validation
    using disposable or approved non-production nodes.
 2. End-to-end Remote Manager SSH validation against a disposable SSH target.
 3. End-to-end Guacamole browser-session validation through the supported proxy
    path, including authentication, connection and teardown.
-4. Re-run the Kaya and PostgreSQL Trivy scans, `pip-audit`, `npm audit`, the
+4. Re-run the Kaya, Agent, guacd and PostgreSQL Trivy scans, `pip-audit`, `npm audit`, the
    full test suite, and `git diff --check` from the release candidate.
 5. Confirm no production database, live HA node, release tag or production
    image is changed until the separate release approval is recorded.

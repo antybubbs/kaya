@@ -3,8 +3,7 @@ import json
 import re
 import threading
 from dataclasses import dataclass
-from urllib.error import URLError
-from urllib.request import Request, urlopen
+import httpx
 
 from app.core.config import get_settings
 
@@ -56,21 +55,47 @@ def display_version(version: str) -> str:
 def _fetch_latest_release() -> tuple[str | None, str | None]:
     settings = get_settings()
 
-    request = Request(
-        f"https://api.github.com/repos/{settings.github_repo}/releases/latest",
-        headers={
-            "Accept": "application/vnd.github+json",
-            "User-Agent": "Kaya",
-        },
-    )
-
+    if not re.fullmatch(r"[\w-]+/[\w.-]+", settings.github_repo):
+        return None, None
     try:
-        with urlopen(request, timeout=3) as response:
-            data = json.loads(response.read().decode("utf-8"))
-    except (OSError, TimeoutError, URLError, ValueError):
+        with httpx.stream(
+            "GET",
+            f"https://api.github.com/repos/{settings.github_repo}/releases/latest",
+            headers={"User-Agent": "Kaya", "Accept-Encoding": "identity"},
+            trust_env=False,
+            timeout=3,
+            follow_redirects=False,
+        ) as response:
+            response.raise_for_status()
+            body = bytearray()
+            for chunk in response.iter_bytes(65536):
+                body.extend(chunk)
+                if len(body) > 1024 * 1024:
+                    return None, None
+            tag = json.loads(body)["tag_name"]
+            if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+                return None, None
+            return tag, f"https://github.com/{settings.github_repo}/releases/tag/{tag}"
+    except (httpx.HTTPError, ValueError, TypeError, KeyError, RecursionError):
         return None, None
 
-    return data.get("tag_name"), data.get("html_url")
+
+def cached_release() -> list[str | None]:
+    with _cache_lock:
+        return [_cache.latest_version, _cache.release_url]
+
+
+def restore_release(saved: list[str | None]) -> None:
+    """Adopt a persisted release only until this process has checked for itself."""
+    tag = saved[0]
+    if not tag or not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+        return
+    with _cache_lock:
+        if not _cache.latest_version:
+            _cache.latest_version = tag
+            _cache.release_url = (
+                f"https://github.com/{get_settings().github_repo}/releases/tag/{tag}"
+            )
 
 
 def refresh_latest_release() -> bool:
@@ -87,10 +112,8 @@ def refresh_latest_release() -> bool:
 
 async def version_check_loop() -> None:
     while True:
-        with _cache_lock:
-            has_cached_release = bool(_cache.latest_version)
-        interval = get_settings().version_check_interval_seconds
-        await asyncio.sleep(interval if has_cached_release else min(interval, 30))
+        interval = max(300, get_settings().version_check_interval_seconds)
+        await asyncio.sleep(interval)
         await asyncio.to_thread(refresh_latest_release)
 
 
@@ -104,7 +127,7 @@ def version_status() -> dict[str, str | bool | None]:
     installed = settings.app_version
 
     is_dev = bool(
-        DEV_PATTERN.match(installed.strip())
+        not re.fullmatch(r"v?\d+\.\d+\.\d+", installed.strip())
         or SHA_PATTERN.match(installed.strip().lower())
     )
 
@@ -112,12 +135,17 @@ def version_status() -> dict[str, str | bool | None]:
 
     update_available = False
 
-    if latest and is_dev:
-        update_available = True
-    elif latest and normalize_version(latest) and normalize_version(installed):
+    if (
+        latest
+        and not is_dev
+        and normalize_version(latest)
+        and normalize_version(installed)
+    ):
         update_available = normalize_version(latest) > normalize_version(installed)
 
-    release_url = release_url or f"https://github.com/{settings.github_repo}/releases/latest"
+    release_url = (
+        release_url or f"https://github.com/{settings.github_repo}/releases/latest"
+    )
 
     return {
         "installed": installed,

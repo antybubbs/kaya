@@ -149,7 +149,6 @@
   .remote-settings-shell { display: grid; gap: 14px; max-width: 1040px; }
   .remote-settings-shell .settings-tab-panel { display: grid; gap: 14px; max-width: 1040px; }
   .remote-settings-shell .settings-tab-panel[hidden] { display: none; }
-  .remote-manager-settings-tabs { max-width: none; }
   .remote-settings-tabs { align-items: center; border-bottom: 1px solid var(--ui-line); display: flex; gap: 8px; overflow-x: auto; padding: 0 0 8px; }
   .remote-settings-tabs a { align-items: center; background: var(--ui-sunken); border: 1px solid var(--ui-line); border-radius: 10px; color: var(--ui-muted); display: inline-flex; font-size: 12px; font-weight: 600; min-height: 34px; padding: 8px 13px; white-space: nowrap; }
   .remote-settings-tabs a:hover, .remote-settings-tabs a.active { background: var(--ui-accent-soft); border-color: var(--ui-accent); box-shadow: inset 0 -2px 0 var(--ui-accent); color: var(--ui-fg); }
@@ -195,10 +194,6 @@
   .remote-setting-row:last-child { border-bottom: 0; }
   .remote-setting-row strong { color: var(--ui-fg); display: block; font-size: 14px; font-weight: 600; line-height: 1.2; }
   .remote-setting-row small { color: var(--ui-muted); display: block; font-size: 12px; margin-top: 3px; }
-  .remote-switch { appearance: none; background: var(--ui-sunken); border: 1px solid var(--ui-line); border-radius: 0.375rem; height: 22px; min-height: 22px; padding: 0; position: relative; width: 42px; }
-  .remote-switch:before { background: var(--ui-muted); border-radius: 50%; content: ""; height: 16px; left: 3px; position: absolute; top: 2px; transition: left .15s ease,background .15s ease; width: 16px; }
-  .remote-switch:checked { background: var(--ui-accent-soft); border-color: var(--ui-accent); }
-  .remote-switch:checked:before { background: var(--ui-accent); left: 21px; }
   .terminal-preview { background: var(--ui-canvas); border: 1px solid var(--ui-line); color: var(--ui-canvas-fg); font-family: var(--font-terminal); font-size: 14px; font-weight: 500; line-height: 1.1; margin: 14px; padding: 14px; }
   .term-green { color: var(--ui-good); }
   .term-blue { color: var(--ui-info); }
@@ -273,8 +268,6 @@
   .remote-protocol-icon:hover { background: var(--ui-accent-soft); border-color: var(--ui-accent-line); color: var(--ui-strong); }
   .remote-session-tab.split-visible { box-shadow: inset 0 -2px 0 var(--ui-accent-line); }
   .rdp-session-placeholder { background: radial-gradient(circle at center,var(--ui-accent-soft),transparent 42%),var(--ui-canvas); }
-  .remote-switch:checked { background: var(--ui-accent-soft); border-color: var(--ui-accent); }
-  .remote-switch:checked:before { background: var(--ui-accent); }
   .term-blue, .term-cyan { color: var(--ui-accent-text); }
   .remote-identity-page { background: var(--ui-bg); overflow: auto; }
   .remote-identity-focus { align-items: start; display: flex; justify-content: center; min-height: 100%; padding: clamp(22px,5vh,56px) 20px; }
@@ -335,7 +328,6 @@
   }
   .site-admin-form .remote-settings-card { max-width: none; width: 100%; }
   .settings-tab-panel .remote-settings-card { box-shadow: none; }
-  .vlan-ip-toggle .remote-switch, .vlan-ip-switch-only .remote-switch { flex: 0 0 42px; margin: 0; min-height: 22px; width: 42px; }
   .wallboard-settings-section>.remote-setting-row { margin: 0; max-width: 860px; }
   .wallboard-settings-section>.remote-settings-grid { margin: 0; padding: 0; }
   .wallboard-admin-switch-grid .remote-setting-row { border-bottom: 1px solid var(--ui-line); }
@@ -344,8 +336,6 @@
   .remote-session-tab.active { border-bottom-color: var(--ui-accent); }
   .terminal-preview { border-color: var(--ui-line); }
   .remote-settings-card header { border-bottom-color: var(--ui-line); }
-  .remote-switch:checked { background: var(--ui-accent-soft); border-color: var(--ui-accent); }
-  .remote-switch:checked:before { background: var(--ui-accent); }
   .remote-card { max-width: none; }
   .remote-protocol-icon { background: var(--ui-sunken); border-color: var(--ui-accent-line); color: var(--ui-strong); }
   .remote-protocol-icon:hover { background: var(--ui-accent-soft); border-color: var(--ui-accent-line); color: var(--ui-strong); }
@@ -354,11 +344,6 @@
   .settings-tab-panel .remote-settings-card .remote-setting-row { border-bottom-color: var(--ui-line); }
   .settings-tab-panel .remote-settings-card .remote-settings-grid { background: transparent; }
   .remote-host-card.active:before, .remote-host-resizer:hover:after, body.remote-resizing .remote-host-resizer:after { background: var(--ui-accent); }
-  input.remote-switch { appearance: none; -webkit-appearance: none; background: var(--ui-sunken); border: 1px solid var(--ui-line); border-radius: 0.375rem; box-shadow: none; cursor: pointer; display: inline-block; flex: 0 0 auto; height: 22px; min-height: 22px; padding: 0; position: relative; transition: background .15s ease,border-color .15s ease; vertical-align: middle; width: 42px; }
-  input.remote-switch:before { background: var(--ui-muted); border-radius: 50%; content: ""; height: 16px; left: 3px; position: absolute; top: 2px; transition: left .15s ease,background .15s ease; width: 16px; }
-  input.remote-switch:checked { background: var(--ui-accent-soft); border-color: var(--ui-accent); }
-  input.remote-switch:checked:before { background: var(--ui-accent); left: 21px; }
-  input.remote-switch:focus-visible { box-shadow: 0 0 0 3px var(--ui-accent-line); outline: 0; }
   .remote-settings-tabs a.active, .remote-settings-tabs a:hover, .remote-session-tab.split-visible { box-shadow: none; }
   @media (max-width:1023px) {
     .topbar-session-tabs { display: none; }

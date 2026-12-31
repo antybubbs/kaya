@@ -92,6 +92,15 @@ absence of JavaScript errors or absence of horizontal overflow alone. Before
 approval, contributors must validate the affected interface in an
 authenticated browser and visually inspect screenshots of the rendered page.
 
+Acceptance must represent a genuine user journey. Start from the application's
+normal authenticated landing page and reach the feature through the same menus,
+navigation links and controls available to users. Verify every displayed link
+reaches its intended implemented destination. Exercise the relevant permission,
+enabled, disabled, unconfigured and error states, and complete the workflow
+through its user-facing controls rather than validating isolated pages or direct
+URLs alone. Direct-route checks are supplementary. If a feature cannot be
+discovered or accessed through its intended interface, it fails acceptance.
+
 Visual acceptance must include:
 
 - every supported Kaya theme that can affect the change;

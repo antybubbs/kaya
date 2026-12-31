@@ -1,8 +1,8 @@
-# High Availability (BETA)
+# High Availability
 
 Kaya High Availability is a provider and application resilience framework. Supported integrations can define their own node topology, validation, agent actions, deployment, synchronisation, failover, recovery, and safety controls.
 
-Pi-hole is the first supported integration. Its current Beta implementation protects a two-node Pi-hole v6 service with a shared virtual IP, Keepalived, guarded configuration synchronisation, optional DHCP continuity, live health, and controlled or local automatic failover. Those are Pi-hole integration capabilities, not permanent assumptions of the High Availability module.
+Pi-hole is the first supported integration. It protects a two-node Pi-hole v6 service with a shared virtual IP, Keepalived, guarded configuration synchronisation, optional DHCP continuity, live health, and controlled or local automatic failover. Those are Pi-hole integration capabilities, not permanent assumptions of the High Availability module.
 
 For the complete user and operator workflow, see:
 
@@ -20,9 +20,9 @@ For the complete user and operator workflow, see:
 
 ## Current provider/app support
 
-| Provider or application | Maturity | Current topology and capabilities |
-|---|---|---|
-| Pi-hole v6 | Beta | Two nodes, DNS-only or DNS+DHCP topology, Layer 2 IPv4 DNS Virtual IP, configuration sync, optional DHCP continuity, controlled and automatic failover |
+| Provider or application | Current topology and capabilities |
+|---|---|
+| Pi-hole v6 | Two nodes, DNS-only or DNS+DHCP topology, Layer 2 IPv4 DNS Virtual IP, configuration sync, optional DHCP continuity, controlled and automatic failover |
 
 Future integrations may use different node counts, service-address mechanisms, deployment tools, configuration models, health checks, consuming modules, and failover strategies.
 

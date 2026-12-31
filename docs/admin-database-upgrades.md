@@ -88,6 +88,7 @@ python -m app.db.cli --quick-check
 3. Verify the selected backup and its JSON metadata correspond to the attempted upgrade.
 4. Restore the `.sqlite3` backup as `/app/data/kaya.db`, preserving owner and mode expected by the container.
 5. Preserve `kaya.db-wal` and `kaya.db-shm` alongside the failed database for diagnosis. Do not delete them automatically; an operator may remove confirmed-stale sidecars only while every Kaya process is stopped and after retaining a recoverable copy.
-6. Start Kaya and inspect migration logs before allowing normal use.
+6. Run `python -m app.db.cli --require-security-centre-revalidation` against the restored database. SQLite can't show that a restore happened, so this makes Security Centre pause with **Needs revalidation** until an administrator tests its integrations and activates it again. See [Security Centre after a restore](deployment.md#postgresql-backups-and-restore).
+7. Start Kaya and inspect migration logs before allowing normal use.
 
 Test restoration first on a disposable copy. Automatic retention keeps the newest configured number of backup pairs (default 10) and never removes the only backup. Settings are `MIGRATION_BACKUP_DIR`, `MIGRATION_BACKUPS_ENABLED`, and `MIGRATION_BACKUP_RETENTION_COUNT`; automatic SQLite migration backups are enabled by default. Disabling them removes an important recovery control.

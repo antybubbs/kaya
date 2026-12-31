@@ -180,6 +180,35 @@ A critical vulnerability in an internet-facing or security-critical dependency m
 
 Do not upgrade blindly. Review breaking changes and test the affected security flows.
 
+### Container images
+
+- Use official images, or packages from a supported distribution, on a release that
+  still receives security fixes. Check the end-of-support date when choosing a base and
+  before every release. Plan the move before support ends.
+- A clean scan of an unsupported base means unknown, not safe.
+- Install only packages that Kaya runs, and record why each one is needed. Remove a
+  package when its feature goes.
+- Do not hide findings, or switch to an unofficial image, to get a cleaner report.
+
+### Security alerts
+
+- CodeQL must cover every language in the repository, including JavaScript and the
+  GitHub workflows.
+- Review each alert on its own. Record its cause, whether Kaya can reach it, what limits
+  it, and the fix or the evidence that it is false. Start with high and critical alerts.
+- Fix real problems with a test that fails without the fix. For a false positive in
+  application code, add a test with hostile input.
+- Only the owner may approve dismissing an alert.
+
+### Third-party files and data
+
+- Before adding a library, font, image, icon or data set, confirm that its licence allows
+  Kaya to distribute it. Publicly available does not mean licensed.
+- Keep the licence, and any `NOTICE` file, in the same folder as the files. Add the
+  version, source and licence to [the third-party notices](../../THIRD_PARTY_NOTICES.md).
+  `tests/test_third_party_notices.py` checks this.
+- Make sure the image contains the licences of everything copied into it.
+
 ## 21. Security review triggers
 
 Use the security review template for changes involving:

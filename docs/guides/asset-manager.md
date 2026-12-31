@@ -12,7 +12,11 @@ they become managed assets.
 3. Save the record and use its detail page for history, attachments and linked
    network information.
 
-Only adopt discovered devices after checking their identity. Asset Manager
+Only adopt discovered devices after checking their identity. If a device has no MAC
+address or DHCP client identifier, an administrator can still adopt it by ticking
+**Continue without a stable hardware identifier**. Check the suggested assets first, so
+that you don't create a duplicate. See
+[Adopting without a hardware identifier](../asset-discovery.md#adopting-without-a-hardware-identifier). Asset Manager
 does not turn observations into authoritative inventory automatically.
 
 ## Permissions and verification

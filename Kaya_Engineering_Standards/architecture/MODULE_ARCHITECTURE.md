@@ -111,5 +111,12 @@ A module change is not complete until:
 - database migration is safe;
 - audit behaviour is appropriate;
 - navigation and Site Administration are consistent;
+- authenticated browser acceptance starts at the normal landing page and
+  reaches the module through its intended menus and controls;
+- every displayed module and settings link reaches an implemented destination;
+- complete user journeys cover relevant permission, enabled, disabled,
+  unconfigured and error states; direct URL checks are supplementary;
+- failure to discover or access the module through its intended interface is
+  an acceptance failure;
 - light, dark and responsive interfaces are checked;
 - relevant engineering documentation is updated.

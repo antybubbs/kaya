@@ -33,7 +33,20 @@ jobs:
       - name: Audit Python dependencies
         run: |
           python -m pip install --upgrade pip pip-audit==2.10.0
-          pip-audit -r requirements.txt
+          pip-audit -r requirements.txt --format json --output pip-audit.json
+
+      - name: Record audit source and time
+        if: always()
+        run: jq -n --arg commit "$GITHUB_SHA" --arg scanned "$(date -u +%FT%TZ)" '{commit:$commit,scanned:$scanned}' > pip-source.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python-audit
+          path: |
+            pip-audit.json
+            pip-source.json
+          if-no-files-found: error
 
   codeql:
     runs-on: ubuntu-latest
@@ -44,7 +57,7 @@ jobs:
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
         with:
-          languages: python
+          languages: python, javascript-typescript, actions
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@v4
@@ -64,5 +77,91 @@ jobs:
       - name: Install locked JavaScript dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: Audit production JavaScript dependencies
-        run: npm audit --omit=dev --audit-level=moderate
+      - name: Audit runtime and development JavaScript dependencies
+        run: npm audit --include=dev --audit-level=moderate --json > npm-audit.json
+
+      - name: Record audit source and time
+        if: always()
+        run: jq -n --arg commit "$GITHUB_SHA" --arg scanned "$(date -u +%FT%TZ)" '{commit:$commit,scanned:$scanned}' > npm-source.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: npm-audit
+          path: |
+            npm-audit.json
+            npm-source.json
+          if-no-files-found: error
+
+  container-security:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: kaya
+            image: kaya:scan
+            context: .
+          - name: agent
+            image: kaya-agent:scan
+            context: external/Kaya-Docker-Agent
+          - name: postgres
+            image: postgres:16.16
+          - name: guacd
+            image: guacamole/guacd:1.6.0
+    env:
+      IMAGE: ${{ matrix.image }}
+      TRIVY: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: ${{ matrix.name == 'agent' }}
+          persist-credentials: false
+
+      - name: Prepare image archive
+        env:
+          CONTEXT: ${{ matrix.context }}
+        run: |
+          if [[ -n "$CONTEXT" ]]; then
+            docker build --pull -t "$IMAGE" "$CONTEXT"
+          else
+            docker pull "$IMAGE"
+          fi
+          mkdir reports
+          docker save -o reports/image.tar "$IMAGE"
+
+      - name: Scan all vulnerabilities and generate CycloneDX SBOM
+        run: |
+          docker run --rm -v "$PWD/reports:/reports" "$TRIVY" image \
+            --input /reports/image.tar --scanners vuln --list-all-pkgs \
+            --format json --output /reports/trivy.json
+          docker run --rm -v "$PWD/reports:/reports" "$TRIVY" convert \
+            --format cyclonedx --output /reports/sbom.cdx.json /reports/trivy.json
+
+      - name: Report fixable HIGH and CRITICAL findings and unsupported operating systems
+        run: |
+          jq -r '.Metadata.OS | "Base OS \(.Family) \(.Name) EOL=\(.EOSL // false)"' reports/trivy.json
+          jq -r '[.Results[]?.Vulnerabilities[]? |
+            select((.Severity == "HIGH" or .Severity == "CRITICAL") and (.FixedVersion // "") != "") |
+            [.Severity, .VulnerabilityID, .PkgName, .InstalledVersion, .FixedVersion] | @tsv] |
+            unique[]' reports/trivy.json | tee reports/fixable.tsv
+          if [[ -s reports/fixable.tsv ]]; then
+            echo "::error::Fixable HIGH or CRITICAL vulnerabilities in $IMAGE"
+            exit 1
+          fi
+          if ! jq -e '.Metadata.OS.Family and (.Metadata.OS.EOSL != true)' reports/trivy.json; then
+            echo "::error::Unsupported or unidentified base OS in $IMAGE"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-${{ matrix.name }}
+          path: |
+            reports/*.json
+            reports/*.tsv
+          if-no-files-found: error
+          retention-days: 30

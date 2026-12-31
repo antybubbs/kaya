@@ -1,0 +1,193 @@
+/* =====================================================================
+   Security Centre (security_centre/*.html). Page layout comes from the shared
+   utilities in content.css; only module-specific pieces live here.
+   Every coloured mark is paired with a text label in the templates.
+   ===================================================================== */
+@layer components {
+  /* compliance donut: inline SVG, one circle per status over a neutral track */
+  .sc-donut { @apply size-37 shrink-0; }
+  .sc-donut circle { fill: none; stroke-width: 14; }
+  .sc-donut-track { stroke: var(--ui-raised); }
+  .sc-donut-value { @apply text-2xl font-semibold tabular-nums; fill: var(--ui-strong); }
+  .sc-donut-caption { @apply font-medium; fill: var(--ui-muted); font-size: 10px; }
+  .sc-seg-security { stroke: var(--ui-bad); }
+  .sc-seg-other { stroke: var(--ui-warn); }
+  .sc-seg-ok { stroke: var(--ui-good); }
+  .sc-seg-unknown { stroke: var(--ui-faint); }
+
+  /* chart legend: each row links to the matching Patch Compliance filter */
+  .sc-legend { @apply grid min-w-0 gap-1; }
+  .sc-legend > a { @apply -mx-2 grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm text-fg no-underline hover:bg-raised hover:text-strong; }
+  .sc-legend-count { @apply font-semibold text-strong tabular-nums; }
+
+  /* stacked bar: segment widths are percentages of known hosts or packages */
+  .sc-bar { @apply flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-raised; }
+  .sc-bar > span { @apply block h-full; }
+  .sc-bar-security { @apply bg-bad; }
+  .sc-bar-other { @apply bg-warn; }
+  .sc-bar-ok { @apply bg-good; }
+  .sc-bar-unknown { @apply bg-faint; }
+  .sc-bar-critical { @apply bg-bad-strong; }
+  .sc-bar-high { @apply bg-bad; }
+  .sc-bar-medium { @apply bg-warn; }
+  .sc-bar-low { @apply bg-info; }
+  .sc-bar-unscored { @apply bg-faint; }
+  .sc-dot { @apply inline-block size-2.5 shrink-0 rounded-sm; }
+
+  /* freshness strip, shown only while evidence is current */
+  .sc-freshness { @apply flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line bg-panel px-4 py-2.5 text-sm text-muted; }
+  .sc-freshness strong { @apply font-medium text-strong; }
+  .sc-freshness > span + span { @apply sm:border-l sm:border-line sm:pl-4; }
+
+  /* top-bar synchronisation pill */
+  .sc-sync-pill { @apply inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-accent-line bg-accent-soft px-2.5 text-xs font-medium text-accent-text no-underline; }
+  /* a long page name shortens before the pill does */
+  .topbar-session-tabs:has(> .sc-sync-pill:not([hidden])) { @apply flex-none; }
+  .sc-sync-pill > svg { @apply size-3.5 shrink-0 animate-spin motion-reduce:animate-none; }
+
+  /* indeterminate progress: a sync is running, but no completion figure is known */
+  .sc-progress { @apply relative h-1.5 overflow-hidden rounded-full bg-raised; }
+  .sc-progress > span { @apply absolute inset-y-0 w-2/5 rounded-full bg-accent; animation: sc-progress 1.6s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .sc-progress > span { @apply w-full opacity-50; animation: none; } }
+  /* only while hosts are being counted: the width comes from the page */
+  .sc-progress.is-measured > span { @apply left-0 opacity-100; animation: none; }
+
+  /* synchronisation results, matching the app's update notice */
+  .sc-toasts { @apply fixed bottom-4 right-4 z-50 grid w-[min(22rem,100vw-2rem)] gap-2; }
+  .sc-toast { @apply flex items-start gap-3 rounded-xl border border-line bg-panel px-4 py-3 text-sm text-fg shadow-pop; }
+
+  /* rows open their host through security_centre.js; the host name is the real link */
+  .sc-host-table { @apply relative; }
+  .sc-host-table tr.is-clickable { @apply cursor-pointer; }
+  .sc-host-table :is(th, td):not(:first-child, :last-child) { @apply px-3; }
+  /* just above the stacked-card width, trim padding and the chevron so the table still fits */
+  @media (max-width: 759px) {
+    .sc-host-table :is(th, td):not(:first-child, :last-child) { @apply px-2; }
+    .sc-host-table.is-dense :is(th, td):last-child:not(.sc-menu-cell) { @apply hidden; }
+    .sc-history-table td:last-child, .sc-history-table td:last-child > span { @apply whitespace-normal; }
+  }
+
+  /* host actions. Inside a table, security_centre.js places the panel, because the table's scroll area would cut it off */
+  .sc-menu { @apply relative inline-block text-left; }
+  .sc-menu > summary { @apply list-none; }
+  .sc-menu > summary::-webkit-details-marker { display: none; }
+  .sc-menu-panel { @apply absolute right-0 top-full mt-1 w-56; }
+  .sc-menu-panel form { @apply m-0; }
+  /* table text styles outrank .menu-item, so its look is set again here */
+  .page-stack .sc-host-table .sc-menu-panel .menu-item { @apply text-sm font-normal text-fg hover:text-strong; }
+  .sc-host-table .sc-menu-cell { @apply w-px pl-1 pr-4 text-right; }
+
+  /* Patch Compliance: quick filters, toolbar, sortable headers and pages */
+  .sc-quick { @apply flex w-full cursor-pointer flex-col justify-start text-left hover:border-control; }
+  /* component styles outrank utilities in Kaya, so these overrides live here */
+  .page-stack .card .empty { @apply border-0; }
+  .page-stack .stat-value.text-muted { @apply text-muted; }
+  .page-stack .table th.text-right { @apply text-right; }
+  .sc-quick.is-active { @apply border-accent; }
+  .sc-toolbar { @apply grid grid-cols-2 items-end gap-3 border-b border-line px-5 py-4 max-sm:px-4; }
+  .sc-toolbar > * { @apply min-w-0; }
+  .sc-toolbar-search { @apply col-span-full; }
+  @media (min-width: 760px) {
+    .sc-toolbar { @apply grid-cols-[minmax(220px,1fr)_repeat(2,minmax(150px,1fr))]; }
+    .sc-toolbar-search { @apply col-auto; }
+  }
+  @media (min-width: 1500px) { .sc-toolbar { @apply grid-cols-[minmax(220px,2fr)_repeat(4,minmax(140px,1fr))_auto]; } }
+  .sc-result-line { @apply flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-5 py-1.5 text-sm text-muted max-sm:px-4; }
+  .sc-sort { @apply inline-flex cursor-pointer items-center gap-1 rounded text-xs font-medium text-muted hover:text-strong; }
+  .sc-sort > svg { @apply text-faint; }
+  .sc-sort.is-active, .sc-sort.is-active > svg { @apply text-strong; }
+  .sc-host-table.is-dense th { @apply py-2; }
+  .sc-host-table.is-dense td { @apply py-2.5; }
+  .sc-host-table.is-dense td > div { @apply grid justify-items-start gap-0.5; }
+  .sc-pager { @apply flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line px-5 py-3 text-sm text-muted max-sm:px-4; }
+  .sc-pager select { @apply w-20; }
+  .sc-pages { @apply ml-auto flex flex-wrap items-center gap-1 max-sm:ml-0; }
+  .sc-pages > a { @apply inline-grid h-8 min-w-8 place-items-center rounded-lg border border-line bg-panel px-1.5 text-fg no-underline hover:bg-raised hover:text-strong; }
+  .sc-pages > a[aria-current=page] { @apply border-accent-line bg-accent-soft text-accent-text; }
+
+  /* Host detail: tabs inside a card, package tables and the import history lines */
+  .card > .sc-tabs { @apply mb-0 px-4 pt-3; }
+  .sc-package-table td { @apply py-2.5 wrap-anywhere; }
+  .sc-package-table :is(td, .mono) { @apply whitespace-normal; }
+  .sc-sparkline { @apply block h-30 w-full; }
+  .sc-sparkline > * { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .sc-sparkline > .sc-line-base { stroke: var(--ui-line); stroke-width: 1; }
+  /* wider and drawn first, so it still shows when both lines coincide */
+  .sc-sparkline > .sc-line-total { stroke: var(--ui-warn); stroke-width: 6; }
+  .sc-line-security { stroke: var(--ui-bad); }
+  .sc-key-total { @apply inline-block h-1.5 w-4 bg-warn; }
+  .sc-key-security { @apply inline-block h-0.5 w-4 bg-bad; }
+
+  /* Site Administration: polling switch, inline panels and the setup checklist */
+  .page-stack > .grid > .page-header { @apply mb-0; }
+  .sc-facts { @apply gap-4; }
+  .sc-facts > .kv { @apply py-1; }
+  .sc-facts > .kv > div { @apply py-2 sm:grid-cols-[7rem_minmax(0,1fr)]; }
+  .sc-actions { @apply flex flex-wrap items-start gap-2; }
+  .sc-actions > details[open] { @apply order-1 grid w-full gap-3; }
+  .sc-actions > details > summary { @apply w-fit list-none; }
+  .sc-disclosure > summary { @apply flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-strong; }
+  :is(.sc-actions, .sc-disclosure) summary::-webkit-details-marker { display: none; }
+  .sc-disclosure[open] > summary > svg:last-child { @apply rotate-180; }
+  .sc-checklist { @apply self-start; }
+  .sc-step { @apply flex items-center gap-3 rounded-lg px-3 py-2.5; }
+  .sc-step.is-next { @apply bg-accent-soft; }
+  .sc-step-mark { @apply grid size-7 shrink-0 place-items-center rounded-full border border-line text-xs font-semibold text-muted; }
+  .sc-step-mark.is-done { @apply border-good-line bg-good-soft text-good-text; }
+  @media (min-width: 1180px) { .sc-checklist { @apply sticky top-20; } }
+
+  /* result filters stay on one line and scroll sideways on narrow screens, instead of wrapping each label */
+  .sc-segmented { @apply max-w-full overflow-x-auto; scrollbar-width: thin; }
+  .sc-segmented > * { @apply shrink-0 whitespace-nowrap; }
+
+  /* vulnerability lists: one stacked item per CVE at every width */
+  .sc-vulns { @apply divide-y divide-divider; }
+  .sc-vuln { @apply grid gap-3 px-5 py-4 max-sm:px-4 sm:grid-cols-[minmax(0,1fr)_auto]; }
+  .sc-vuln-main { @apply grid min-w-0 content-start gap-1.5; }
+  .sc-vuln-side { @apply flex flex-wrap items-center gap-2 sm:max-w-44 sm:flex-col sm:items-end sm:text-right; }
+  .sc-vuln-facts { @apply mt-1 grid gap-1 text-xs; }
+  .sc-vuln-facts > div { @apply grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2; }
+  .sc-vuln-facts dt { @apply text-muted; }
+  .sc-vuln-facts dd { @apply min-w-0 wrap-anywhere; }
+  .sc-severity { @apply inline-flex items-baseline gap-1 rounded-md border border-line bg-raised px-2 py-0.5 text-xs font-medium text-muted; }
+  .sc-severity strong { @apply text-sm font-semibold tabular-nums; }
+  .sc-severity:is(.is-critical, .is-high) { @apply border-bad-line bg-bad-soft text-bad-text; }
+  .sc-severity.is-medium { @apply border-warn-line bg-warn-soft text-warn-text; }
+  .sc-host-rank { @apply -mx-2 grid gap-1.5 rounded-lg px-2 py-1.5 text-fg no-underline hover:bg-raised hover:text-fg; }
+  .sc-coverage > div { @apply grid-cols-[minmax(0,1fr)_auto] items-start gap-4 py-2 sm:grid-cols-[minmax(0,1fr)_auto]; }
+  .sc-coverage dd { @apply text-right; }
+
+  /* new CVEs per day */
+  .sc-days { @apply flex h-36 items-end gap-1.5; }
+  .sc-days > li { @apply flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5; }
+  .sc-day-bar { @apply flex w-full max-w-8 flex-col justify-end overflow-hidden rounded-sm bg-faint; min-height: 2px; }
+  .sc-day-bar > span { @apply block w-full bg-bad; }
+  .sc-day-label { @apply text-xs text-muted tabular-nums; }
+
+  /* intelligence sources in Site Administration */
+  .sc-feed { @apply flex flex-wrap items-start gap-3 border-b border-line px-5 py-4 last:border-b-0 max-sm:px-4; }
+  .sc-choice { @apply flex items-start gap-3 rounded-lg border border-line p-3; }
+  .sc-choice:has(input:checked) { @apply border-accent; }
+  .sc-choice input { @apply mt-1; }
+  .sc-interval { @apply w-44; }
+  .sc-toolbar.is-narrow { @apply grid-cols-2; }
+  .sc-toolbar.is-narrow > .sc-toolbar-search { @apply col-span-full; }
+  @media (min-width: 1500px) {
+    .sc-toolbar.is-narrow { @apply grid-cols-4; }
+  }
+
+  /* host lists: a table on wide screens, stacked row cards on phones */
+  .sc-host-cards { @apply hidden; }
+  .sc-host-card { @apply grid gap-2 border-b border-divider px-4 py-3.5 text-fg no-underline last:border-b-0; }
+  a.sc-host-card { @apply hover:bg-sunken hover:text-fg; }
+  .sc-host-card.is-boxed { @apply rounded-lg border border-line; }
+  .sc-host-card:focus-visible { outline-offset: -2px; }
+  .sc-host-card-title { @apply flex flex-wrap items-center justify-between gap-2 font-semibold text-strong; }
+  .sc-host-card-meta { @apply flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted; }
+  @media (max-width: 640px) {
+    .sc-host-table, .sc-history-table { @apply hidden; }
+    .sc-host-cards { @apply grid; }
+  }
+}
+
+@keyframes sc-progress { from { left: -40%; } to { left: 100%; } }

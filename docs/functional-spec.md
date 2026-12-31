@@ -31,6 +31,8 @@ When Kaya's application version changes, the documentation version in these file
 - [Licence Manager](modules/licence-manager.md)
 - [Site Administration](modules/site-administration.md)
 - [Data Management](modules/data-management.md)
+- [Security Centre](modules/security-centre.md)
+- [Vulnerability Intelligence](modules/vulnerability-intelligence.md) (engineering detail for Security Centre)
 
 ## Documentation Maintenance Rules
 

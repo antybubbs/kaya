@@ -180,7 +180,8 @@ scenario 17 "Migrated restart" bash -c 'compose restart kaya >/dev/null && wait_
 scenario 18 "Migrated image replacement" bash -c 'compose up -d --force-recreate kaya >/dev/null && wait_app && [[ "$(state)" == "POSTGRES_ACTIVE" ]]'
 
 scenario 19 "PostgreSQL outage after cutover" bash -c 'compose stop postgres >/dev/null; if curl --fail --silent --max-time 15 "http://127.0.0.1:$PORT/api/site-timezone" >/dev/null; then exit 1; fi'
-scenario 20 "No SQLite fallback" bash -c '! compose logs --no-color kaya | grep -q "fallback"'
+# Checks the data, not the word "fallback": Kaya's Uptime code logs a function of that name during an outage.
+scenario 20 "No SQLite fallback" bash -c '[[ "$(source_hash)" == "$1" && "$(state)" == "POSTGRES_ACTIVE" ]] && ! compose logs --no-color kaya | grep -iE "sqlite.*fallback|fallback.*sqlite"' _ "$legacy_after"
 scenario 21 "PostgreSQL recovery" bash -c 'compose start postgres >/dev/null; wait_pg; wait_app'
 docker run --rm --user 0 --entrypoint sh -v "$ROOT/data:/data" "$IMAGE" -c "chown -R $(id -u):$(id -g) /data"
 docker run --rm --user 0 --entrypoint sh -v "$ROOT/data:/data" "$IMAGE" -c 'rm -f /data/kaya.db'

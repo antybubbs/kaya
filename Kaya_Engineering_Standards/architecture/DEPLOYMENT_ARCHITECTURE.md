@@ -68,6 +68,9 @@ Kaya's current in-process background services require careful worker configurati
 
 ## Upgrades
 
+Users upgrade with `sudo kaya-upgrade`. The mandatory requirements are in the
+[Git and Release Standard](../standards/GIT_AND_RELEASE_STANDARD.md#installation-and-upgrades).
+
 An upgrade procedure must:
 
 1. take or verify a backup;

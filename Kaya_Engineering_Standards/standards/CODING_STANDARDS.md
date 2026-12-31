@@ -99,7 +99,12 @@ Public services and security-sensitive helpers should have concise docstrings de
 
 ## Dead code
 
-Remove unused code rather than commenting it out.
+Remove unused code rather than commenting it out. When a file is replaced, delete the old
+one in the same change. Do not keep copies under names such as `_1`, `_old` or `_backup`:
+Git already keeps every version.
+
+When you restore an earlier version of a file, also restore the endpoints, controls and tests
+that belong to it, and say so in the commit message.
 
 Feature flags may retain inactive paths only when they are intentional, tested and documented.
 

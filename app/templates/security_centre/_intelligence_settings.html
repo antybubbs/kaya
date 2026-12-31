@@ -1,0 +1,68 @@
+{# Vulnerability intelligence in Site Administration. #}
+{% from "security_centre/_macros.html" import chip %}
+{% macro size(value) %}{% if value is none %}Unknown{% elif value >= 1000000000 %}{{ "%.1f"|format(value / 1000000000) }} GB{% elif 0 < value < 1000000 %}under 1 MB{% else %}{{ (value / 1000000)|round|int }} MB{% endif %}{% endmacro %}
+{% set url = action ~ "/intelligence" %}
+<section class="card" id="vulnerability-intelligence" aria-labelledby="vi-title">
+  <div class="card-header"><div class="min-w-0 flex-1"><h2 class="card-title" id="vi-title">Vulnerability intelligence</h2><p class="card-desc">Downloads public CVE and distribution advisories, and checks your packages against them inside Kaya. Works without PatchMon.</p></div>
+    <form class="flex items-center gap-2" method="post" action="{{ url }}">{{ csrf() }}<input type="hidden" name="operation" value="{{ 'disable' if intelligence.enabled else 'enable' }}"><span class="text-xs text-muted" aria-hidden="true">{{ "On" if intelligence.enabled else "Off" }}</span><button class="switch sc-switch" type="submit" role="switch" aria-checked="{{ 'true' if intelligence.enabled else 'false' }}" aria-label="Vulnerability intelligence"></button></form></div>
+
+  {% if not intelligence.enabled %}
+  <div class="card-body grid gap-4 text-sm">
+    <div class="alert-info">{{ icon("info", "size-4 shrink-0") }}<div><strong>Before you turn it on.</strong> The first update downloads up to 800 MB and needs about 1 GB of free disk space while it runs. After that, expect about 50 to 150 MB a day. The data itself takes about 300 MB. If you use PatchMon, connect it first: adding hosts later repeats the large download. To avoid that download altogether, choose <strong>Last month onwards</strong> after turning it on and before activating Security Centre.</div></div>
+    {% if intelligence.has_data %}
+    <details>
+      <summary class="btn-danger-soft btn-sm">{{ icon("trash-2", "size-4") }}Remove downloaded data</summary>
+      <div class="alert-bad mt-3">{{ icon("triangle-alert", "size-4 shrink-0") }}
+        <div class="grid min-w-0 flex-1 gap-3">
+        <p><strong>Remove {{ size(intelligence.storage.total) if intelligence.storage.total is not none else "the" }} downloaded data?</strong> Kaya deletes the CVE catalogue, the distribution advisories and the package results worked out from them. Your settings, each source's schedule and the history of every finding are kept. Turning intelligence on again downloads everything again, up to 800 MB.</p>
+        <form class="grid gap-3" method="post" action="{{ url }}/remove-data">{{ csrf() }}
+          <label class="check"><input type="checkbox" name="confirm" value="remove" required><span>I understand that the data must be downloaded again to use it.</span></label>
+          <div><button class="btn-danger btn-sm" type="submit">Remove downloaded data</button></div>
+        </form>
+        </div>
+      </div>
+    </details>
+    {% endif %}
+    <p class="text-muted">Kaya contacts these sites only: api.github.com, github.com, release-assets.githubusercontent.com, raw.githubusercontent.com, security-metadata.canonical.com, security-tracker.debian.org, deb.debian.org and security.debian.org. It downloads public files and sends nothing about your hosts or packages.</p>
+  </div>
+  {% else %}
+  {% if not is_active %}<div class="card-body border-b border-line"><div class="alert-info">{{ icon("info", "size-4 shrink-0") }}<div>Updates start when Security Centre is active. Use <strong>Activate Security Centre</strong> below.</div></div></div>{% endif %}
+  <div data-intelligence-status="{{ url }}/status">
+    {% for item in intelligence.feeds if item.is_source %}
+    <div class="sc-feed" data-feed="{{ item.key }}" data-state="{{ item.state }}"{% if item.state in ["running", "queued"] %} data-updating="true"{% endif %}>
+      <div class="min-w-0 flex-1 basis-60">
+        <div class="flex flex-wrap items-center gap-2"><strong class="font-semibold text-strong">{{ item.label }}</strong><span data-feed-chip>{{ chip(item.display) }}</span></div>
+        <p class="text-xs text-muted">{{ item.publisher }} · {{ item.purpose }}</p>
+        <p class="text-xs text-muted" data-feed-detail>{% if item.state == "not_needed" %}No {{ intelligence.labels[item.distribution] }} hosts that Kaya supports are in your inventory. It turns on by itself when one appears.{% elif item.is_ready %}{{ "{:,}".format(item.records) }} records · updated {{ local_time(item.last_success_at, "short") }}{% if item.next_due_at %} · next {{ local_time(item.next_due_at, "short") }}{% endif %}{% if item.last_download_bytes %} · last download {{ size(item.last_download_bytes) }}{% endif %}{% elif item.state != "off" %}Not imported yet{% endif %}</p>
+        <p class="text-xs text-bad-text" data-feed-error{% if not item.error %} hidden{% endif %}>{% if item.error %}{{ item.error }}. Kaya will retry by itself{% if item.next_due_at %}, from {{ local_time(item.next_due_at, "short") }}{% endif %}.{% endif %}</p>
+        <div class="mt-2 grid gap-1.5" data-feed-progress{% if item.state != "running" %} hidden{% endif %}><div class="sc-progress{% if item.total %} is-measured{% endif %}" data-progress-bar><span{% if item.total %} style="width: {{ "%.1f"|format(100 * item.done / item.total) }}%"{% endif %}></span></div><span class="text-xs text-muted" data-progress-detail>{{ item.phase or "" }}</span></div>
+        <p class="text-xs text-warn-text" data-feed-missing{% if not item.worker_missing %} hidden{% endif %}>Waiting for the background worker. It may not be running. Check Kaya's service logs.</p>
+      </div>
+      <form method="post" action="{{ url }}/{{ item.key }}/update">{{ csrf() }}<button class="btn-secondary btn-sm" type="submit" data-feed-update{% if item.state in ["off", "not_needed", "running", "queued"] or not is_active %} disabled{% endif %}>{{ icon("refresh-cw", "size-4") }}Update now</button></form>
+    </div>
+    {% endfor %}
+    <noscript><p class="px-5 pt-4 text-xs text-muted">Refresh this page to see progress.</p></noscript>
+  </div>
+
+  <div class="card-body grid gap-4 border-t border-line">
+    <div class="panel-pair sc-facts">
+      <dl class="kv well"><div><dt>Data stored</dt><dd>{{ size(intelligence.storage.total) }}</dd></div><div><dt>CVE catalogue</dt><dd>{{ size(intelligence.storage.catalogue) }}</dd></div><div><dt>Advisories</dt><dd>{{ size(intelligence.storage.advisories) }}</dd></div><div><dt>Your results</dt><dd>{{ size(intelligence.storage.results) }}</dd></div></dl>
+      <dl class="kv well"><div><dt>Free disk space</dt><dd>{{ size(intelligence.storage.free) }}</dd></div><div><dt>Hosts checked</dt><dd>{{ intelligence.coverage.checked }} of {{ intelligence.coverage.hosts }}</dd></div><div><dt>In your inventory</dt><dd>{% for name, releases in intelligence.releases.items() %}{{ intelligence.labels[name] }} {{ releases|join(", ") }}{{ "" if loop.last else "; " }}{% else %}No supported systems{% endfor %}</dd></div></dl>
+    </div>
+    <p class="text-xs text-muted">Kaya can check {% for name, releases in intelligence.names.items() %}{{ intelligence.labels[name] }} {{ releases.keys()|join(", ") }}{{ "" if loop.last else " and " }}{% endfor %}. It picks the advisories for the releases in your inventory. Other systems are shown as unsupported, never as safe.</p>
+  </div>
+
+  <details class="card-body sc-disclosure border-t border-line">
+    <summary>{{ icon("sliders-horizontal", "size-4 text-muted") }}<span class="flex-1">Sources and schedule</span>{{ icon("chevron-down", "size-4 text-muted") }}</summary>
+    <form class="mt-4 grid gap-5" method="post" action="{{ url }}">{{ csrf() }}<input type="hidden" name="operation" value="save">
+      <fieldset class="grid gap-3"><legend class="field-label mb-2">CVEs to keep</legend>
+        {% for key, title, help in [("focused", "Recent and relevant", "The last two years, everything known to be exploited, and every CVE your distributions track. Recommended."), ("full", "Every CVE", "About 450,000 records. Uses more space, about 400 MB."), ("recent", "Last month onwards", "Skips the large first download. Older CVEs still get results, but may have no severity score.")] %}
+        <label class="sc-choice"><input type="radio" name="catalogue_scope" value="{{ key }}"{% if intelligence.scope == key %} checked{% endif %}><span><strong class="block text-sm font-medium text-strong">{{ title }}</strong><span class="text-xs font-normal text-muted">{{ help }}</span></span></label>{% endfor %}</fieldset>
+      <fieldset class="grid gap-3"><legend class="field-label mb-2">Sources</legend>
+        {% for item in intelligence.feeds if item.is_source %}<div class="flex flex-wrap items-center gap-3"><label class="check min-w-0 flex-1 basis-56"><input type="checkbox" name="use_{{ item.key }}" value="1"{% if item.mode != "off" %} checked{% endif %}><span>{{ item.label }}{% if item.distribution %} <span class="text-xs font-normal text-muted">only when needed</span>{% endif %}</span></label><label class="sr-only" for="interval-{{ item.key }}">How often to update {{ item.label }}</label><select class="sc-interval" id="interval-{{ item.key }}" name="interval_{{ item.key }}">{% for value, label in intelligence.intervals %}<option value="{{ value }}"{% if value == item.interval_seconds %} selected{% endif %}>Every {{ label }}</option>{% endfor %}</select></div>{% endfor %}</fieldset>
+      <div><button class="btn-secondary" type="submit">Save intelligence settings</button></div>
+    </form>
+  </details>
+  {% endif %}
+  <div class="card-footer"><span>Data from the <a href="https://www.cve.org/Legal/TermsOfUse" target="_blank" rel="noopener noreferrer">CVE Program</a>, <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener noreferrer">CISA</a>, <a href="https://github.com/canonical/ubuntu-security-notices" target="_blank" rel="noopener noreferrer">Canonical (CC BY-SA 4.0)</a> and the <a href="https://security-tracker.debian.org/tracker/" target="_blank" rel="noopener noreferrer">Debian Security Team</a>.</span></div>
+</section>

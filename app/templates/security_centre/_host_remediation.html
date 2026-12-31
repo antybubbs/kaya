@@ -1,0 +1,100 @@
+{# One host's vulnerabilities, grouped by the update or vendor decision that resolves them. Read-only: Kaya never installs anything. #}
+{% from "security_centre/_macros.html" import chip %}
+{% from "security_centre/_vulnerabilities.html" import severity, exploited, versions, pager, commands, severity_counts, highest, installed_from %}
+{% set found = vulnerabilities %}
+{% set vendor = "Debian" if found.distribution == "debian" else "Ubuntu" %}
+<div class="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line px-5 py-4 text-sm text-muted max-sm:px-4"><span><strong class="text-strong">{{ "{:,}".format(found.identified) }}</strong> of {{ "{:,}".format(found.packages) }} packages identified as {{ found.system }} packages and checked against its advisories</span><span>Checked {{ local_time(found.matched_at, "short") }}</span>{% if not host.is_current %}<strong class="text-strong">Last known evidence.</strong>{% endif %}<a class="inline-flex items-center gap-1" href="https://github.com/antybubbs/kaya/blob/main/docs/guides/security-centre.md#vulnerabilities-on-a-host" target="_blank" rel="noopener noreferrer">What these results mean{{ icon("external-link", "size-3.5") }}</a></div>
+<p class="border-b border-line px-5 py-3 text-xs text-muted max-sm:px-4">{{ vendor }} publishes advisories for source packages, not for each package built from them. A <strong class="text-strong">vulnerable version</strong> means {{ vendor }} lists the installed version as vulnerable. It doesn't show which installed package contains the affected code, or whether that code is running or reachable. {% if found.distribution == "ubuntu" %}Kaya can't see whether this host uses Ubuntu Pro or Livepatch. {% endif %}PatchMon doesn't report which repository a package came from.</p>
+{% if found.kernel and found.kernel.fixed_version %}
+<div class="border-b border-line px-5 py-4 max-sm:px-4"><div class="alert-warn">{{ icon("triangle-alert", "size-4 shrink-0") }}<div class="min-w-0 flex-1"><strong>The newest installed kernel is behind.</strong> {{ "{:,}".format(found.kernel.fixed_cves) }} CVEs have been fixed since: {{ versions(found.kernel.version, found.kernel.fixed_version) }}. They're counted here once, not listed one by one. Kaya can't see which installed kernel is running{% if found.distribution == "ubuntu" %}, or whether Livepatch has patched it{% endif %}.</div></div></div>
+{% endif %}
+
+{% if found.view != "remediated" and (found.actions or host.needs_reboot) %}
+<div class="card-body grid gap-3 border-b border-line">
+  <div><h2 class="text-sm font-semibold text-strong">Recommended actions</h2><p class="mt-0.5 text-sm text-muted">Known exploited first, then the other updates the host is offered, then what needs checking. Kaya doesn't install anything.</p></div>
+  <ol class="grid gap-1">
+    {% for step in found.actions %}
+    <li class="sc-step items-start{% if loop.first %} is-next{% endif %}"{% if loop.first %} aria-current="step"{% endif %}>
+      <span class="sc-step-mark">{{ loop.index }}</span>
+      <div class="grid min-w-0 flex-1 gap-1"><div class="flex flex-wrap items-center gap-2"><strong class="text-sm text-strong">{{ step.title }}</strong>{% if step.kev %}{{ exploited() }}{% endif %}</div><p class="text-sm text-muted">{{ step.detail }}</p></div>
+      {% if step.view != found.view %}<a class="btn-ghost btn-sm shrink-0" href="{{ link(show=step.view, page=none) }}">View{{ icon("chevron-right", "size-3.5") }}</a>{% endif %}
+    </li>
+    {% endfor %}
+    {% if host.needs_reboot %}<li class="sc-step items-start"><span class="sc-step-mark">{{ found.actions|length + 1 }}</span><div class="grid min-w-0 flex-1 gap-1"><strong class="text-sm text-strong">Restart the host</strong><p class="text-sm text-muted">PatchMon reports that a restart is needed{% if not host.is_current %}, from its last known report{% endif %}. Updated software isn't used until then.</p></div></li>{% endif %}
+  </ol>
+  {% if found.view == "fix" and found.all_commands %}
+  <details class="sc-disclosure well px-4 py-3"><summary><span class="flex-1">Commands for all {{ found.offered_updates }} offered updates ({{ found.offered_packages|length }} packages)</span>{{ icon("chevron-down", "size-4 text-muted") }}</summary>
+    <div class="mt-3">{{ commands(found.all_commands) }}</div>
+  </details>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="flex flex-wrap items-center gap-3 px-5 pt-4 max-sm:px-4">
+  <nav class="segmented sc-segmented" aria-label="Result">{% for key, item in found.views.items() %}<a href="{{ link(show=key, page=none) }}"{% if found.view == key %} class="active" aria-current="page"{% endif %}>{{ item.label }} ({{ "{:,}".format(found.view_counts[key]) }})</a>{% endfor %}</nav>
+</div>
+
+{% if found.view == "remediated" %}
+{% set rows = found.remediated.rows if found.remediated else [] %}
+{% if rows %}
+<ul class="sc-vulns mt-4 border-t border-line">{% for row in rows %}
+  <li class="sc-vuln">
+    <div class="sc-vuln-main"><div class="flex flex-wrap items-center gap-2"><a class="font-semibold" href="/security-centre/cves/{{ row.cve_id }}">{{ row.cve_id }}</a>{{ chip(row.display) }}</div>
+      {% if row.vulnerability %}<p class="text-sm">{{ row.vulnerability.title }}</p>{% endif %}
+      <dl class="sc-vuln-facts"><div><dt>Source</dt><dd><strong class="mono font-medium">{{ row.component }}</strong> {{ versions(row.installed, row.fixed) }}</dd></div><div><dt>Why</dt><dd class="text-muted">{{ row.reason }}</dd></div><div><dt>Resolved</dt><dd class="text-muted">{{ local_time(row.resolved_at, "short") }}</dd></div></dl></div>
+    <div class="sc-vuln-side">{% if row.vulnerability %}{{ severity(row.vulnerability.severity) }}{% endif %}</div>
+  </li>{% endfor %}
+</ul>
+{{ pager(found.remediated.first, rows|length, found.remediated.total, found.remediated.page, found.remediated.pages, page_numbers, link) }}
+{% else %}
+<div class="empty">{{ icon("list-checks", "size-6") }}<span class="empty-title">Nothing remediated yet</span><p class="max-w-lg">A CVE moves here when a package is updated or removed. A result that only changes because the vendor's advisory changed isn't counted as remediated.</p></div>
+{% endif %}
+
+{% else %}
+<div class="sc-result-line mt-4 border-t">
+  {% if found.view == "fix" %}<span><strong class="text-strong">{{ found.group_counts.offered }} update{{ "" if found.group_counts.offered == 1 else "s" }} offered</strong> address <strong class="text-strong">{{ "{:,}".format(found.category_counts.offered) }} CVE{{ "" if found.category_counts.offered == 1 else "s" }}</strong>{% if found.category_counts.verify_offer %} · {{ "{:,}".format(found.category_counts.verify_offer) }} need the offered version checked{% endif %}{% if found.category_counts.not_offered %} · {{ "{:,}".format(found.category_counts.not_offered) }} more fixed but not offered yet{% endif %}</span>{{ severity_counts(found.offered_severity) }}
+  {% elif found.view == "waiting" %}<span><strong class="text-strong">{{ "{:,}".format(found.view_counts.waiting) }} CVE{{ "" if found.view_counts.waiting == 1 else "s" }}</strong> with nothing to install: {{ "{:,}".format(found.category_counts.no_fix) }} no fix yet, {{ "{:,}".format(found.category_counts.deferred) }} deferred, {{ "{:,}".format(found.category_counts.unsupported) }} no longer supported</span>
+  {% else %}<span><strong class="text-strong">{{ "{:,}".format(found.view_counts.verify) }} potential match{{ "" if found.view_counts.verify == 1 else "es" }}</strong>. Kaya can't confirm the evidence for these, so check them on the host.</span>{% endif %}
+</div>
+{% if found.groups %}
+<ul class="sc-vulns">{% for group in found.groups %}
+  <li class="sc-vuln">
+    <div class="sc-vuln-main">
+      <div class="flex flex-wrap items-center gap-2"><strong class="mono text-strong">{{ group.source }}</strong><span class="text-sm text-muted">source package</span>{% if group.kev %}{{ exploited() }}{% endif %}</div>
+      <p class="text-sm">
+        {% if group.category == "offered" %}Update to <span class="mono wrap-anywhere">{{ group.offered }}</span>. It addresses <strong class="text-strong">{{ group.cve_count }} CVE{{ "" if group.cve_count == 1 else "s" }}</strong> listed against {{ group.source }}.
+        {% elif group.category == "verify_offer" %}{{ vendor }} has fixed <strong class="text-strong">{{ group.cve_count }} CVE{{ "" if group.cve_count == 1 else "s" }}</strong> in <span class="mono wrap-anywhere">{{ group.target }}</span>. The host is offered <span class="mono wrap-anywhere">{{ group.offered }}</span>, but that version can't be related reliably to {{ vendor }}'s fixed version, so check it on the host.
+        {% elif group.category == "not_offered" %}{{ vendor }} has fixed <strong class="text-strong">{{ group.cve_count }} CVE{{ "" if group.cve_count == 1 else "s" }}</strong> in <span class="mono wrap-anywhere">{{ group.target }}</span>, but the host {% if group.offered %}is only offered <span class="mono wrap-anywhere">{{ group.offered }}</span>{% else %}isn't offered an update{% endif %}{% if group.needs_subscription %}. The fix needs Ubuntu Pro{% endif %}.
+        {% elif group.category == "unsupported" %}{{ found.deferral_text.end_of_life }} {{ group.cve_count }} CVE{{ "" if group.cve_count == 1 else "s" }} won't be fixed.
+        {% elif group.category == "deferred" %}{% for key, count in group.deferrals.items() %}{{ count }} {{ {"postponed": "postponed", "ignored": "minor, not to be fixed", "no_dsa": "minor"}[key] }}: {{ found.deferral_text[key][:1]|lower }}{{ found.deferral_text[key][1:] }}{{ " " if not loop.last }}{% endfor %}
+        {% elif group.category == "verify" %}{% if group.unverified %}PatchMon lists <span class="mono">{{ group.unverified|sort|join(", ") }}</span>, but Kaya can't confirm {{ "it's" if group.unverified|length == 1 else "they're" }} still installed.{% elif "version_uncertain" in group.reasons %}This build seems to come from another repository, so its version can't be compared with {{ vendor }}'s fix.{% else %}Kaya can't confirm this from the evidence it has.{% endif %} {{ group.cve_count }} CVE{{ "" if group.cve_count == 1 else "s" }}.
+        {% else %}{% if "undetermined" in group.reasons %}{{ vendor }} hasn't decided whether this release is affected.{% else %}{{ vendor }} lists the installed version as vulnerable and hasn't published a fix.{% endif %} {{ group.cve_count }} CVE{{ "" if group.cve_count == 1 else "s" }}.{% endif %}
+      </p>
+      <dl class="sc-vuln-facts">
+        <div><dt>Severity</dt><dd>{{ severity_counts(group.severity) }}</dd></div>
+        {% if group.category in ["offered", "verify_offer", "not_offered"] and (group.notices or group.usns or found.notices_ready) %}<div><dt>Notice</dt><dd>{% if group.notices %}{% for notice in group.notices[:2] %}<a href="https://security-tracker.debian.org/tracker/{{ notice.id }}" target="_blank" rel="noopener noreferrer">{{ notice.id }}</a>{{ ", " if not loop.last }}{% endfor %}{% if group.notices|length > 2 %} <span class="text-muted">and {{ group.notices|length - 2 }} earlier</span>{% endif %}{% if group.notices[0].published_on %} <span class="text-muted">· {{ group.notices[0].published_on.strftime("%d %b %Y") }}</span>{% endif %}{% elif group.usns %}{% for notice in group.usns[:3] %}<a href="https://ubuntu.com/security/notices/{{ notice }}" target="_blank" rel="noopener noreferrer">{{ notice }}</a>{{ ", " if not loop.last }}{% endfor %}{% if group.usns|length > 3 %} <span class="text-muted">and {{ group.usns|length - 3 }} more</span>{% endif %} <span class="text-muted">· Ubuntu's notices for these CVEs, which can also cover other packages</span>{% else %}<span class="text-muted">No security notice found for this version.</span>{% endif %}</dd></div>{% endif %}
+        <div><dt>Installed</dt><dd>{{ installed_from(group) }} <span class="text-muted">· {{ group.installed_version }}</span></dd></div>
+        {% if group.category not in ["verify"] %}<div><dt>Note</dt><dd class="text-muted">{{ vendor }} doesn't say which of these packages contain the affected code.</dd></div>{% endif %}
+      </dl>
+      {% if group.commands or group.top %}
+      <details class="sc-disclosure mt-2"{% if loop.first and found.page == 1 and found.view == "fix" %} open{% endif %}><summary><span>{{ "Commands and CVEs" if group.commands else "CVEs" }}</span>{{ icon("chevron-down", "size-4 text-muted") }}</summary>
+        <div class="mt-3 grid gap-4">
+          {{ commands(group.commands) }}
+          {% if group.top %}<div class="grid gap-1.5"><span class="text-xs font-medium text-strong">{{ "Most severe" if group.cve_count > group.top|length else "CVEs" }}</span>
+            <ul class="divide-y divide-divider rounded-lg border border-line text-sm">{% for row in group.top %}<li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2"><a class="mono font-medium" href="/security-centre/cves/{{ row.cve_id }}">{{ row.cve_id }}</a>{{ severity(row.severity) }}{% if row.kev_added_on %}{{ exploited() }}{% endif %}<span class="min-w-0 basis-full text-xs text-muted wrap-anywhere">{{ row.title }}</span></li>{% endfor %}</ul>
+            {% if group.cve_count > group.top|length %}<a class="inline-flex items-center gap-1 text-sm" href="/security-centre/vulnerabilities?show=open&amp;host={{ found.subject.id }}&amp;q={{ group.source|urlencode }}">All {{ group.cve_count }} CVEs{{ icon("chevron-right", "size-3.5") }}</a>{% endif %}
+          </div>{% endif %}
+        </div>
+      </details>
+      {% endif %}
+    </div>
+    <div class="sc-vuln-side">{{ highest(group.severity) }}{{ chip(group.display) }}</div>
+  </li>{% endfor %}
+</ul>
+<div class="sc-pager"><span>{{ found.first }}–{{ found.first + found.groups|length - 1 }} of {{ found.group_total }} source package{{ "" if found.group_total == 1 else "s" }}</span>
+  {% if found.pages > 1 %}<nav class="sc-pages" aria-label="Pages">{% if found.page > 1 %}<a href="{{ link(page=found.page - 1) }}" aria-label="Previous page" rel="prev">{{ icon("chevron-left", "size-4") }}</a>{% endif %}{% for value in page_numbers %}{% if value is none %}<span aria-hidden="true">…</span>{% else %}<a href="{{ link(page=value) }}" aria-label="Page {{ value }}"{% if value == found.page %} aria-current="page"{% endif %}>{{ value }}</a>{% endif %}{% endfor %}{% if found.page < found.pages %}<a href="{{ link(page=found.page + 1) }}" aria-label="Next page" rel="next">{{ icon("chevron-right", "size-4") }}</a>{% endif %}</nav>{% endif %}
+</div>
+{% else %}
+<div class="empty">{{ icon("shield-check" if found.view == "fix" else "list-checks", "size-6") }}<span class="empty-title">{{ {"fix": "No published fixes to install", "waiting": "Nothing is waiting for the vendor", "verify": "Nothing needs checking"}[found.view] }}</span><p class="max-w-lg">{% if found.view == "fix" %}Nothing in the packages Kaya could check has a fix waiting.{% if found.view_counts.waiting %} See the CVEs awaiting the vendor too.{% endif %}{% elif found.view == "verify" %}Every result is based on evidence Kaya could confirm.{% else %}No result is waiting for a vendor fix.{% endif %}</p></div>
+{% endif %}
+{% endif %}

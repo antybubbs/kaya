@@ -131,6 +131,13 @@ def test_phase7d_backup_probe_runs_with_postgres_client_image():
     assert "image: ${PHASE7D_IMAGE}" not in section
 
 
+def test_ci_overlay_does_not_start_upgrade_services_with_a_normal_installation():
+    """They run Kaya's migrations, so starting them with Kaya makes two processes create the same database."""
+    overlay = Path("ci/compose/docker-compose.phase7d-ci.yml").read_text(encoding="utf-8")
+    for service in ("sqlite-postgres-upgrade", "postgres-role-init", "postgres-role-migration-backup"):
+        assert "profiles: [upgrade-only]" in overlay.split(f"  {service}:", 1)[1].split("\n\n", 1)[0]
+
+
 def test_phase7d_runtime_uses_the_documented_explicit_sqlite_upgrade_runner():
     script = Path("scripts/phase7d_runtime_validation.sh").read_text(encoding="utf-8")
     ci_overlay = Path("ci/compose/docker-compose.phase7d-ci.yml").read_text(encoding="utf-8")

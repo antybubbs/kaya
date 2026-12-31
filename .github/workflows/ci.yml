@@ -27,8 +27,8 @@ jobs:
       - name: Materialize pinned Docker agent dependency
         run: |
           git clone --no-checkout https://github.com/antybubbs/Kaya-Docker-Agent.git external/Kaya-Docker-Agent
-          git -C external/Kaya-Docker-Agent fetch --depth 1 origin 62a2352c2fbb4588652159db984fa5b6fed9d652
-          git -C external/Kaya-Docker-Agent checkout --detach 62a2352c2fbb4588652159db984fa5b6fed9d652
+          git -C external/Kaya-Docker-Agent fetch --depth 1 origin ca1f19070f94ce5c91c75819db7ba732f3230f31
+          git -C external/Kaya-Docker-Agent checkout --detach ca1f19070f94ce5c91c75819db7ba732f3230f31
       - name: Prepare disposable container path defaults
         run: |
           sudo mkdir -p /app/data/remote-recordings /app/uploads
@@ -103,3 +103,35 @@ jobs:
         env:
           KAYA_TEST_POSTGRES_URL: postgresql+psycopg://kaya_test:kaya_test_only@127.0.0.1:55432/kaya_test
         run: python -m pytest -q tests/test_postgresql_schema_validation.py tests/test_database_engine_compatibility.py
+      - name: Flow collector concurrency on PostgreSQL
+        # A separate empty database, because the test creates its own tables.
+        env:
+          FLOW_POSTGRES_TEST_URL: postgresql+psycopg://kaya_test:kaya_test_only@127.0.0.1:55432/kaya_flow_test
+        run: |
+          python -c "import psycopg; psycopg.connect('postgresql://kaya_test:kaya_test_only@127.0.0.1:55432/kaya_test', autocommit=True).execute('CREATE DATABASE kaya_flow_test')"
+          python -m pytest -q -rs tests/test_flow_collector_postgres_concurrency.py
+      - name: Install Debian's archive keyring for the signature tests
+        # Ubuntu's copy of debian-archive-keyring lacks the Debian 13 signing key,
+        # so Debian's own release files fail to verify on this runner. Install the
+        # exact Debian 13 keyring that Kaya's image ships, from Debian's snapshot
+        # archive, pinned by hash. Signature checking itself is unchanged.
+        env:
+          KEYRING_DEB_URL: https://snapshot.debian.org/archive/debian/20250410T023313Z/pool/main/d/debian-archive-keyring/debian-archive-keyring_2025.1_all.deb
+          KEYRING_DEB_SHA256: 9ea7778e443144ca490668737a8ab22dd3e748bb99e805e22ec055abeb3c7fac
+          KEYRING_SHA256: 506b815cbb32d9b6066b4a2aa524071e071761e7e7f68c3ac74f3061ba852017
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gpgv
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/debian-archive-keyring.deb" "$KEYRING_DEB_URL"
+          echo "$KEYRING_DEB_SHA256  $RUNNER_TEMP/debian-archive-keyring.deb" | sha256sum -c -
+          dpkg-deb -x "$RUNNER_TEMP/debian-archive-keyring.deb" "$RUNNER_TEMP/debian-archive-keyring"
+          echo "$KEYRING_SHA256  $RUNNER_TEMP/debian-archive-keyring/usr/share/keyrings/debian-archive-keyring.gpg" | sha256sum -c -
+          sudo install -D -m 0644 "$RUNNER_TEMP/debian-archive-keyring/usr/share/keyrings/debian-archive-keyring.gpg" /usr/share/keyrings/debian-archive-keyring.gpg
+      - name: Security Centre and vulnerability intelligence tests on PostgreSQL
+        env:
+          KAYA_TEST_POSTGRES_URL: postgresql+psycopg://kaya_test:kaya_test_only@127.0.0.1:55432/kaya_test
+        run: >-
+          python -m pytest -q tests/test_vulnerability_matching.py tests/test_vulnerability_feeds.py tests/test_vulnerability_pages.py tests/test_vulnerability_remediation.py
+          tests/test_vulnerability_download.py tests/test_vulnerability_signatures.py tests/test_security_centre_migration.py
+          tests/test_security_centre_postgres.py tests/test_patchmon_inventory_storage.py tests/test_patchmon_compaction.py
+          tests/test_vulnerability_recovery.py tests/test_security_centre_hosts.py

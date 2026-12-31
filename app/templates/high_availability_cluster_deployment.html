@@ -48,7 +48,7 @@
     {% set standby=cluster.nodes|selectattr('desired_role', 'equalto', 'STANDBY')|first %}
     <p>Before relying on failover, confirm that Pi-hole DHCP advertises the DNS Virtual IP as the primary DNS address and the standby node as secondary DNS.</p>
     <div class="ha-completion-addresses"><div><span>Primary DNS</span><strong class="mono">{{ cluster.virtual_ip }}</strong></div><div><span>Secondary DNS</span><strong class="mono">{{ standby.management_host if standby else 'Confirming standby node' }}</strong></div></div>
-    <p class="muted">This Beta does not replace custom Pi-hole DHCP option 6 settings during shared-address deployment. New devices receive these addresses after Pi-hole is configured; existing devices may keep their current settings until their DHCP lease renews.</p>
+    <p class="muted">Kaya does not replace custom Pi-hole DHCP option 6 settings during shared-address deployment. New devices receive these addresses after Pi-hole is configured; existing devices may keep their current settings until their DHCP lease renews.</p>
   {% else %}
     <p>Configure {{ (cluster.external_dhcp_provider or 'your DHCP provider')|replace('_', ' ')|title }} or statically configured devices to use this DNS server:</p>
     <div class="ha-completion-addresses"><div><span>DNS server</span><strong class="mono">{{ cluster.virtual_ip }}</strong></div></div>

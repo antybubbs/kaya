@@ -104,15 +104,6 @@ def test_known_ancestor_is_allowed(monkeypatch):
     validate_postgres_platform(_Engine(("16.14", "160014"), ("20260818_02",)), script)
 
 
-def test_deployed_20260818_revision_is_allowed_to_upgrade(monkeypatch):
-    script = _script()
-    monkeypatch.setattr(
-        "app.db.platform_compatibility.inspect",
-        lambda _connection: SimpleNamespace(get_table_names=lambda: ["alembic_version"]),
-    )
-    validate_postgres_platform(_Engine(("16.14", "160014"), ("20260818_02",)), script)
-
-
 def test_known_non_ancestor_is_rejected_fail_closed(monkeypatch):
     script = _script()
     monkeypatch.setattr(script, "get_revision", lambda _revision: SimpleNamespace(revision="future"))

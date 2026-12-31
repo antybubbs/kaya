@@ -1,11 +1,11 @@
-FROM node:24-bookworm-slim AS node-dependencies
+FROM node:24-trixie-slim AS node-dependencies
 
 WORKDIR /build
 
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 
-FROM python:3.12.16-slim-bookworm
+FROM python:3.12.16-slim-trixie
 
 ARG APP_VERSION=dev
 
@@ -20,8 +20,10 @@ RUN addgroup --system kaya \
     && adduser --system --ingroup kaya kaya \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
+        debian-archive-keyring \
         ffmpeg \
         gosu \
+        gpgv \
         iputils-ping \
         openssh-client \
         libpam-modules \
@@ -32,15 +34,21 @@ RUN addgroup --system kaya \
         zlib1g \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
+COPY requirements.txt package-lock.json Dockerfile ./
 RUN python -m pip install --no-cache-dir "pip==26.2.2" \
     && python -m pip install --no-cache-dir -r requirements.txt \
     && python -m pip uninstall -y pip
 
 COPY --from=node-dependencies /usr/local/bin/node /usr/local/bin/node
 COPY --from=node-dependencies /build/node_modules /app/node_modules
+COPY --from=node-dependencies /usr/local/LICENSE /app/licenses/node/LICENSE
+COPY LICENSE THIRD_PARTY_NOTICES.md ./
 
 COPY app ./app
+ARG BUILD_COMMIT
+ARG AGENT_REVISION
+RUN --mount=type=bind,source=docker-compose.yml,target=/app/docker-compose.yml python -c "import json, os; from app.services.software_inventory import build_snapshot, BUILD; BUILD.write_text(json.dumps(build_snapshot(os.getenv('BUILD_COMMIT',''), os.getenv('AGENT_REVISION',''))))"
+
 COPY scripts ./scripts
 COPY migrations ./migrations
 COPY alembic.ini ./alembic.ini

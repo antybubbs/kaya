@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import re
 from datetime import datetime
 from pathlib import Path
 from time import perf_counter
@@ -17,7 +16,7 @@ from sqlalchemy import inspect
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.core.config import get_settings
-from app.core.logging import install_sensitive_authentication_log_filter
+from app.core.logging import install_log_redaction, redact
 from app.core.paths import STATIC_DIR
 from app.core.performance import (
     begin_request_metrics,
@@ -62,6 +61,9 @@ from app.routers import (
     runbooks,
     secret_vault,
     secure_send,
+    security_centre,
+    security_centre_hosts,
+    vulnerabilities,
 )
 from app.services.audit import (
     cleanup_audit_logs,
@@ -101,11 +103,14 @@ from app.services.site_settings import (
     host_is_allowed,
     hsts_header_value,
 )
-from app.services.version import refresh_latest_release, version_check_loop
+from app.services.version import version_check_loop
+from app.services.maintenance import maintenance_loop
+from app.services.patchmon import patchmon_poll_loop
+from app.services.vulnerability.worker import intelligence_loop
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
-install_sensitive_authentication_log_filter()
+install_log_redaction()
 install_template_timing()
 app = FastAPI(
     title=settings.app_name,
@@ -116,6 +121,7 @@ domain_poll_task = None
 compute_monitor_task = None
 dns_collector_task = None
 version_check_task = None
+maintenance_task = None
 secure_send_cleanup_task = None
 ha_lease_reconciliation_task = None
 ha_sync_monitor_task = None
@@ -123,6 +129,8 @@ ha_watchdog_task = None
 data_integrity_task = None
 notification_runtime_task = None
 notification_retention_task = None
+patchmon_poll_task = None
+intelligence_task = None
 
 app.add_middleware(
     SessionMiddleware,
@@ -241,13 +249,8 @@ def audit_entity_for_path(path: str) -> str:
 
 
 def audit_safe_path(path: str) -> str:
-    """Redact bearer-like Wallboard URL identifiers before audit persistence."""
-    return re.sub(
-        r"(?<=/monitoring/ip-wan-monitor/wallboard/shared/)[A-Za-z0-9_-]{20,80}",
-        "[redacted]",
-        path,
-        count=1,
-    )
+    """Redact link tokens before audit persistence, with the same rules as the logs."""
+    return redact(path)
 
 
 @app.middleware("http")
@@ -298,7 +301,7 @@ async def audit_requests(request: Request, call_next):
                     db,
                     user,
                     action,
-                    audit_entity_for_path(path),
+                    audit_entity_for_path(safe_path),
                     ip_address=context.get("ip_address"),
                     detail=f"{request.method} {safe_path} returned {response.status_code}",
                     status_code=response.status_code,
@@ -318,9 +321,9 @@ async def audit_requests(request: Request, call_next):
                 db,
                 user,
                 "request_error",
-                audit_entity_for_path(path),
+                audit_entity_for_path(safe_path),
                 ip_address=context.get("ip_address"),
-                detail=f"{request.method} {path} raised {type(exc).__name__}",
+                detail=f"{request.method} {safe_path} raised {type(exc).__name__}",
                 severity="error",
                 status_code=500,
                 metadata={"duration_ms": round((perf_counter() - started) * 1000, 1)},
@@ -391,6 +394,19 @@ def bootstrap():
             from app.services.backup_agent_protocol import allow_legacy_inventory
             allow_legacy_inventory(db)
             db.commit()
+        stage = "Checking for a restored database"
+        with SessionLocal() as db:
+            # Before any background worker starts, so nothing restored can resume on its own.
+            from app.services.security_centre_restore import check_database_identity
+            from app.services.vulnerability.cleanup import repair_missing_data
+            try:
+                # On failure Security Centre fails closed: its workers check again before every cycle.
+                check_database_identity(db)
+                repair_missing_data(db, force=True)  # feeds whose data a backup left out stop claiming to be ready
+                db.commit()
+            except Exception:
+                db.rollback()
+                logger.warning("Security Centre database check failed at startup; its background work waits")
         stage = "Warming security settings cache"
         with SessionLocal() as db:
             cached_security_context(db, max_age_seconds=0)
@@ -411,11 +427,12 @@ async def on_startup():
             get_site_setting(diagnostics_db, "performance_diagnostics_enabled") == "1",
             enabled_at=get_site_setting(diagnostics_db, "performance_diagnostics_enabled_at") or None,
         )
-    await asyncio.to_thread(refresh_latest_release)
+    global maintenance_task
+    maintenance_task = asyncio.create_task(maintenance_loop())
     global version_check_task
     version_check_task = asyncio.create_task(version_check_loop())
     start_kaya_remote_service()
-    global domain_poll_task, compute_monitor_task, dns_collector_task, secure_send_cleanup_task, ha_lease_reconciliation_task, ha_sync_monitor_task, ha_watchdog_task, notification_runtime_task, notification_retention_task, data_integrity_task
+    global domain_poll_task, compute_monitor_task, dns_collector_task, secure_send_cleanup_task, ha_lease_reconciliation_task, ha_sync_monitor_task, ha_watchdog_task, notification_runtime_task, notification_retention_task, data_integrity_task, patchmon_poll_task, intelligence_task
     start_monitor_scheduler()
     start_traffic_polling()
     database_engine = engine.dialect.name
@@ -438,6 +455,10 @@ async def on_startup():
     ha_watchdog_task = asyncio.create_task(ha_watchdog_loop())
     worker_started("notification_runtime", database_engine)
     notification_runtime_task = start_notification_runtime()
+    worker_started("security_centre_patchmon", database_engine)
+    patchmon_poll_task = asyncio.create_task(patchmon_poll_loop())
+    worker_started("security_centre_intelligence", database_engine)
+    intelligence_task = asyncio.create_task(intelligence_loop())
     async def notification_retention_loop():
         while True:
             await asyncio.sleep(3600)
@@ -476,6 +497,8 @@ async def on_startup():
 
 @app.on_event("shutdown")
 async def on_shutdown():
+    if maintenance_task:
+        maintenance_task.cancel()
     if version_check_task:
         version_check_task.cancel()
     await stop_monitor_scheduler()
@@ -496,6 +519,12 @@ async def on_shutdown():
         ha_watchdog_task.cancel()
     if data_integrity_task:
         data_integrity_task.cancel()
+    if patchmon_poll_task:
+        patchmon_poll_task.cancel()
+    if intelligence_task:
+        intelligence_task.cancel()
+        # Give the import process a moment to stop, so it doesn't outlive Kaya.
+        await asyncio.wait([intelligence_task], timeout=8)
     await stop_notification_runtime()
     if notification_retention_task:
         notification_retention_task.cancel()
@@ -523,6 +552,9 @@ app.include_router(backup_agent_v2.router)
 app.include_router(dns_manager.router)
 app.include_router(secret_vault.router)
 app.include_router(secure_send.router)
+app.include_router(security_centre.router)
+app.include_router(security_centre_hosts.router)
+app.include_router(vulnerabilities.router)
 app.include_router(high_availability.router)
 app.include_router(ha_agent_api.router)
 app.include_router(notifications.router)

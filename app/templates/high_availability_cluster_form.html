@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="module-header ha-header"><div><div class="ha-title-line"><h1>Create {{ provider.name }} Cluster</h1>{% set maturity_label=provider.maturity %}{% include 'components/maturity_badge.html' %}</div><p class="muted">A guided setup for a resilient {{ provider.name }} service. Kaya handles the networking details.</p></div><a class="button secondary" href="/high-availability/clusters/new">Change provider</a></section>
+<section class="module-header ha-header"><div><div class="ha-title-line"><h1>Create {{ provider.name }} Cluster</h1></div><p class="muted">A guided setup for a resilient {{ provider.name }} service. Kaya handles the networking details.</p></div><a class="button secondary" href="/high-availability/clusters/new">Change provider</a></section>
 {% include '_high_availability_nav.html' %}
 {% if error %}<div class="alert" role="alert">{{ error }}</div>{% endif %}
 <form class="panel ha-wizard" method="post" action="/high-availability/clusters" data-ha-existing-vips='{{ existing_vips|default([])|tojson }}'>

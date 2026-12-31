@@ -39,7 +39,7 @@ Remote Manager provides browser-based SSH, RDP and VNC access to configured host
 - Start RDP sessions through Guacamole bridge and guacd.
 - Start VNC sessions through the same Guacamole bridge and guacd; the browser never connects directly to port 5900.
 - Upload and manage session recordings.
-- Download recordings, including MP4 conversion path for WebM recordings.
+- Download recordings as WebM, or as MP4 for administrators. MP4 export needs Linux 6.2 or later on the Docker host, with Landlock, so that Kaya can keep the converter away from its other files. Without it, the recordings pages explain why MP4 is off and offer WebM instead.
 
 ## Permissions
 
@@ -93,5 +93,5 @@ The secure-default migration does not trust legacy certificates. Before upgrade,
 - An invalidated endpoint may be re-authorized with independently verified SHA-256 pins or explicit system-CA trust. Kaya never observes and trusts the replacement certificate automatically.
 - Recordings can contain sensitive information.
 - Websocket origin checks are important for safety.
-- `KAYA-RDP-001` remains open: the current WebSocket flow still carries a credential-bearing encrypted token in query data. Certificate validation does not resolve that separate exposure.
+- `KAYA-RDP-001` is partly resolved. Kaya's own logs no longer contain RDP and VNC session tokens, but the WebSocket address still carries one, with the credentials encrypted inside it. Your reverse proxy can record it: see [Proxy logs](../deployment.md#proxy-logs).
 - Node helper processes are managed by the web process.

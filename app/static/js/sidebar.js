@@ -206,6 +206,10 @@
     }
   });
 
+  // A page whose URL doesn't sit under its parent's can name that menu link with <h1 data-nav-parent="/path">.
+  const navParent = document.querySelector("main h1[data-nav-parent]")?.dataset.navParent;
+  if (navParent) activeLink = navLinks.find((link) => link.getAttribute("href") === navParent) || activeLink;
+
   navLinks.forEach((link) => link.classList.toggle("active", link === activeLink));
   if (activeLink) {
     activeLink.closest("details")?.setAttribute("open", "");
@@ -215,7 +219,9 @@
   const breadcrumbs = document.querySelector("[data-breadcrumbs]");
   if (breadcrumbs) {
     const crumbs = [];
-    const heading = document.querySelector("main h1")?.textContent?.trim();
+    // A page whose menu label already names it can opt out with <h1 data-breadcrumb-skip>.
+    const headingElement = document.querySelector("main h1");
+    const heading = headingElement?.hasAttribute("data-breadcrumb-skip") ? "" : headingElement?.textContent?.trim();
     if (activeLink) {
       const group = activeLink.closest(".nav-group")?.querySelector("summary .nav-label")?.textContent?.trim();
       const page = activeLink.querySelector(".nav-label")?.textContent?.trim();

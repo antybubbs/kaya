@@ -53,6 +53,14 @@ DNS Manager currently supports Pi-hole.
 
 The provider service supports Pi-hole v6 session-style auth and legacy Pi-hole API fallback. Data pulled from Pi-hole includes status, summary stats, history, query log, network devices, local DNS hosts, DHCP leases, and lists/blocklists where available.
 
+## Security Centre Sources
+
+Security Centre reads PatchMon's API with an encrypted, read-only credential, and
+downloads public vulnerability data from fixed HTTPS addresses: the CVE List
+(GitHub), CISA's known exploited list, Canonical's Ubuntu security data, and
+Debian's Security Tracker and signed package indexes. Nothing about the local
+installation is sent. See [Vulnerability Intelligence](modules/vulnerability-intelligence.md).
+
 ## Import/Export Contracts
 
 Admin CSV import/export currently supports:

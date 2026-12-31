@@ -56,7 +56,7 @@ def _check_compose(path: Path, version: str, *, upgrade: bool = False) -> list[s
 
 def _check_source_files(version: str) -> list[str]:
     errors: list[str] = []
-    for name in ("docker-compose.yml", "docker-compose.upgrade.yml", "install-kaya.sh", "upgrade-kaya.sh"):
+    for name in ("docker-compose.yml", "docker-compose.upgrade.yml", "install-kaya.sh", "upgrade-kaya.sh", "kaya-launcher.sh"):
         if not (ROOT / name).is_file():
             errors.append(f"release bundle is missing {name}")
     for name in ("docker-compose.yml", "docker-compose.upgrade.yml"):
