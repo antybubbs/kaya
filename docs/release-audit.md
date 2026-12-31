@@ -4,20 +4,20 @@ Reviewed 31 December 2026. The last public release is v0.40.1.
 
 | | |
 | --- | --- |
-| Candidate | `b1f68ff` on `dev`. Later commits change only documents and remove unused files and duplicate tests |
-| DEV image | `ghcr.io/antybubbs/kaya:dev-b1f68ff2ca52`, digest `sha256:25ee0217c52a8ba4da607c23fbdc42af11886329a0e3bffe9036bc49b4c1e18e` |
+| Candidate | The commit on `dev` named "fix(security): keep remote session tokens out of the logs". After the earlier `b1f68ff`, it is the only change to Kaya's code |
+| DEV image | `ghcr.io/antybubbs/kaya:dev-<first 12 characters of that commit>` |
 | Proposed version | v0.41.0, starting with v0.41.0-rc.1. Neither is approved for publication |
 
-**Assessment: not ready to publish yet.** The automated results are good, and the owner has accepted the
-upgrade. One earlier finding in Kaya's own code, KAYA-RDP-001, needs a decision. Earlier versions
-of this report left out the findings of the v0.25 and v0.27 reviews. They are now in the
+**Assessment: not ready to publish yet.** The automated results are good, and the owner has
+accepted the upgrade. The logging part of KAYA-RDP-001, an earlier finding in Kaya's own code,
+is [corrected](security/FOLLOW_UPS.md#rdp-and-vnc-session-tokens). Earlier versions of this
+report left out the findings of the v0.25 and v0.27 reviews. They are now in the
 [register](security/FOLLOW_UPS.md#findings-in-kayas-own-code).
 
 | Before v0.41.0 | Needed | Who |
 | --- | --- | --- |
 | Acceptance | Record a result for each section of the [checklist](release-acceptance.md#results). So far only the upgrade is reported as passed | Owner |
 | Release candidate | Approve `v0.41.0-rc.1`, which the [release standard](../Kaya_Engineering_Standards/standards/GIT_AND_RELEASE_STANDARD.md) requires, or approve going without one | Owner |
-| KAYA-RDP-001 | Decide whether to correct the [logging of RDP and VNC sessions](security/FOLLOW_UPS.md#findings-in-kayas-own-code) before release. Recommended | Owner |
 | Pillow | [Release blocker](security/FOLLOW_UPS.md#release-blocker). Install a fixed version once one is released and tested | Maintainer, then owner |
 | Other security findings | Decide on each row of the [risk table](security/FOLLOW_UPS.md#findings-that-can-be-considered-for-acceptance) | Owner |
 | Brand images | Confirm their [origin and rights](#brand-images) | Owner |

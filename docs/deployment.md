@@ -753,6 +753,41 @@ trusted-proxy configuration.
 `ALLOWED_HOSTS` is unrelated: it restricts browser hostnames, while
 `FORWARDED_ALLOW_IPS` identifies machines allowed to make forwarding claims.
 
+### Proxy logs
+
+The address of an RDP or VNC session contains a token with the remote user name and password,
+encrypted with Kaya's key. Kaya keeps it out of its own logs, but your proxy may record the full
+address. Leave the part after `?` out of the proxy's access log. In Nginx, for example, use
+`$uri` instead of `$request`:
+
+```nginx
+log_format path_only '$remote_addr [$time_local] "$request_method $uri" $status $body_bytes_sent';
+access_log /var/log/nginx/kaya.log path_only;
+```
+
+Nginx's error log can still contain the full address when a connection fails. Keep proxy logs
+private, and check them before you share them.
+
+### Logs from v0.40.1 and earlier
+
+Kaya v0.40.1 wrote these tokens to its own log, and earlier versions may have too. Upgrading stops
+this, but it cannot remove what was already written.
+
+1. **Find the copies.** The upgrade replaces Kaya's container, and Docker deletes the old
+   container's log with it. Copies stay in the system journal, a log server, backups, saved
+   files, support requests and your proxy's logs.
+2. **Check a file** for tokens without showing them. This counts the affected lines:
+
+   ```bash
+   grep -cE '/(rdp|vnc)/ws\?.*token=' kaya.log
+   ```
+
+3. **Delete the copies you do not need,** and keep the others private.
+4. **Change the passwords of the remote computers** if someone else may have both a log and
+   Kaya's encryption key, for example from a backup of the `data` folder. The key is what makes
+   the passwords readable. A token alone stops working after 10 minutes by default, and works
+   only for the user who opened the session.
+
 ## Backup Considerations
 
 The application's own persistent state is not fully captured by the Backup Manager module.

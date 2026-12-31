@@ -50,7 +50,7 @@ one was compared with the code on 31 December 2026. These remain:
 
 | Reference | Severity | What remains | Controls | Recommended decision |
 | --- | --- | --- | --- | --- |
-| KAYA-RDP-001 | High | The address of an RDP or VNC session contains the remote user name and password, encrypted with Kaya's key. Server and proxy logs can record that address | Works only for the same signed-in user and host, by default for 10 minutes. Reading the password needs Kaya's encryption key. **Treat Kaya's and the proxy's logs as private** | Correct the logging before release. Replace the token with a one-time reference afterwards |
+| [KAYA-RDP-001](#rdp-and-vnc-session-tokens) | High when recorded. Now limited | The address of an RDP or VNC session contains the remote user name and password, encrypted with Kaya's key. Your own reverse proxy can log that address | Kaya's logs no longer contain it. It works only for the same signed-in user and host, by default for 10 minutes. Reading the password needs Kaya's encryption key | Accept for v0.41.0. Replace the token with a one-time reference afterwards |
 | KAYA-HA-001 | High when recorded. Now limited | High Availability is beta. While a node gives up DHCP, for up to 60 seconds, its next role change waits | The original delays and checks on becoming active are gone. A node never turns DHCP on by itself | Accept for the beta, if section C of the acceptance tests passes |
 | KAYA-SEC-005 | Medium | Requests to Pi-hole follow redirects and have no size limit | Only administrators set the address. Requests time out | Accept, and correct after v0.41.0 |
 | KAYA-SEC-008 | Medium | Remote hosts, assets and licences have no permissions of their own. Access depends on role and module | Module permissions. Secret Vault and Secure Send check each item | Accept as the design. Give accounts only to people you trust |
@@ -184,6 +184,27 @@ for v0.41.0.
 **Alternatives that were considered:** a Kaya image from Alpine's packages worked in tests, but
 Kaya would have to rebuild and check it every week. RDP failed with AlmaLinux packages. Debian
 and Ubuntu have only guacd 1.3.0. None is planned.
+
+## RDP and VNC session tokens
+
+**Corrected on 31 December 2026.** Kaya hid the token in Uvicorn's access log, but Uvicorn writes
+WebSocket addresses to another log. The token of each RDP and VNC session was therefore in the
+output of `docker compose logs kaya`. This also affects v0.40.1. Kaya now removes these tokens
+from every log message and error trace in its process, whichever library writes it. The rest
+of each message stays.
+
+| Log | Result, with real RDP and VNC sessions and made-up passwords |
+| --- | --- |
+| Kaya, including Uvicorn and refused or failed sessions | 12 tokens before, none after. The same number of lines |
+| Kaya's Guacamole bridge, guacd, PostgreSQL and the audit log | None, before and after |
+| Secure Send gateway, the only proxy that Kaya provides | It does not carry these sessions |
+| Your own reverse proxy | **Can still record them.** See [Proxy logs](../deployment.md#proxy-logs) |
+
+**What remains:** the token is still in the address between the browser and Kaya, and can be used
+again until it expires. Older logs can still contain tokens: see
+[Logs from v0.40.1 and earlier](../deployment.md#logs-from-v0401-and-earlier). Work required
+after v0.41.0: give the browser a random one-time reference, and keep the encrypted details
+in Kaya.
 
 ## FFmpeg isolation
 

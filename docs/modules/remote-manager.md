@@ -93,5 +93,5 @@ The secure-default migration does not trust legacy certificates. Before upgrade,
 - An invalidated endpoint may be re-authorized with independently verified SHA-256 pins or explicit system-CA trust. Kaya never observes and trusts the replacement certificate automatically.
 - Recordings can contain sensitive information.
 - Websocket origin checks are important for safety.
-- `KAYA-RDP-001` remains open: the current WebSocket flow still carries a credential-bearing encrypted token in query data. Certificate validation does not resolve that separate exposure.
+- `KAYA-RDP-001` is partly resolved. Kaya's own logs no longer contain RDP and VNC session tokens, but the WebSocket address still carries one, with the credentials encrypted inside it. Your reverse proxy can record it: see [Proxy logs](../deployment.md#proxy-logs).
 - Node helper processes are managed by the web process.

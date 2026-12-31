@@ -17,7 +17,7 @@ from sqlalchemy import inspect
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.core.config import get_settings
-from app.core.logging import install_sensitive_authentication_log_filter
+from app.core.logging import install_log_redaction
 from app.core.paths import STATIC_DIR
 from app.core.performance import (
     begin_request_metrics,
@@ -111,7 +111,7 @@ from app.services.vulnerability.worker import intelligence_loop
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
-install_sensitive_authentication_log_filter()
+install_log_redaction()
 install_template_timing()
 app = FastAPI(
     title=settings.app_name,

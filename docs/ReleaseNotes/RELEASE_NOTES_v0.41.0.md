@@ -3,8 +3,9 @@
 This release adds Security Centre and a single command for upgrades. It also fixes security
 issues in runbooks and session recordings.
 
-**Before you upgrade, check three things:**
+**Before you upgrade, check four things:**
 
+- If you use RDP or VNC, read the advice about older logs under **Security fixes**.
 - Set up the new upgrade command once, as described under **Upgrading**.
 - MP4 export of RDP and VNC recordings now needs Linux 6.2 or later on the Docker host.
 - If your first installation never started, see **Known problem** below.
@@ -134,6 +135,12 @@ data from the remote computer. Until a supported image is available:
 - **Runbooks.** Someone who can edit runbooks could write text that added hidden HTML
   attributes to a page, for example to disguise part of it. Kaya's browser policy already
   stopped scripts. This affects v0.19.0 to v0.40.1.
+- **RDP and VNC sessions.** Kaya's log contained the session token of each RDP and VNC
+  connection, with the remote user name and password encrypted inside it. This affects v0.40.1 and
+  may affect earlier versions. Reading them needs Kaya's encryption key. Kaya no longer logs
+  these tokens. **The upgrade cannot remove them from logs you already have.** Follow
+  [Logs from v0.40.1 and earlier](https://github.com/antybubbs/kaya/blob/main/docs/deployment.md#logs-from-v0401-and-earlier),
+  and check [what your reverse proxy records](https://github.com/antybubbs/kaya/blob/main/docs/deployment.md#proxy-logs).
 - **Session recordings.** Kaya now accepts RDP and VNC recordings only as WebM video. A
   disguised file could make the MP4 export include another media file from the server.
   The MP4 converter also runs without Kaya's keys and with strict limits. Exports run one

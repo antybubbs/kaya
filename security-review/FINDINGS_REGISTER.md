@@ -19,7 +19,7 @@
 | KAYA-DEM-001 | Public demo allowed Secret Vault mutations | Emergency | High | Resolved through permanent removal of the hosted demo and all demo-mode functionality |
 | KAYA-DEM-002 | Demo policy is allowlist-by-path and leaves other mutations unclassified | High | High | Resolved as no longer applicable; the cross-cutting demo policy was removed |
 | KAYA-OIDC-001 | Administrator-link invitation is a bearer account-takeover capability | Critical | High | Resolved; independently verified at corrective commit `b5f53ce` in PR [#61](https://github.com/antybubbs/kaya/pull/61) |
-| KAYA-RDP-001 | Credential-bearing RDP token is exposed in WebSocket query strings and is replayable | High | High | Confirmed; not remediated |
+| KAYA-RDP-001 | Credential-bearing RDP token is exposed in WebSocket query strings and is replayable | High | High | Partly remediated on 31 December 2026: removed from Kaya's logs. See [follow-ups](../docs/security/FOLLOW_UPS.md#rdp-and-vnc-session-tokens) |
 | KAYA-RDP-002 | RDP certificate verification is hard-disabled | Critical | High | Resolved; independently verified with conditions at corrective commit `8ae6fbe` in PR [#60](https://github.com/antybubbs/kaya/pull/60) |
 | KAYA-BAK-001 | Backup-agent bearer protocol returns plaintext credentials and data keys without replay resistance | Critical | High | Resolved; coordinated server/production-agent protocol v2 independently verified with conditions |
 | KAYA-HA-001 | Keepalived hook holds an exclusive lock during hold-down and slow probes | High | High | Confirmed; not remediated |

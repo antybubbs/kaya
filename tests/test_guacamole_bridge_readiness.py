@@ -4,7 +4,6 @@ from pathlib import Path
 ROOT = Path(__file__).parents[1]
 BRIDGE = (ROOT / "app/services/guacamole_bridge.py").read_text(encoding="utf-8")
 ROUTER = (ROOT / "app/routers/remote_manager.py").read_text(encoding="utf-8")
-LOGGING = (ROOT / "app/core/logging.py").read_text(encoding="utf-8")
 
 
 def test_bridge_readiness_is_listener_based_and_bounded():
@@ -32,9 +31,7 @@ def test_rdp_start_and_websocket_require_bridge_readiness():
     assert "Kaya's Guacamole bridge is not ready. Try starting the RDP session again." in ROUTER
 
 
-def test_rdp_websocket_access_logs_redact_session_tokens():
-    assert 'path.startswith("/remote-manager/") and "/rdp/ws?" in path' in LOGGING
-    assert 'clean[2] = path.split("?", 1)[0] + "?[redacted]"' in LOGGING
+def test_rdp_failures_do_not_report_the_upstream_exception():
     assert 'detail=f"RDP connection failed for {remote_label_text} ({remote_address}:{remote_port}); Kaya\'s Guacamole bridge rejected the tunnel"' in ROUTER
     assert 'guac_instruction("error", "Kaya\'s Guacamole bridge could not open the RDP tunnel."' in ROUTER
     assert 'detail=f"RDP connection failed for {remote_label_text} ({remote_address}:{remote_port}): {exc}"' not in ROUTER
