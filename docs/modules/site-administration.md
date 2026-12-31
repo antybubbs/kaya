@@ -73,6 +73,8 @@ Settings are stored primarily in `remote_manager_settings` as key/value rows. Th
 
 Administrators open **System Settings → About Kaya**. Overview separates the release channel from the runtime environment. A build labelled `dev`, a commit or a release candidate belongs to DEV. Use **Refresh** for a new local snapshot and **Live Performance** for sampling. The database version comes from the connected server. The latest verified backup date requires visible worker verification metadata and a matching archive size. Kaya does not rehash archives while rendering the page. Verify backups independently before recovery.
 
+The foot of the sidebar shows the installed and the latest version in full to everyone who is signed in. When an update is available, select it to open the release notes. With the sidebar collapsed, only an available update shows, as an icon.
+
 Kaya's maintainers update the software bundled with Kaya. You do not need to update Python, Node.js, PostgreSQL or individual libraries yourself. Overview lists what needs you under **Your actions**: a new Kaya release, a component that differs from Kaya's supported version, or a deployment problem such as a full disk. Fix version differences through the [supported release procedure](../deployment.md#installation-and-upgrade).
 
 ### Security status

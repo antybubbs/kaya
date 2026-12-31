@@ -467,22 +467,25 @@
 
   .sidebar-footer { @apply flex shrink-0 items-center gap-2 border-t border-line p-3; }
   .version-card { @apply grid min-w-0 flex-1 grid-cols-[auto_1fr] items-center gap-x-2 rounded-lg px-2 py-1.5 text-xs text-muted no-underline; }
-  .version-card strong { @apply truncate text-right font-mono text-[11px] font-medium text-fg; }
-  .version-card .version-latest { @apply col-span-2 truncate text-[11px] text-faint; }
+  /* Versions wrap instead of being cut off. */
+  .version-card strong { @apply min-w-0 text-right font-mono text-[11px] font-medium text-fg; overflow-wrap: anywhere; }
+  .version-card .version-state { @apply col-span-2 flex items-center gap-2 font-medium text-fg; }
   .version-card .dev-version { @apply text-accent-text; }
-  .version-card.update { @apply flex gap-2 border border-accent-line bg-accent-soft py-2 text-sm text-fg hover:text-strong; }
-  .version-card.update svg { @apply text-accent; }
-  .version-card.update strong { @apply ml-auto text-accent-text; }
+  .version-card.update { @apply border border-accent-line bg-accent-soft hover:text-strong; }
+  .version-card.update svg { @apply size-4 shrink-0 text-accent; }
+  .version-card.update strong:last-child { @apply text-accent-text; }
   .sidebar-collapse-button { @apply ml-auto inline-grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-muted transition-colors hover:bg-raised hover:text-strong; }
   .sidebar-collapse-button .collapse-icon-open { display: none; }
 
   /* collapsed rail (desktop) */
   @media (min-width: 1024px) {
     body.sidebar-collapsed .sidebar { @apply w-16; }
-    body.sidebar-collapsed :is(.app-brand-name, .sidebar-version, .nav-label, .nav-section-label, .version-card, .nav-children, .nav-group > summary::after, .nav-group > summary .maturity-badge) { display: none; }
+    body.sidebar-collapsed :is(.app-brand-name, .sidebar-version, .nav-label, .nav-section-label, .version-card:not(.update), .version-card .version-text, .nav-children, .nav-group > summary::after, .nav-group > summary .maturity-badge) { display: none; }
     body.sidebar-collapsed .sidebar-brand { @apply justify-center px-0; }
     body.sidebar-collapsed :is(.nav-link, .nav-group > summary) { @apply justify-center px-0; }
     body.sidebar-collapsed .sidebar-footer { @apply flex-col; }
+    /* An available update stays visible as an icon. */
+    body.sidebar-collapsed .version-card.update { @apply flex size-9 flex-none justify-center p-0; }
     body.sidebar-collapsed .sidebar-collapse-button { @apply ml-0; }
     body.sidebar-collapsed .sidebar-collapse-button .collapse-icon-open { display: block; }
     body.sidebar-collapsed .sidebar-collapse-button .collapse-icon-close { display: none; }

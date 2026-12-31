@@ -1,0 +1,19 @@
+{# Installed and latest version at the foot of the sidebar. Needs version_status. #}
+{% set latest_label = 'Latest stable' if version_status.is_dev else 'Latest' %}
+{% set latest_version = version_status.latest or 'Unknown' %}
+{% set rows %}
+      <span class="version-text">Installed</span><strong class="version-text">{{ version_status.installed }}</strong>
+      <span class="version-text">{{ latest_label }}</span><strong class="version-text">{{ latest_version }}</strong>
+{% endset %}
+    {% if version_status.update_available %}
+    {% set summary = 'Update available. Installed ' ~ version_status.installed ~ ', latest ' ~ latest_version ~ '.' %}
+    <a class="version-card update" href="{{ version_status.release_url }}" target="_blank" rel="noopener noreferrer" title="{{ summary }}" aria-label="{{ summary }} Opens the release notes in a new tab.">
+      <span class="version-state">{{ icon("sparkles") }}<span class="version-text">Update available</span></span>
+      {{ rows }}
+    </a>
+    {% else %}
+    <div class="version-card">
+      <span class="version-state{% if version_status.is_dev %} dev-version{% endif %}">{{ 'Development' if version_status.is_dev else 'Stable' }}</span>
+      {{ rows }}
+    </div>
+    {% endif %}

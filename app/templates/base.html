@@ -147,15 +147,7 @@
   </nav>
   {% if version_status %}
   <div class="sidebar-footer">
-    {% if version_status.update_available %}
-    <a class="version-card update" href="{{ version_status.release_url }}" target="_blank" rel="noopener noreferrer">{{ icon("sparkles") }}<span>Update available</span><strong>{{ version_status.latest }}</strong></a>
-    {% else %}
-    <div class="version-card">
-      <span class="{% if version_status.is_dev %}dev-version{% else %}stable-version{% endif %}">{% if version_status.is_dev %}Development{% else %}Stable{% endif %}</span>
-      <strong>{{ version_status.installed_display }}</strong>
-      <span class="version-latest">{% if version_status.latest %}{% if version_status.is_dev %}Latest stable{% else %}Latest{% endif %} {{ version_status.latest }}{% else %}Latest unknown{% endif %}</span>
-    </div>
-    {% endif %}
+    {% include 'components/version_card.html' %}
     <button class="sidebar-collapse-button" type="button" data-sidebar-collapse title="Collapse sidebar" aria-label="Collapse sidebar" aria-expanded="true">{{ icon("panel-left-close", "size-4 collapse-icon-close") }}{{ icon("panel-left-open", "size-4 collapse-icon-open") }}</button>
   </div>
   {% else %}
