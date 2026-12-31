@@ -6,22 +6,22 @@ Reviewed 31 December 2026. The last public release is v0.40.1.
 | --- | --- |
 | Candidate | [`v0.41.0-rc.1`](https://github.com/antybubbs/kaya/releases/tag/v0.41.0-rc.1), commit `4065bf546fb876d5274c335f47abb42f680c8dd9` |
 | Image | `ghcr.io/antybubbs/kaya:v0.41.0-rc.1`, digest `sha256:339400a29fb569ae1d14d9e3b6d50e5f5077aef7a20b18d32be1594bc207172d` |
-| Proposed version | v0.41.0. Not approved for publication yet |
+| Version | v0.41.0. The owner approved the merge and publication on 31 December 2026 |
 
-**Recommendation: CONDITIONAL PASS.** The conditions are the owner's decisions in the next
-table. The automated results are good, and the owner has accepted the upgrade and High
-Availability. The logging part of KAYA-RDP-001, an earlier finding in Kaya's own code,
+**Result: approved for release by the owner.** The recommendation was a CONDITIONAL PASS, and the owner
+has made the four decisions in the next table. The automated results are good, and the owner has
+accepted the upgrade and High Availability. The logging part of KAYA-RDP-001, an earlier finding in Kaya's own code,
 is [corrected](security/FOLLOW_UPS.md#rdp-and-vnc-session-tokens), and so is the logging of
 [other tokens](security/FOLLOW_UPS.md#other-tokens-in-addresses). Earlier versions of this
 report left out the findings of the v0.25 and v0.27 reviews. They are now in the
 [register](security/FOLLOW_UPS.md#findings-in-kayas-own-code).
 
-| Before v0.41.0 | Needed | Who |
+| Condition | Decision, 31 December 2026 | Next step |
 | --- | --- | --- |
-| Security risks | Decide on each numbered row, R1 to R13 and K1 to K6, in the [risk table](security/FOLLOW_UPS.md#risks-waiting-for-the-owner) | Owner |
-| Debian data | Approve the [recommended position](security/FOLLOW_UPS.md#position-for-v0410), D1 | Owner |
-| Other acceptance tests | Report a result for the [sections without one](#owner-acceptance), or approve the release without them | Owner |
-| Publication | Approve the merge to `main` and the release | Owner |
+| Security risks | R1 to R13 and K1 to K6 accepted for this release, with the controls and review dates in the [risk table](security/FOLLOW_UPS.md#risks-accepted-for-v0410) | Review on those dates, and again for v0.41.1 |
+| Debian data | D1, the [position](security/FOLLOW_UPS.md#position-for-v0410), accepted. Debian has not given permission | The owner sends the [question](security/FOLLOW_UPS.md#debian-security-data-licence) |
+| Other acceptance tests | Release approved, knowing that some [sections have no owner result](#owner-acceptance) | Record any later result |
+| Publication | Approved through [pull request 110](https://github.com/antybubbs/kaya/pull/110) | Repeat steps 1, 4 and 7 of [section A](release-acceptance.md#a-installation-and-upgrade) with the published release |
 
 **Accepted by the owner on 31 December 2026**
 
@@ -39,15 +39,16 @@ report left out the findings of the v0.25 and v0.27 reviews. They are now in the
 
 ## Owner acceptance
 
-Results that the owner reported on 31 December 2026, for the sections of the
+Live results that the owner reported on 31 December 2026, for the sections of the
 [checklist](release-acceptance.md#owner-checklist). The owner did not state the build or the individual
-steps, so only what was reported is recorded.
+steps, so only what was reported is recorded. The automated and simulated checks
+[below](#release-candidate-results-31-december-2026) do not count as owner tests.
 
 | Section | Result | Reported |
 | --- | --- | --- |
 | A. Installation and upgrade | Upgrade passed | The live DEV upgrade. A new installation, the rollback and steps 10 to 16 were not mentioned |
 | C. High Availability | Passed | A real node failed, service moved to Node 2, and later returned safely to the preferred node. A failure while Kaya is stopped (step 12) was not mentioned |
-| B, D, E, F, G, H, I, J | No result reported | |
+| B, D, E, F, G, H, I, J | No result reported | Automated tests cover parts of these areas, but nobody has reported a live test |
 
 ## Release candidate results, 31 December 2026
 
@@ -437,4 +438,4 @@ The DEV images and scripts were GitHub's own.
   keys, and export errors no longer show server paths. Export is refused where its file limits
   cannot be enforced.
 - **Tests:** hostile input tests added for every fix and for the application alerts.
-- **Remaining risk:** the [risk table](security/FOLLOW_UPS.md#risks-waiting-for-the-owner).
+- **Remaining risk:** the [risk table](security/FOLLOW_UPS.md#risks-accepted-for-v0410).

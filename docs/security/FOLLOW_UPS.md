@@ -3,11 +3,12 @@
 Open security items for v0.41.0. Reviewed 31 December 2026: no new fix is available for any of
 them, and one high finding was added, CVE-2026-159452 in `libsqlite3-0`.
 
-## Risks waiting for the owner
+## Risks accepted for v0.41.0
 
-These tables list the open security findings for v0.41.0. The owner has decided the first one,
-Pillow. The others are not accepted yet: the owner decides each numbered row, and a decision for
-an earlier release does not carry over. The recommendations are final proposals.
+These tables list the open security findings for v0.41.0. On 31 December 2026 the owner accepted
+each numbered row, R1 to R13, K1 to K6 and D1, for this release only. The acceptance depends on the
+controls and review dates shown. It does not carry over: review every row again for v0.41.1 or
+any later release. No alert was dismissed and no advisory suppressed.
 
 ### Deferred by the owner
 
@@ -15,25 +16,25 @@ an earlier release does not carry over. The recommendations are final proposals.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | CVE-2026-137940 | Pillow 13.0.0 | Medium | Not reachable. Kaya never loads `ImageMath` | Photos are limited to PNG, JPEG, GIF and WebP | None released. Merged for 13.1.0 | **Deferred to v0.41.1** by the owner on 31 December 2026. Not suppressed | Early January 2027. Check for 13.1.0 on 2 January, then weekly |
 
-### Findings that can be considered for acceptance
+### Accepted findings in bundled software and code scanning
 
 These have no fix that Kaya can install today.
 
-| No. | Reference | Component | Severity | Exposure in Kaya | Controls | Upstream fix | Recommended decision | Review |
+| No. | Reference | Component | Severity | Exposure in Kaya | Controls | Upstream fix | Decision, 31 December 2026 | Review |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| R1 | Unsupported base, no CVE list | Official `guacamole/guacd:1.6.0`, Alpine 3.18 | Unknown | **Reachable** from a hostile RDP or VNC host | No host port, unprivileged user, [isolated container](#guacd-160-on-alpine-318). Connect only to trusted hosts | No release. [Pull request 740](https://github.com/apache/guacamole-server/pull/740) is open | Accept with the trusted-hosts condition | Monthly, first on 29 January 2027, and at each guacd release |
-| R2 | No CVE: FFmpeg reads recordings | FFmpeg in Kaya's image | Not rated | **Reachable** through its WebM, VP8 and VP9 code. No known flaw there | Administrators only. [Isolated](#ffmpeg-isolation), and off when it cannot be | Not applicable | Accept | At each FFmpeg advisory for those formats |
-| R3 | CVE-2026-146838 | `libc6` in the Kaya, Agent and PostgreSQL images | High | No known route. Less certain than the others, because every program uses this library | Read-only Kaya container, no privileges | None from Debian | Accept | 29 January 2027 |
-| R4 | CVE-2026-115490, CVE-2026-116375 | `libmbedcrypto16` in Kaya's image | Critical | Not reachable. FFmpeg's streaming support is blocked | FFmpeg isolation | None from Debian | Accept | 29 January 2027 |
-| R5 | CVE-2026-60002 | `openssh-client` in Kaya's image | Critical | Not reachable. Kaya runs only `ssh-keyscan`, not `ssh` | Sessions use another library | None from Debian | Accept | 29 January 2027 |
-| R6 | CVE-2026-6653 | `libxml2` in the Kaya and PostgreSQL images | Critical | Not reachable. Kaya parses no XML and uses no XML features of PostgreSQL | FFmpeg isolation. PostgreSQL has no host port | None from Debian | Accept | 29 January 2027 |
-| R7 | [47 other CVEs](#high-cves-by-package) | Debian packages in Kaya's image | High | No known route | Read-only container, unprivileged user, no new privileges | None from Debian | Accept as a group | 29 January 2027 |
-| R8 | [16 other CVEs](#high-cves-by-package) | Debian packages in the Docker Agent image | High | No known route | None are in the Agent's own code | None from Debian | Accept as a group | 29 January 2027 |
-| R9 | CVE-2025-68121 and [29 more](#high-cves-by-package) | `gosu` in `postgres:16.16` | 1 critical, 29 high | Not reachable. `gosu` only switches user at start | PostgreSQL has no host port | Fixed in Go, but no official image has it | Accept. Install the next official 16.x image after testing | 29 January 2027, and at each 16.x image |
-| R10 | [26 other CVEs](#high-cves-by-package) | Debian packages in `postgres:16.16` | High | Not through Kaya | PostgreSQL has no host port and needs a password | None from Debian | Accept as a group | 29 January 2027 |
-| R11 | CodeQL 68, 69, 80, 81, 82, 83 | Developer script, release workflow, runbook editor | High | False positives | [Evidence for each](../release-audit.md#codeql-alerts) | Not applicable | Agree to dismiss them in GitHub as false positives | When the code changes |
-| R12 | CodeQL 2, 3, 4, 6, 24, 25, 26, 31, 34, 39, 40, 41, 60, 66, 73, 76, 77 | Redirects inside Kaya | Medium | False positives. Every redirect starts with a fixed Kaya path | [Evidence for each](../release-audit.md#codeql-alerts), with tests | Not applicable | The same | When the code changes |
-| R13 | CodeQL 74 | High Availability helper listens on all addresses | Medium | Intended. DHCP needs it | Tied to one interface, and closes after the check | Not applicable | Dismiss in GitHub as intended | When the code changes |
+| R1 | Unsupported base, no CVE list | Official `guacamole/guacd:1.6.0`, Alpine 3.18 | Unknown | **Reachable** from a hostile RDP or VNC host | No host port, unprivileged user, [isolated container](#guacd-160-on-alpine-318). Connect only to trusted hosts | No release. [Pull request 740](https://github.com/apache/guacamole-server/pull/740) is open | Accepted with the trusted-hosts condition | Monthly, first on 29 January 2027, and at each guacd release |
+| R2 | No CVE: FFmpeg reads recordings | FFmpeg in Kaya's image | Not rated | **Reachable** through its WebM, VP8 and VP9 code. No known flaw there | Administrators only. [Isolated](#ffmpeg-isolation), and off when it cannot be | Not applicable | Accepted | At each FFmpeg advisory for those formats |
+| R3 | CVE-2026-146838 | `libc6` in the Kaya, Agent and PostgreSQL images | High | No known route. Less certain than the others, because every program uses this library | Read-only Kaya container, no privileges | None from Debian | Accepted | 29 January 2027 |
+| R4 | CVE-2026-115490, CVE-2026-116375 | `libmbedcrypto16` in Kaya's image | Critical | Not reachable. FFmpeg's streaming support is blocked | FFmpeg isolation | None from Debian | Accepted | 29 January 2027 |
+| R5 | CVE-2026-60002 | `openssh-client` in Kaya's image | Critical | Not reachable. Kaya runs only `ssh-keyscan`, not `ssh` | Sessions use another library | None from Debian | Accepted | 29 January 2027 |
+| R6 | CVE-2026-6653 | `libxml2` in the Kaya and PostgreSQL images | Critical | Not reachable. Kaya parses no XML and uses no XML features of PostgreSQL | FFmpeg isolation. PostgreSQL has no host port | None from Debian | Accepted | 29 January 2027 |
+| R7 | [47 other CVEs](#high-cves-by-package) | Debian packages in Kaya's image | High | No known route | Read-only container, unprivileged user, no new privileges | None from Debian | Accepted as a group | 29 January 2027 |
+| R8 | [16 other CVEs](#high-cves-by-package) | Debian packages in the Docker Agent image | High | No known route | None are in the Agent's own code | None from Debian | Accepted as a group | 29 January 2027 |
+| R9 | CVE-2025-68121 and [29 more](#high-cves-by-package) | `gosu` in `postgres:16.16` | 1 critical, 29 high | Not reachable. `gosu` only switches user at start | PostgreSQL has no host port | Fixed in Go, but no official image has it | Accepted. Install the next official 16.x image after testing | 29 January 2027, and at each 16.x image |
+| R10 | [26 other CVEs](#high-cves-by-package) | Debian packages in `postgres:16.16` | High | Not through Kaya | PostgreSQL has no host port and needs a password | None from Debian | Accepted as a group | 29 January 2027 |
+| R11 | CodeQL 68, 69, 80, 81, 82, 83 | Developer script, release workflow, runbook editor | High | False positives | [Evidence for each](../release-audit.md#codeql-alerts) | Not applicable | Accepted as false positives. The alerts stay open in GitHub | When the code changes |
+| R12 | CodeQL 2, 3, 4, 6, 24, 25, 26, 31, 34, 39, 40, 41, 60, 66, 73, 76, 77 | Redirects inside Kaya | Medium | False positives. Every redirect starts with a fixed Kaya path | [Evidence for each](../release-audit.md#codeql-alerts), with tests | Not applicable | Accepted as false positives. The alerts stay open in GitHub | When the code changes |
+| R13 | CodeQL 74 | High Availability helper listens on all addresses | Medium | Intended. DHCP needs it | Tied to one interface, and closes after the check | Not applicable | Accepted as intended. The alert stays open in GitHub | When the code changes |
 
 "Reachable" and "not reachable" describe Kaya's code on 29 December 2026. The scans also
 list medium, low and unrated CVEs: 489 in Kaya's image (including Pillow's), 127 in the Agent's and 218 in
@@ -48,14 +49,14 @@ Two earlier reviews, the [v0.25 audit](INITIAL_SECURITY_AUDIT.md) and the
 [v0.27 register](../../security-review/FINDINGS_REGISTER.md), still show findings as open. Each
 one was compared with the code on 31 December 2026. These remain:
 
-| No. | Reference | Severity | What remains | Controls | Recommended decision |
+| No. | Reference | Severity | What remains | Controls | Decision, 31 December 2026 |
 | --- | --- | --- | --- | --- | --- |
-| K1 | [KAYA-RDP-001](#rdp-and-vnc-session-tokens) | High when recorded. Now limited | The address of an RDP or VNC session contains the remote user name and password, encrypted with Kaya's key. Your own reverse proxy can log that address | Kaya's logs no longer contain it. It works only for the same signed-in user and host, by default for 10 minutes. Reading the password needs Kaya's encryption key | Accept for v0.41.0. Replace the token with a one-time reference afterwards |
-| K2 | KAYA-HA-001 | High when recorded. Now limited | While a node gives up DHCP, for up to 60 seconds, its next role change waits | The original delays and checks on becoming active are gone. A node never turns DHCP on by itself. The owner's cluster passed a real node failure on 31 December 2026 | Accept |
-| K3 | KAYA-SEC-005 | Medium | Requests to Pi-hole follow redirects and have no size limit | Only administrators set the address. Requests time out | Accept, and correct after v0.41.0 |
-| K4 | KAYA-SEC-008 | Medium | Remote hosts, assets and licences have no permissions of their own. Access depends on role and module | Module permissions. Secret Vault and Secure Send check each item | Accept as the design. Give accounts only to people you trust |
-| K5 | KAYA-SEC-009 | Medium | The encryption key is stored in the same data folder as Kaya's files | The database is in a separate volume. Upgrade backups are private | Accept. Keep backups private |
-| K6 | KAYA-SEC-013, 014 | Low | Pages allow inline styles. Some error messages from Pi-hole and Docker hosts are shown as received | Scripts are limited to Kaya's own | Accept |
+| K1 | [KAYA-RDP-001](#rdp-and-vnc-session-tokens) | High when recorded. Now limited | The address of an RDP or VNC session contains the remote user name and password, encrypted with Kaya's key. Your own reverse proxy can log that address | Kaya's logs no longer contain it. It works only for the same signed-in user and host, by default for 10 minutes. Reading the password needs Kaya's encryption key | Accepted for v0.41.0. Replace the token with a one-time reference afterwards |
+| K2 | KAYA-HA-001 | High when recorded. Now limited | While a node gives up DHCP, for up to 60 seconds, its next role change waits | The original delays and checks on becoming active are gone. A node never turns DHCP on by itself. The owner's cluster passed a real node failure on 31 December 2026 | Accepted |
+| K3 | KAYA-SEC-005 | Medium | Requests to Pi-hole follow redirects and have no size limit | Only administrators set the address. Requests time out | Accepted, and correct after v0.41.0 |
+| K4 | KAYA-SEC-008 | Medium | Remote hosts, assets and licences have no permissions of their own. Access depends on role and module | Module permissions. Secret Vault and Secure Send check each item | Accepted as the design. Give accounts only to people you trust |
+| K5 | KAYA-SEC-009 | Medium | The encryption key is stored in the same data folder as Kaya's files | The database is in a separate volume. Upgrade backups are private | Accepted. Keep backups private |
+| K6 | KAYA-SEC-013, 014 | Low | Pages allow inline styles. Some error messages from Pi-hole and Docker hosts are shown as received | Scripts are limited to Kaya's own | Accepted |
 
 Closed by later work: KAYA-BG-001, KAYA-DB-001, and KAYA-SEC-001 to 004, 006, 007, 010, 011, 012
 and 016.
@@ -88,10 +89,10 @@ or restore an old backup. Debian calls it a minor issue and has no fix for Debia
 
 ### Other decisions
 
-| Item | Needed | Blocks the release? |
+| Item | Decision by the owner, 31 December 2026 | Next step |
 | --- | --- | --- |
-| [Owner acceptance tests](../release-audit.md#owner-acceptance) that have no recorded result | The owner reports a result, or approves the release without them | Yes |
-| D1: [Debian security data](#debian-security-data-licence) has no stated licence | Accept the recommended position | Yes |
+| [Owner acceptance tests](../release-audit.md#owner-acceptance) that have no recorded result | Release approved without them | Record any later result |
+| D1: [Debian security data](#debian-security-data-licence) has no stated licence | [Position](#position-for-v0410) accepted. Debian has not given permission | Send the question to Debian |
 
 ## Release security evidence (NOT MET / DEFERRED)
 
@@ -363,7 +364,8 @@ See [Sources and licences](../modules/vulnerability-intelligence.md#sources-and-
   and signed release files were replaced with invented data in the same formats. Earlier
   commits still contain the excerpts.
 
-**Status:** waiting for the owner's approval of the [position below](#position-for-v0410). The owner can send this
+**Status:** the owner accepted the [position below](#position-for-v0410) on 31 December 2026. Debian has not been
+asked yet, and has not given permission. The owner sends this
 to `debian-legal@lists.debian.org`, with a copy to `team@security.debian.org`. The first
 is a public list.
 
@@ -401,7 +403,7 @@ guidance.
 
 ### Position for v0.41.0
 
-**Recommended: release without waiting for Debian's answer.** This is a practical judgement, not
+**Accepted by the owner: release without waiting for Debian's answer.** This is a practical judgement, not
 legal advice.
 
 - **Kaya does not distribute the data.** Each installation downloads it from Debian's public
@@ -428,8 +430,8 @@ be exploited: the address is a fixed Kaya path, and the host number from the req
 whole number. The redirects now use the number of the stored host, as Kaya's other
 redirects do, and a test covers them. GitHub closes the alerts when it scans the fix.
 
-**Status:** nothing was suppressed or dismissed. The owner decides whether to dismiss the
-remaining ones in GitHub.
+**Status:** nothing was suppressed or dismissed. On 31 December 2026 the owner accepted the remaining
+ones for v0.41.0 and asked that they stay open in GitHub.
 
 ## Performance capture, after v0.41.0
 
