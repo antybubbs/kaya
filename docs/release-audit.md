@@ -4,7 +4,7 @@ Reviewed 31 December 2026. The last public release is v0.40.1.
 
 | | |
 | --- | --- |
-| Candidate | `b1f68ff` on `dev`. Later commits may change documentation only, or the checks must be repeated |
+| Candidate | `b1f68ff` on `dev`. Later commits change only documents and remove unused files and duplicate tests |
 | DEV image | `ghcr.io/antybubbs/kaya:dev-b1f68ff2ca52`, digest `sha256:25ee0217c52a8ba4da607c23fbdc42af11886329a0e3bffe9036bc49b4c1e18e` |
 | Proposed version | v0.41.0, starting with v0.41.0-rc.1. Neither is approved for publication |
 
@@ -291,8 +291,10 @@ still contains them.
 
 - The 27 `review-switch/` screenshots were archived outside the repository and checked by
   checksum before removal.
-- No test, fixture, migration, guide or recovery tool was removed. Tests with identical
-  content were kept.
+- No test, fixture, migration, guide or recovery tool was removed at that time.
+- On 31 December 2026 another 11 unused files were removed: nine old one-off scripts, a key
+  generator that nothing used and an editor file. Two tests were removed because each had an
+  identical twin. The guacd certificate probe and the Security Centre browser check were kept.
 - `IBMPlexSans-Regular.woff2` was kept, because a Secure Send test names it.
 
 - `remote_manager_settings.html` was removed after these checks. No page showed it, and its
