@@ -118,7 +118,7 @@ services:
       - kaya_postgres_data:/var/lib/postgresql/data:ro
 
   postgres:
-    image: ${KAYA_POSTGRES_IMAGE:-postgres:16.16}
+    image: ${KAYA_POSTGRES_IMAGE:-postgres:19.0}
     restart: unless-stopped
     environment:
       POSTGRES_DB: kaya
