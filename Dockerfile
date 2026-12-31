@@ -1,4 +1,4 @@
-FROM node:24-trixie-slim AS node-dependencies
+FROM node:26-trixie-slim AS node-dependencies
 
 WORKDIR /build
 
