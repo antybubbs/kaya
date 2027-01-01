@@ -1,10 +1,10 @@
 """Bounded, read-only composition and atomic adoption of discovered devices."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import ipaddress
 
-from sqlalchemy import func, or_, text, true
+from sqlalchemy import and_, false, func, or_, text, true
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, joinedload
 
@@ -16,6 +16,7 @@ from app.models.models import (
     DNSRecognisedDevice,
     HardwareAsset,
     IPAddress,
+    NetworkScanObservation,
     TrafficDiscoveryObservation,
     TrafficSource,
     VLAN,
@@ -38,9 +39,16 @@ from app.services.asset_identity import (
     superseded_dhcp_assignments,
 )
 from app.services.asset_tags import allocate_asset_tag
+from app.services.network_scan import HOSTNAME_SETTING, STALE_DAYS, observation_rows
+from app.services.site_settings import get_site_setting
 
 MAX_CANDIDATES = 5000
 MAX_SOURCE_ROWS = 5000
+SCAN_SOURCE = "Network Scan"
+SCAN_REVIEW_ONLY = (
+    "A scan only shows that an address replied, not which device uses it, so this result can't be adopted. "
+    "Add the asset yourself if you know which device it is."
+)
 MISSING_IDENTIFIER_REQUIRED = (
     "No MAC address or DHCP client identifier was reported. "
     "Confirm that you want to continue without a stable hardware identifier."
@@ -276,8 +284,57 @@ def _candidate(store: dict[str, dict], key: str, *, kind: str, name: str | None,
     return row
 
 
-def compose_discovered_devices(db: Session, *, query: str = "", source: str = "", state: str = "", page: int = 1, page_size: int = 50) -> dict:
-    """Compose source-owned observations without creating a competing identity store."""
+def _scan_query(db: Session, query: str, source: str, state: str):
+    """Scan results that can match the filters. Filtering before the limit means that a search reaches old results too."""
+    seen = NetworkScanObservation
+    found = db.query(seen).filter(seen.dismissed_at.isnot(None) if state == "dismissed" else seen.dismissed_at.is_(None))
+    if (source and source != SCAN_SOURCE) or state == "adopted":
+        return found.filter(false())
+    if state in {"review", "managed", "no_reply"}:
+        current = and_(seen.last_result == "responded", seen.last_seen_at >= datetime.utcnow() - timedelta(days=STALE_DAYS))
+        found = found.filter(~current if state == "no_reply" else current)
+    if query and query not in f"unknown device {SCAN_SOURCE.casefold()}":
+        # The names are checked again afterwards, because they are shown only when the setting is on.
+        found = found.filter(or_(seen.address.contains(query, autoescape=True), func.lower(seen.hostname).contains(query, autoescape=True)))
+    return found
+
+
+def _scan_candidates(db: Session, observations: list[NetworkScanObservation]) -> list[dict]:
+    """Network Scan results as review-only rows, ordered by VLAN and address.
+
+    An address that replied identifies no device. So these rows carry no MAC
+    address, lease or asset, and never take part in matching or adoption.
+    """
+    now, show_names = datetime.utcnow(), get_site_setting(db, HOSTNAME_SETTING) == "1"
+    by_vlan: dict[int, list[NetworkScanObservation]] = {}
+    for observation in observations:
+        by_vlan.setdefault(observation.vlan_id, []).append(observation)
+    items = []
+    for vlan in db.query(VLAN).filter(VLAN.id.in_(by_vlan or {-1})).order_by(VLAN.name.asc(), VLAN.id.asc()).all():
+        for row in observation_rows(db, vlan, sorted(by_vlan[vlan.id], key=lambda item: item.address_number), now):
+            seen = row["observation"]
+            item = _candidate({}, _candidate_key("scan", seen.id), kind="scan", name=(seen.hostname if show_names else None) or "Unknown device", ip=seen.address, first=seen.first_seen_at, last=seen.last_seen_at)
+            item.update(sources=[SCAN_SOURCE], vlan_context=[vlan.name], vlan_id=vlan.id, scan=row)
+            if seen.dismissed_at:
+                item["review_state"] = "dismissed"
+            elif seen.last_seen_at < now - timedelta(days=STALE_DAYS):
+                item["review_state"] = "stale"
+                item["stale_reason"] = f"This address hasn't replied for more than {STALE_DAYS} days." if seen.last_result != "responded" else f"Kaya hasn't checked this address for more than {STALE_DAYS} days."
+            elif seen.last_result != "responded":
+                item["review_state"] = "no_reply"
+                item["stale_reason"] = "This address didn't reply when Kaya last checked it."
+            elif row["managed"]:
+                item["review_state"] = "managed"
+            items.append(item)
+    return items
+
+
+def compose_discovered_devices(db: Session, *, query: str = "", source: str = "", state: str = "", page: int = 1, page_size: int = 50, include_scans: bool = False) -> dict:
+    """Compose source-owned observations without creating a competing identity store.
+
+    ``include_scans`` adds Network Scan results. Pass it only for someone who
+    may open VLAN/IP Manager.
+    """
     page_size = max(1, min(int(page_size), MAX_CANDIDATES))
     page = max(1, int(page))
     candidates: dict[str, dict] = {}
@@ -464,24 +521,41 @@ def compose_discovered_devices(db: Session, *, query: str = "", source: str = ""
             item["historical_assignments"] = [row for row in item["historical_assignments"] if not ((row["asset_id"], row["started_at"], row["ended_at"]) in seen or seen.add((row["asset_id"], row["started_at"], row["ended_at"])))]
 
     clean_query = query.strip().casefold()[:120]
-    rows = list(candidates.values())
+    scans, scans_left_out, any_scans = [], 0, False
+    if include_scans:
+        any_scans = db.query(NetworkScanObservation.id).first() is not None
+        matching = _scan_query(db, clean_query, source, state)
+        # Newest first, so that a limit leaves out the oldest results.
+        scans = _scan_candidates(db, matching.order_by(NetworkScanObservation.last_seen_at.desc(), NetworkScanObservation.id.desc()).limit(MAX_SOURCE_ROWS).all())
+        if len(scans) == MAX_SOURCE_ROWS:
+            scans_left_out = matching.count() - MAX_SOURCE_ROWS
+    rows = [*candidates.values(), *scans]
     if clean_query:
         rows = [row for row in rows if clean_query in " ".join([row["name"], *row["ip_addresses"], *row["mac_addresses"], *row["sources"]]).casefold()]
     if source:
         rows = [row for row in rows if source in row["sources"]]
-    if state in {"review", "dismissed", "adopted"}:
-        rows = [row for row in rows if ("adopted" if row["asset_id"] else row["review_state"]) == state]
-    rows.sort(key=lambda row: (row["last_seen_at"] or "", row["name"].casefold()), reverse=True)
+    if state in {"review", "dismissed", "adopted", "managed", "no_reply"}:
+        states = {"no_reply", "stale"} if state == "no_reply" else {state}
+        rows = [row for row in rows if ("adopted" if row["asset_id"] else row["review_state"]) in states]
+    # Devices with evidence come first. One scan can return hundreds of addresses, which would bury them.
+    devices = sorted((row for row in rows if row["kind"] != "scan"), key=lambda row: (row["last_seen_at"] or "", row["name"].casefold()), reverse=True)
+    rows = devices + [row for row in rows if row["kind"] == "scan"]
     total = len(rows)
     pages = max(1, (total + page_size - 1) // page_size)
     page = min(page, pages)
     selected = rows[(page - 1) * page_size: page * page_size]
-    return {"rows": selected, "total": total, "page": page, "page_size": page_size, "pages": pages, "sources": sorted({source for row in candidates.values() for source in row["sources"]})}
+    return {"rows": selected, "total": total, "page": page, "page_size": page_size, "pages": pages, "sources": sorted({source for row in candidates.values() for source in row["sources"]} | ({SCAN_SOURCE} if any_scans else set())), "found_any": bool(candidates) or any_scans, "scans_left_out": scans_left_out}
 
 
-def get_discovered_device(db: Session, candidate_id: str) -> dict | None:
+def get_discovered_device(db: Session, candidate_id: str, *, include_scans: bool = False) -> dict | None:
     """Resolve a candidate through its explicit source namespace."""
     clean_id = candidate_id.strip()
+    if clean_id.startswith("scan:"):
+        raw_id = clean_id[5:]
+        if not include_scans or not raw_id.isdecimal() or not 0 < int(raw_id) <= 2_147_483_647:
+            return None
+        observation = db.get(NetworkScanObservation, int(raw_id))
+        return next(iter(_scan_candidates(db, [observation])), None) if observation else None
     if clean_id.startswith("dhcp:"):
         raw_id = clean_id[5:]
         if not raw_id.isdigit() or int(raw_id) <= 0:
@@ -546,6 +620,7 @@ def possible_existing_assets(db: Session, candidate: dict) -> list[HardwareAsset
             AssetNetworkAssignment.address.in_(candidate.get("ip_addresses") or [""]),
             AssetNetworkAssignment.status == "confirmed",
             AssetNetworkAssignment.ended_at.is_(None),
+            _in_network(candidate.get("vlan_id")),
         ).limit(20).all()
     }
     return db.query(HardwareAsset).filter(
@@ -669,6 +744,8 @@ def adopt_discovered_device(db: Session, user, candidate: dict, *, asset_id: int
         raise PermissionError("Administrator access is required.")
     if not candidate or candidate.get("review_state") == "dismissed":
         raise ValueError("This discovery is not available for adoption.")
+    if candidate.get("kind") == "scan":
+        raise ValueError(SCAN_REVIEW_ONLY)
     if candidate.get("asset_id"):
         raise ValueError("This discovery is already associated with an asset.")
     unidentified = lacks_hardware_identifier(candidate)

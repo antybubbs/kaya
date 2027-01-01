@@ -1,0 +1,34 @@
+{# A Network Scan result in Asset Manager. Review only: it has no adoption form. #}
+{% set seen = scan.observation %}
+{% set record = scan.managed or scan.elsewhere %}
+{% set can_edit = user.role in ['admin', 'editor'] %}
+<section class="module-header"><div class="module-heading"><a class="muted" href="/infrastructure/asset-manager/discovered">← Discovered Devices</a><h1>{{ candidate.name if candidate.name != 'Unknown device' else seen.address }}</h1><p class="muted">Found by Network Scan. This is an address that replied, not an identified device.</p></div></section>
+<section class="two-column-layout" data-scan-review="{{ candidate.review_state }}">
+  <article class="panel">
+    <h2>What the scan saw</h2>
+    {% if candidate.review_state == 'dismissed' %}<p class="alert warning">This result was dismissed in Network Scan.</p>{% elif candidate.stale_reason %}<p class="alert warning">{{ candidate.stale_reason }} That doesn't mean that the address is free or that the device has gone.</p>{% endif %}
+    <dl class="detail-list">
+      <dt>IP address</dt><dd>{{ seen.address }}</dd>
+      <dt>VLAN</dt><dd>{{ candidate.vlan_context|join(', ') }}</dd>
+      <dt>MAC address</dt><dd>Not available from a scan</dd>
+      <dt>Found by</dt><dd>{{ scan.method }}</dd>
+      <dt>Last check</dt><dd>{{ scan.result }}, {{ local_time(seen.last_checked_at, 'minute') }}</dd>
+      <dt>First seen</dt><dd>{{ local_time(seen.first_seen_at, 'minute') }}</dd>
+      <dt>Last seen</dt><dd>{{ local_time(seen.last_seen_at, 'minute') }}</dd>
+      {% if scan.dhcp_range %}<dt>DHCP range</dt><dd>{{ scan.dhcp_range.name }}. Another device may use this address later.</dd>{% endif %}
+      <dt>Managed IP record</dt><dd data-scan-record="{{ scan.state }}">{% if scan.managed %}{{ scan.managed.name or scan.managed.address }}{% elif scan.elsewhere %}{% if scan.elsewhere.vlan %}This address is recorded in {{ scan.elsewhere.vlan.name }}{% else %}A record with this address has no VLAN{% endif %}{% else %}None in this VLAN{% endif %}</dd>
+    </dl>
+  </article>
+  <article class="panel grid content-start gap-4">
+    <h2>What you can do</h2>
+    {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+    <p class="muted">Kaya can't tell which device replied, so a scan result can't be adopted or linked to an asset. Nothing here changes your IP records or assets.</p>
+    {% if possible_assets %}<p class="alert warning" data-possible-assets><span>These assets use the same name or address: {% for asset in possible_assets %}<a href="/infrastructure/asset-manager/{{ asset.id }}">{{ asset.name }}{% if asset.asset_tag %} ({{ asset.asset_tag }}){% endif %}</a>{% if not loop.last %}, {% endif %}{% endfor %}. That doesn't prove that it is the same device. Check them before you add another asset.</span></p>{% endif %}
+    <div class="flex flex-wrap gap-2">
+      {% if record %}<a class="button" href="/networking/vlan-ip-manager/{{ record.id }}">View managed IP record</a>{% elif can_edit %}<a class="button" href="/networking/vlan-ip-manager/new?scan_observation_id={{ seen.id }}">Create managed IP record</a>{% endif %}
+      {% if can_edit %}<a class="button secondary" href="/infrastructure/asset-manager/new">Add an asset yourself</a>{% endif %}
+      <a class="button secondary" href="/networking/vlan-ip-manager/network-scan?vlan_id={{ candidate.vlan_id }}{% if candidate.review_state == 'dismissed' %}&amp;view=dismissed{% endif %}">Open Network Scan</a>
+    </div>
+    {% if can_edit %}<p class="muted">Creating a record or an asset opens the usual form. Nothing is saved until you save it.</p>{% else %}<p class="muted">An editor or administrator can add records and assets.</p>{% endif %}
+  </article>
+</section>

@@ -30,6 +30,10 @@ there it can reach devices through the router, but it can't see their MAC addres
   `network_scan_observations` and `network_scan_schedules`. Records are created only by a person, through the ordinary form.
 - **No identity claims.** An observation says that an address replied. It isn't used to identify,
   link or adopt a device, and no reply never means that an address is free.
+- **Asset Manager reads the same observations** and lists them under Discovered Devices for review only.
+  It stores no copy, never merges them with another source, and refuses to adopt them. They appear only
+  for people with VLAN/IP Manager access. Any code that reads the list must ask for scans explicitly, so a
+  new caller can't show them by accident.
 - **Scope is checked again** about every two seconds while scanning, and under a lock before saving. If
   the VLAN changed, nothing is saved. Changing a subnet turns scanning off and removes its
   observations.
@@ -57,7 +61,7 @@ there it can reach devices through the router, but it can't see their MAC addres
 - A new installation can find active addresses without Pi-hole. Pi-hole still adds MAC
   addresses, leases and host names, and its automation is unchanged.
 - Results depend on routing and firewalls. A firewall can hide a device, or answer for it.
-- Later phases must keep the write restriction, and must keep scan results review-only in Asset
+- Later work must keep the write restriction, and must keep scan results review-only in Asset
   Manager while there is no stable identity evidence.
 
 ## Security and privacy impact
@@ -66,7 +70,7 @@ This adds outbound traffic to private networks that an administrator chooses. Th
 prevent its use as a general port scanner. Starting and cancelling a scan, changing its settings or
 schedule, and dismissing or deleting results are audited. An automatic scan is recorded in the scan
 history, and the audit log shows who set up its schedule. Results show which private addresses are
-active, and are visible only to people with VLAN/IP Manager access. Host names from the network are
+active, and are visible only to people with VLAN/IP Manager access, in Asset Manager too. Host names from the network are
 untrusted: only ordinary host name characters are kept, and they are escaped when shown.
 
 ## Compatibility and migration
@@ -77,6 +81,6 @@ and turn scanning on for no VLAN. `docker-compose.yml` and the container's privi
 
 ## References
 
-- `app/services/network_scan.py`, `app/services/network_scan_probe.py`, `app/routers/network_scan.py`
+- `app/services/network_scan.py`, `app/services/network_scan_probe.py`, `app/routers/network_scan.py`, `app/services/asset_discovery.py`
 - [VLAN/IP Manager guide](../../docs/guides/vlan-ip-manager.md#network-scan)
 - [Module architecture: data ownership](../architecture/MODULE_ARCHITECTURE.md#data-ownership)

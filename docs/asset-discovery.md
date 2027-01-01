@@ -16,8 +16,7 @@ at most the current observed managed-IP assignment in one transaction, and recor
 redacted audit event. Conflicts abort the transaction. Adoption never causes historical
 traffic reattribution or monitoring opt-in.
 
-Native Network Scan observations aren't part of this view. They show address activity and hold no
-stable identity evidence. See [ADR-0007](../Kaya_Engineering_Standards/adr/ADR-0007-native-network-scan.md).
+Network Scan results are also listed, for [review only](#network-scan-results).
 
 ## Matching a managed IP record
 
@@ -105,6 +104,35 @@ It shows both sides, the asset that owns the record's MAC address and the active
 second interface that is confirmed for the asset isn't reported, and neither are closed links or old
 leases. A managed static link whose record changed is still reported as **Assignment no longer
 matches its origin**. None of these checks changes anything.
+
+## Network Scan results
+
+A scan shows that an address replied. It can't show which device replied, so a result is never
+identity evidence. Asset Manager lists the results that Network Scan already keeps, and stores
+no copy of them. See [ADR-0007](../Kaya_Engineering_Standards/adr/ADR-0007-native-network-scan.md).
+
+- **Separate rows:** each result has its own row with the source **Network Scan**, after the devices
+  from other sources. It is never merged with a DNS, DHCP or Network Traffic observation, even for the same
+  address or name.
+- **Review only:** a result has no MAC address, lease or asset, and the server refuses to adopt it.
+  **Continue without a stable hardware identifier** doesn't apply, because that confirms a device that a
+  source reported. To record the device, add an asset yourself.
+- **Managed records** are compared by VLAN and address, exactly as on the Network Scan page. A result
+  never changes or links one.
+- **Assets** with the same name, or the same address in that network, are shown as hints only.
+- **Access:** results appear only for people who can open VLAN/IP Manager. For anyone else, they aren't
+  listed, and opening one directly gives "not found".
+
+| State | Meaning |
+|---|---|
+| Review | Replied at its last check, within 7 days, and has no managed record in that VLAN |
+| Managed IP | The same, with a managed record in that VLAN |
+| No reply | Didn't reply at its last check |
+| Stale | Last seen more than 7 days ago, whether or not Kaya has checked it since |
+| Dismissed | Dismissed in Network Scan, which is also where it can be put back. Listed only with the **Dismissed** filter |
+
+The list shows at most the 5,000 most recently seen results that match the filters, and says how many it
+leaves out. Filters are applied first, so searching for an address also finds older results.
 
 ## Adopting without a hardware identifier
 

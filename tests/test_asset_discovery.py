@@ -388,7 +388,7 @@ def test_adoption_audit_failure_is_returned_as_controlled_service_error(monkeypa
     request = SimpleNamespace()
 
     monkeypatch.setattr(hardware_assets, "validate_csrf_token", lambda *_args: None)
-    monkeypatch.setattr(hardware_assets, "get_discovered_device", lambda *_args: candidate)
+    monkeypatch.setattr(hardware_assets, "get_discovered_device", lambda *_args, **_values: candidate)
     monkeypatch.setattr(hardware_assets, "list_values", lambda *_args: {"category": []})
     monkeypatch.setattr(
         hardware_assets,
@@ -429,7 +429,7 @@ def test_adoption_conflict_returns_review_page_with_submitted_values(monkeypatch
     rendered = {}
 
     monkeypatch.setattr(hardware_assets, "validate_csrf_token", lambda *_args: None)
-    monkeypatch.setattr(hardware_assets, "get_discovered_device", lambda *_args: candidate)
+    monkeypatch.setattr(hardware_assets, "get_discovered_device", lambda *_args, **_values: candidate)
     monkeypatch.setattr(hardware_assets, "list_values", lambda *_args: {"category": ["Media"]})
     monkeypatch.setattr(hardware_assets, "csrf_context", lambda *_args: {"csrf_token": "synthetic-csrf"})
     monkeypatch.setattr(

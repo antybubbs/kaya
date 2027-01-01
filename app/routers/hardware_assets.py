@@ -371,11 +371,22 @@ def list_assets(request: Request, q: str = Query("", max_length=200), category: 
 
 @router.get("/discovered")
 def list_discovered_devices(request: Request, q: str = Query("", max_length=120), source: str = Query("", max_length=120), state: str = Query("", max_length=20), page: int = Query(1, ge=1, le=10000), db: Session = Depends(get_db), user=Depends(require_user)):
-    result = compose_discovered_devices(db, query=q, source=source, state=state, page=page, page_size=50)
-    return templates.TemplateResponse(request, "hardware_discovered_devices.html", {"user": user, "result": result, "q": q.strip(), "source": source.strip(), "state": state.strip(), **csrf_context(request)})
+    can_vlan = has_module_access(db, user, "vlan_ip_manager")
+    result = compose_discovered_devices(db, query=q, source=source, state=state, page=page, page_size=50, include_scans=can_vlan)
+    return templates.TemplateResponse(request, "hardware_discovered_devices.html", {"user": user, "result": result, "can_vlan": can_vlan, "q": q.strip(), "source": source.strip(), "state": state.strip(), **csrf_context(request)})
+
+
+def _reviewable_device(db: Session, candidate_id: str, user) -> dict:
+    """The discovery, when it exists and this person may see its source."""
+    candidate = get_discovered_device(db, candidate_id.strip(), include_scans=has_module_access(db, user, "vlan_ip_manager"))
+    if not candidate:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Discovered device not found")
+    return candidate
 
 
 def _adoption_review_context(db: Session, candidate: dict, user) -> dict:
+    if candidate["kind"] == "scan":
+        return {"candidate": candidate, "scan": candidate["scan"], "possible_assets": possible_existing_assets(db, candidate)}
     assets = db.query(HardwareAsset).order_by(HardwareAsset.name.asc()).limit(500).all()
     match = managed_ip_match(db, candidate)
     previous_id = candidate.get("historical_asset_id") if candidate.get("late_identifier") else match["same_asset_id"]
@@ -397,16 +408,12 @@ def _adoption_review_context(db: Session, candidate: dict, user) -> dict:
 
 @router.get("/discovered/review")
 def review_discovered_device(request: Request, candidate_id: str = Query(..., min_length=3, max_length=255), db: Session = Depends(get_db), user=Depends(require_user)):
-    candidate = get_discovered_device(db, candidate_id.strip())
-    if not candidate:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Discovered device not found")
+    candidate = _reviewable_device(db, candidate_id, user)
     return templates.TemplateResponse(request, "hardware_discovered_device_review.html", {"user": user, **_adoption_review_context(db, candidate, user), **csrf_context(request)})
 
 
 def _adoption_review_response(request: Request, candidate_id: str, db: Session, user, *, error: str, asset_id: int | None, new_name: str, category: str, status_code: int):
-    candidate = get_discovered_device(db, candidate_id.strip())
-    if not candidate:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Discovered device not found")
+    candidate = _reviewable_device(db, candidate_id, user)
     return templates.TemplateResponse(
         request,
         "hardware_discovered_device_review.html",
@@ -426,9 +433,7 @@ def _adoption_review_response(request: Request, candidate_id: str, db: Session, 
 @router.post("/discovered/adopt")
 def adopt_discovered_device_route(request: Request, candidate_id: str = Form(..., max_length=255), asset_id: int | None = Form(None), new_name: str = Form("", max_length=255), category: str = Form("", max_length=120), confirm_missing_identifier: str = Form("", max_length=5), managed_match: str = Form("", max_length=200), csrf_token: str = Form(...), db: Session = Depends(get_db), user=Depends(require_admin)):
     validate_csrf_token(request, csrf_token)
-    candidate = get_discovered_device(db, candidate_id.strip())
-    if not candidate:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Discovered device not found")
+    candidate = _reviewable_device(db, candidate_id, user)
     category = category.strip()
     if category and category not in list_values(db, MODULE).get("category", []):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Choose a valid managed asset category.")
@@ -459,9 +464,7 @@ def adopt_discovered_device_route(request: Request, candidate_id: str = Form(...
 @router.post("/discovered/dismiss")
 def dismiss_discovered_device(request: Request, candidate_id: str = Form(..., max_length=255), csrf_token: str = Form(...), db: Session = Depends(get_db), user=Depends(require_admin)):
     validate_csrf_token(request, csrf_token)
-    candidate = get_discovered_device(db, candidate_id.strip())
-    if not candidate:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Discovered device not found")
+    candidate = _reviewable_device(db, candidate_id, user)
     if candidate["kind"] != "dns" or not candidate.get("dns_client_id"):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This source does not provide a persistent dismissal state.")
     row = db.get(DNSRecognisedDevice, candidate["dns_client_id"])

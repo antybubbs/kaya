@@ -405,6 +405,25 @@ Recorded 1 January 2027. This is a limitation, not a fault.
 Work required: the owner decides whether administrators should be able to add a MAC address to an asset
 themselves. That changes identity behaviour, so it needs its own approval and security review.
 
+## Discovered Devices shows other modules' data without their permission
+
+Found 1 January 2027 while adding Network Scan results to Asset Manager. Older behaviour, and
+deliberately not changed with that feature.
+
+- **What happens:** anyone with Asset Manager access sees DNS clients, DHCP leases and Network Traffic
+  observations under Discovered Devices, even without access to DNS Manager, VLAN/IP Manager or Network
+  Traffic. This includes host names, MAC addresses, IP addresses, VLAN names and exporter addresses.
+- **Different for scans:** Network Scan results need VLAN/IP Manager access, in the list, filters, counts and
+  review page. The asset page also hides these sections from people without the module.
+- **Limits:** people must be signed in and have Asset Manager access. Only an administrator can adopt.
+- **Also check:** each of these sources is read up to its newest 5,000 rows, and the page doesn't say so.
+- **Where:** `compose_discovered_devices` and `get_discovered_device` in
+  `app/services/asset_discovery.py`, and the discovery routes in `app/routers/hardware_assets.py`.
+
+Work required: a separate security assessment of whether each source should need its own module's
+access, and what an administrator who adopts devices must still see. Done when the owner has chosen the
+behaviour and tests cover each role.
+
 ## Intermittent endpoint traffic test
 
 `test_postgres_concurrent_ingestion_sums_exactly` in `test_endpoint_traffic_accounting.py`

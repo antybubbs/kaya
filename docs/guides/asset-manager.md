@@ -12,6 +12,18 @@ they become managed assets.
 3. Save the record and use its detail page for history, attachments and linked
    network information.
 
+## Discovered devices
+
+**Discovered Devices** brings together what other parts of Kaya have seen. You can use any of these,
+all of them or none:
+
+| Source | What you can do here |
+| --- | --- |
+| **Pi-hole** (DNS clients and DHCP leases) | Review a device. An administrator can adopt it |
+| **Network Traffic** | Review an address. An administrator can adopt it after an extra confirmation |
+| **Network Scan** | Review an address only. It can't be adopted |
+| **None of them** | Add assets yourself. Nothing has to be discovered first |
+
 Only adopt discovered devices after checking their identity. If a device has no MAC
 address or DHCP client identifier, an administrator can still adopt it by ticking
 **Continue without a stable hardware identifier**. Check the suggested assets first, so
@@ -31,9 +43,21 @@ Kaya links them only if an administrator had already confirmed both MAC addresse
 asset, such as a server with two network cards. The page then says so. See
 [When the MAC addresses differ](../asset-discovery.md#when-the-mac-addresses-differ).
 
-**Discovered Devices** doesn't include [Network Scan](vlan-ip-manager.md#network-scan) results. A
-scan shows that an address is active, not which device uses it. You can always add an asset
-yourself, with or without Pi-hole.
+### Network Scan results
+
+A [network scan](vlan-ip-manager.md#network-scan) shows that an address is active, not which device
+uses it. So you can review its results here but not adopt them. Select **Review** to:
+
+- open the managed IP record, or create one
+- see assets that use the same name or address, as a hint
+- add an asset yourself, if you know which device it is
+- open Network Scan, for example to dismiss the result.
+
+**No reply** and **Stale** results aren't new devices, and they don't mean that an address is free.
+You see these results only if you can also open VLAN/IP Manager. See
+[Network Scan results](../asset-discovery.md#network-scan-results).
+
+### Check earlier links
 
 To check links made by earlier versions, an administrator can run an audit in
 **Data Integrity** and look for **Asset may be linked to the wrong VLAN** and **Asset may not match

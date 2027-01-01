@@ -117,6 +117,10 @@ it didn't check look stale, and Kaya doesn't delete addresses that it hasn't che
 
 None of this changes your IP records, assets, DNS records, DHCP history or monitoring.
 
+The same results also appear in Asset Manager under
+[Discovered Devices](asset-manager.md#network-scan-results), for review only. Dismissing or deleting
+a result here changes it there too.
+
 ### Scan history
 
 **Scan history** shows the last 50 scans of the VLAN: when each one ran, whether an administrator or

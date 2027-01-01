@@ -7,7 +7,7 @@ reuse the existing Kaya layout, buttons, permissions and theme tokens.
 | Module | Guidance status | Configuration action | Canonical reference |
 |---|---|---|---|
 | Dashboard | Optional first-visit checklist | Asset Manager | [Dashboard module](../modules/dashboard.md) |
-| Asset Manager | Shared onboarding when no records; discovery remains separate | Add asset / review discovered device | [Asset Manager guide](asset-manager.md) |
+| Asset Manager | Shared onboarding when no records. Discovered Devices has its own when no source has found anything, with three equal choices: Network Scan, Pi-hole or adding an asset. Each link appears only for people who can use it | Add asset / review discovered device / open Network Scan / connect Pi-hole | [Asset Manager guide](asset-manager.md) |
 | VLAN/IP Manager | Shared onboarding when no managed records, with three equal choices: Network Scan, Pi-hole or manual. Network Scan has its own states for no VLAN, turned off, never scanned, no replies, automatic scans off, and empty filters | Open Network Scan / connect Pi-hole / add managed IP | [VLAN/IP guide](vlan-ip-manager.md) |
 | DNS Manager | Shared states for disabled, unconfigured and operational provider | Enable module / add provider | [DNS Manager guide](dns-manager.md) |
 | Domain Manager | Existing empty state reviewed | Existing domain creation | [Domain Manager](domain-manager.md) |
