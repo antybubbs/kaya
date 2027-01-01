@@ -23,6 +23,7 @@ from app.models.models import (
     DataIntegrityFindingEvent,
     DataIntegrityRun,
     DHCPLeaseHistory,
+    DHCPRange,
     DNSClientEvent,
     DNSRecognisedDevice,
     HardwareAsset,
@@ -310,6 +311,46 @@ def test_invalid_interval_duplicate_open_rows_and_obsolete_leases_are_detected(d
     assert any(subject.startswith(f"{asset.id}|{address}|") for subject in _keys(db, "duplicate_open_assignment"))
     found = detect_subject(db, "obsolete_dhcp_assignment", str(obsolete.id), now=NOW)
     assert found.evidence["reason"] == "lease_ended" and found.bulk_repairable
+
+
+@pytest.mark.parametrize("case, found", [
+    ("record_moved", "now in a different VLAN"), ("dhcp_elsewhere", "DHCP places this asset"), ("several_records", "managed in several VLANs"),
+    ("dhcp_overlap", "DHCP ranges in several VLANs"),
+    ("correct", None), ("dhcp_agrees", None), ("chosen_manually", None), ("closed", None),
+])
+def test_possible_wrong_vlan_links_are_reported_and_never_changed(db, case, found):
+    address, mac = _address(), _mac()
+    office, lab = (VLAN(name=f"{name} {uuid.uuid4().hex[:6]}", subnet_cidr="198.51.100.0/24") for name in ("Office", "Lab"))
+    db.add_all([office, lab])
+    db.flush()
+    record = IPAddress(address=address, vlan_id=office.id, assignment_type="Dynamic")
+    db.add(record)
+    if case in ("several_records", "dhcp_agrees", "chosen_manually", "closed"):
+        db.add(IPAddress(address=address, vlan_id=lab.id, assignment_type="Dynamic"))
+    db.flush()
+    asset = _asset(db)
+    _evidence(db, asset, mac)
+    if case.startswith("dhcp_"):
+        scope = DHCPRange(name=f"Range {uuid.uuid4().hex[:6]}", vlan_id=(lab if case == "dhcp_elsewhere" else office).id, start_address=address, end_address=address, is_enabled=True)
+        db.add(scope)
+        if case == "dhcp_overlap":
+            db.add(DHCPRange(name=f"Range {uuid.uuid4().hex[:6]}", vlan_id=lab.id, start_address=address, end_address=address, is_enabled=True))
+        db.flush()
+        db.add(DHCPLeaseHistory(provider_id=_provider(db).id, ip_address=address, mac_address=mac, dhcp_range_id=scope.id, lease_started_at=T0, first_seen_at=T0, last_seen_at=T1, is_active=True))
+    row = _open(db, asset, address, vlan=lab if case == "record_moved" else office, record=record,
+                provenance="manual" if case == "chosen_manually" else "discovered_device_adoption", ended=T1 if case == "closed" else None)
+    db.commit()
+    before = (row.vlan_id, row.ip_address_id, row.ended_at, record.vlan_id, record.updated_at)
+    detection = detect_subject(db, "assignment_vlan_mismatch", str(row.id), now=NOW)
+    if found is None:
+        assert detection is None
+        return
+    assert found in detection.evidence["reason"] and detection.repairable is False
+    assert checks.FINDING_TYPES["assignment_vlan_mismatch"].actions == ()
+    assert any(item["linked"] and item["ip_address_id"] == record.id for item in detection.evidence["managed_records"])
+    assert str(row.id) in _keys(db, "assignment_vlan_mismatch")
+    db.expire_all()
+    assert before == (row.vlan_id, row.ip_address_id, row.ended_at, record.vlan_id, record.updated_at)
 
 
 def test_legitimate_dhcp_history_is_not_flagged(db):

@@ -23,12 +23,14 @@ from app.models.models import (
     AssetIdentityEvidence,
     AssetNetworkAssignment,
     DHCPLeaseHistory,
+    DHCPRange,
     DNSClientEvent,
     DNSRecognisedDevice,
     HardwareAsset,
     IPAddress,
     VLAN,
 )
+from app.services.asset_discovery import ADOPTION_PROVENANCE, lease_vlan_ids
 from app.services.asset_identity import (
     MANAGED_STATIC_PROVENANCE,
     MANAGED_STATIC_REPAIR_PROVENANCE,
@@ -40,7 +42,7 @@ from app.services.asset_identity import (
     reconciliation_baseline,
 )
 
-CHECK_SET_VERSION = "2026.10.31-1"
+CHECK_SET_VERSION = "2027.01.01-1"
 DEFAULT_LIMIT = 2000
 MAX_LIMIT = 5000
 ROWS_PER_SUBJECT = 50
@@ -148,6 +150,12 @@ FINDING_TYPES = {
             "An open assignment's recorded origin is no longer supported: a managed static assignment whose record is gone, now Dynamic or carries another MAC, or a DHCP assignment whose lease record was removed.",
             "Review the asset's current address manually. No automatic correction is safe.",
             "The assignment may no longer reflect the device's actual address.",
+        ),
+        FindingType(
+            "assignment_vlan_mismatch", "Asset may be linked to the wrong VLAN", "asset", ("asset_manager", "vlan_ip_manager"), "warning", "needs_review",
+            "An asset's current managed IP is in a different VLAN from the other evidence, or was adopted while the same address was managed in several VLANs. Earlier Kaya versions matched a discovered device by address alone.",
+            "Check which VLAN the device is really in. If the link is right, ignore this finding. If not, correct the asset's network assignment yourself. Kaya never changes it automatically.",
+            "The asset may show another device's managed IP record and network.",
         ),
     )
 }
@@ -821,6 +829,63 @@ def _check_assignment_provenance_mismatch(db: Session, now: datetime, limit: int
     return CheckResult(detections, len(rows), len(rows) >= limit and not subject)
 
 
+def _check_assignment_vlan_mismatch(db: Session, now: datetime, limit: int, subject: str | None) -> CheckResult:
+    """Current managed-IP links whose VLAN other evidence contradicts or never settled."""
+    query = db.query(AssetNetworkAssignment).filter(
+        *_open_confirmed(), AssetNetworkAssignment.asset_id.isnot(None), AssetNetworkAssignment.ip_address_id.isnot(None),
+    )
+    if subject:
+        query = query.filter(AssetNetworkAssignment.id == int(subject))
+    rows = query.order_by(AssetNetworkAssignment.id.asc()).limit(limit).all()
+    records = defaultdict(list)
+    for record in db.query(IPAddress).filter(IPAddress.address.in_({row.address for row in rows} or {""})).order_by(IPAddress.id.asc()):
+        records[record.address].append(record)
+    vlans = dict(db.query(VLAN.id, VLAN.name).all())
+    ranges = db.query(DHCPRange).all()
+    confirmed = asset_confirmed_macs(db, {row.asset_id for row in rows})
+    leases = defaultdict(list)
+    for lease in db.query(DHCPLeaseHistory).filter(DHCPLeaseHistory.ip_address.in_({row.address for row in rows} or {""})).order_by(DHCPLeaseHistory.id.asc()):
+        leases[lease.ip_address].append(lease)
+    assets = _assets(db, {row.asset_id for row in rows})
+    detections = []
+    for row in rows:
+        record = next((item for item in records[row.address] if item.id == row.ip_address_id), None)
+        if record is None:
+            continue  # a changed or missing record is a provenance finding
+        macs = confirmed.get(row.asset_id, set())
+        # Only DHCP evidence for this asset, from while the link was current.
+        own = [lease for lease in leases[row.address] if (lease.id == row.dhcp_lease_id or lease.mac_address in macs)
+               and (lease.is_active or lease.last_seen_at >= row.started_at)]
+        dhcp_vlans = lease_vlan_ids(own, ranges, row.address)
+        others = [item for item in records[row.address] if item.id != record.id and item.vlan_id != record.vlan_id]
+        # Adopted by address alone, with no static record of this asset's MAC to support it.
+        unsupported = row.provenance == ADOPTION_PROVENANCE and managed_static_record_mac(record) not in macs
+        if record.vlan_id is not None and row.vlan_id is not None and record.vlan_id != row.vlan_id:
+            reason = "The linked managed IP record is now in a different VLAN from the assignment."
+        elif record.vlan_id is not None and dhcp_vlans and record.vlan_id not in dhcp_vlans:
+            reason = "DHCP places this asset in a different VLAN from its managed IP record."
+        elif len(dhcp_vlans) > 1 and unsupported:
+            reason = "DHCP ranges in several VLANs contain this address, so DHCP can't show which VLAN this asset is in."
+        elif others and not dhcp_vlans and unsupported:
+            reason = "The address is managed in several VLANs, and nothing recorded shows which one this asset is in."
+        else:
+            continue
+        label = _asset_text(assets.get(row.asset_id), row.asset_id)
+        detections.append(Detection(
+            "assignment_vlan_mismatch", str(row.id), "Asset may be linked to the wrong VLAN", f"{label} · {row.address}"[:255],
+            {
+                "asset": assets.get(row.asset_id) or {"asset_id": row.asset_id}, "reason": reason,
+                "assignment": {**_assignment(row), "vlan_name": vlans.get(row.vlan_id)},
+                "managed_records": [{"ip_address_id": item.id, "vlan_name": vlans.get(item.vlan_id), "name": item.name, "assignment_type": item.assignment_type, "linked": item.id == record.id} for item in records[row.address]],
+                "dhcp_leases": [{"lease_id": lease.id, "mac": lease.mac_address, "active": lease.is_active, "last_seen_at": _iso(lease.last_seen_at)} for lease in own[-ROWS_PER_SUBJECT:]],
+                "dhcp_vlans": ", ".join(sorted(vlans[item] for item in dhcp_vlans if item in vlans)) or None,
+            },
+            [row.id, reason, row.vlan_id, record.id, record.vlan_id, sorted(dhcp_vlans), sorted((item.id, item.vlan_id or 0) for item in others)],
+            asset_id=row.asset_id, ip_address=row.address, search_terms=[label], repairable=False,
+        ))
+    return CheckResult(detections, len(rows), len(rows) >= limit and not subject)
+
+
 CHECKS = {
     "duplicate_confirmed_mac": _check_duplicate_confirmed_mac,
     "managed_static_assignment": _check_managed_static_assignment,
@@ -834,6 +899,7 @@ CHECKS = {
     "orphaned_confirmed_evidence": _check_orphaned_confirmed_evidence,
     "invalid_assignment_interval": _check_invalid_assignment_interval,
     "assignment_provenance_mismatch": _check_assignment_provenance_mismatch,
+    "assignment_vlan_mismatch": _check_assignment_vlan_mismatch,
 }
 assert set(CHECKS) == set(FINDING_TYPES)
 

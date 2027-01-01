@@ -24,6 +24,9 @@ address exists in several VLANs, DHCP ranges in different VLANs overlap, or DHCP
 the device in a different VLAN, no record is linked and the page says why. You can still adopt
 the device. See [Matching a managed IP record](../asset-discovery.md#matching-a-managed-ip-record).
 
+To check links made by earlier versions, an administrator can run an audit in
+**Data Integrity** and look for **Asset may be linked to the wrong VLAN**.
+
 ## Permissions and verification
 
 Viewing follows module access. Administrators and editors can create or edit

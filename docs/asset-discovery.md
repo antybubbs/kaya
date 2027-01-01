@@ -55,6 +55,13 @@ administrator to try again.
 Matching decides only which managed record is linked. A MAC address or other confirmed
 evidence still decides which asset a device is.
 
+### Links made by earlier versions
+
+Earlier versions matched by address alone, so an asset may be linked to another VLAN's
+record. **Data Integrity** reports these as **Asset may be linked to the wrong VLAN**, with
+the reason, the managed records and any DHCP evidence. It can't tell whether an old link is
+wrong, and it offers no repair. Ignore the finding if the link is right.
+
 ## Adopting without a hardware identifier
 
 A MAC address or DHCP client identifier is the evidence Kaya matches devices by. Some
