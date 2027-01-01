@@ -5,6 +5,9 @@ does not make unrelated modules appear healthy. Use the module guide for the
 provider you are enabling, then verify its health or last-seen status before
 depending on the data in dashboards and automation.
 
+Integrations are optional. You can manage networks, addresses and devices in Kaya without any of
+them. See [Three ways to start](vlan-ip-manager.md#three-ways-to-start).
+
 ## Recommended setup
 
 1. Confirm the provider is reachable from the Kaya deployment network.

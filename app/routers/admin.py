@@ -133,6 +133,7 @@ from app.services.modules import (
     replace_module_access,
 )
 from app.services.network_monitor import monitor_label, validate_threshold_values
+from app.services.network_scan import HOSTNAME_SETTING, ScanRefused, discard_vlan_observations, vlan_network
 from app.services.flow_collector import collector_settings
 from app.services.table_export import export_row_matches, table_export_response, validate_export_columns, validate_export_filters, validate_export_format
 from app.services.network_monitor_wallboard import (
@@ -402,6 +403,7 @@ SITE_SETTING_KEYS = {
     "dns_client_history_days": "365",
     "dns_traffic_history_days": "30",
     "dns_vlan_enrichment_enabled": "1",
+    "network_scan_hostname_lookup": "",
     "dns_update_empty_managed_hostname": "",
     "secret_vault_min_pin_length": "8",
     "secret_vault_max_auto_lock_minutes": "60",
@@ -547,8 +549,19 @@ def vlan_ip_notice(db: Session, request: Request) -> dict | None:
     code = request.query_params.get("vlan_notice")
     raw_id = request.query_params.get("vlan_id") or ""
     vlan = db.get(VLAN, int(raw_id)) if raw_id.isdigit() and len(raw_id) < 10 else None
+    if code == "scan_settings":
+        return {"kind": "success", "text": "Network Scan settings were saved."}
     if code == "deleted":
         return {"kind": "success", "text": "The VLAN was deleted."}
+    if code == "subnet_changed" and vlan:
+        return {"kind": "warning", "text": f"{vlan.name} was saved with its new subnet. Network Scan is now off for it, and its earlier scan results were removed because they belonged to the old subnet. Turn Network scan on again if you are allowed to scan the new one. Your managed records didn't change."}
+    if code == "scan_refused" and vlan:
+        try:
+            vlan_network(db, vlan)
+            reason = "Try again."
+        except ScanRefused as exc:
+            reason = str(exc)
+        return {"kind": "warning", "text": f"{vlan.name} wasn't saved because Network Scan can't be turned on for it. {reason}"}
     if code == "in_use" and vlan:
         used_by = vlan_dependents(db, vlan.id)
         if not used_by:
@@ -559,7 +572,7 @@ def vlan_ip_notice(db: Session, request: Request) -> dict | None:
 
 
 def vlan_audit_values(row: VLAN) -> dict:
-    return {"name": row.name, "subnet_cidr": row.subnet_cidr, "description": row.description}
+    return {"name": row.name, "subnet_cidr": row.subnet_cidr, "description": row.description, "scan_enabled": bool(row.scan_enabled)}
 
 
 def vlan_ip_admin_context(db: Session) -> dict:
@@ -3628,7 +3641,7 @@ async def manage_vlan_ip_options(
             raise HTTPException(status_code=503, detail="The VLAN change could not be audited, so it was not saved.")
 
     detail = action
-    notice = ""
+    notice, notice_vlan = "", None
     if action == "create_vlan":
         name, description, subnet = clean_vlan_fields()
         if db.query(VLAN).filter(func.lower(VLAN.name) == name.lower()).first():
@@ -3651,7 +3664,19 @@ async def manage_vlan_ip_options(
         if duplicate:
             raise HTTPException(status_code=409, detail="That VLAN already exists.")
         before = vlan_audit_values(row)
+        scan_enabled = str(form.get(f"vlan_scan_{row_id}") or "") == "1"
+        subnet_changed = row.subnet_cidr != subnet
+        if scan_enabled and not row.scan_enabled and not subnet_changed:
+            try:
+                vlan_network(db, row)
+            except ScanRefused:
+                return settings_redirect("scan_refused", row_id)
         row.name, row.description, row.subnet_cidr = name, description or None, subnet
+        # Permission to scan, and what was seen, belong to one subnet.
+        row.scan_enabled = scan_enabled and not subnet_changed
+        db.flush()
+        if subnet_changed and (discard_vlan_observations(db, row_id) or scan_enabled):
+            notice, notice_vlan = "subnet_changed", row_id
         audit_vlan("update", row, before, vlan_audit_values(row))
     elif action.startswith("delete_vlan:"):
         row_id = int(action.split(":", 1)[1])
@@ -3787,11 +3812,23 @@ async def manage_vlan_ip_options(
         if not row:
             raise HTTPException(status_code=404, detail="DHCP range not found.")
         db.delete(row)
+    elif action == "update_network_scan":
+        old = get_site_setting(db, HOSTNAME_SETTING) == "1"
+        new = str(form.get("network_scan_hostname_lookup") or "") == "1"
+        save_site_setting(db, HOSTNAME_SETTING, "1" if new else "")
+        if write_audit(
+            db, user, "update", "network_scan_settings", None, trusted_client_ip(request),
+            detail=f"Turned Network Scan host name lookup {'on' if new else 'off'}",
+            metadata={"before": {"hostname_lookup": old}, "after": {"hostname_lookup": new}}, force=True, commit=False,
+        ) is None:
+            db.rollback()
+            raise HTTPException(status_code=503, detail="The change could not be audited, so it was not saved.")
+        notice = "scan_settings"
     else:
         raise HTTPException(status_code=400, detail="Choose a VLAN/IP Manager action.")
 
     db.commit()
-    if not action.partition(":")[0].endswith("_vlan"):
+    if action != "update_network_scan" and not action.partition(":")[0].endswith("_vlan"):
         write_audit(
             db,
             user,
@@ -3801,7 +3838,7 @@ async def manage_vlan_ip_options(
             trusted_client_ip(request),
             detail=detail,
         )
-    return settings_redirect(notice)
+    return settings_redirect(notice, notice_vlan)
 
 
 @router.post("/system/site-administration/ip-wan-monitor")

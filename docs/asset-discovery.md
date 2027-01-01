@@ -16,6 +16,9 @@ at most the current observed managed-IP assignment in one transaction, and recor
 redacted audit event. Conflicts abort the transaction. Adoption never causes historical
 traffic reattribution or monitoring opt-in.
 
+Native Network Scan observations aren't part of this view. They show address activity and hold no
+stable identity evidence. See [ADR-0007](../Kaya_Engineering_Standards/adr/ADR-0007-native-network-scan.md).
+
 ## Matching a managed IP record
 
 VLAN/IP Manager is the authority on managed addresses. The same address can exist in

@@ -89,6 +89,7 @@ Kaya is more than a homelab inventory or monitoring dashboard. It brings togethe
 - IP Address Management (IPAM)
 - VLAN management
 - Managed IP address records
+- Network Scan for active addresses, without any other service
 - Network discovery
 - On-demand Ping testing
 - DNS Manager

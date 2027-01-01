@@ -113,6 +113,9 @@
   .guided-empty-description { @apply m-0 text-base leading-relaxed text-strong; }
   .guided-empty-purpose { @apply m-0 text-sm leading-relaxed text-muted; }
   .guided-empty-grid { @apply grid min-w-0 gap-4 md:grid-cols-2; }
+  .guided-empty-choices { @apply m-0 grid min-w-0 list-none gap-4 p-0 md:grid-cols-3; }
+  .guided-empty-choices > li { @apply flex flex-col gap-2; }
+  .guided-empty-choices a { @apply mt-auto inline-flex items-center gap-1; }
   .guided-empty-section { @apply min-w-0 rounded-lg border border-line bg-sunken p-4; }
   .guided-empty-section h3 { @apply mb-2 text-sm font-semibold text-strong; }
   .guided-empty-list { @apply m-0 grid gap-2 text-sm leading-relaxed; }

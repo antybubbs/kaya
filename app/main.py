@@ -54,6 +54,7 @@ from app.routers import (
     licences,
     network_monitor,
     network_discovery,
+    network_scan,
     notifications,
     oidc,
     rack_manager,
@@ -75,6 +76,7 @@ from app.services.audit import (
 from app.services.client_ip import TrustedProxyMiddleware, client_ip
 from app.services.compute_monitor import compute_monitor_loop
 from app.services.data_integrity import data_integrity_loop
+from app.services.network_scan import network_scan_loop, stop_worker as stop_network_scan
 from app.services.dns_collector import dns_collector_loop
 from app.services.domain_polling import domain_poll_loop
 from app.services.guacamole_bridge import stop_guacamole_bridge
@@ -127,6 +129,7 @@ ha_lease_reconciliation_task = None
 ha_sync_monitor_task = None
 ha_watchdog_task = None
 data_integrity_task = None
+network_scan_task = None
 notification_runtime_task = None
 notification_retention_task = None
 patchmon_poll_task = None
@@ -432,7 +435,7 @@ async def on_startup():
     global version_check_task
     version_check_task = asyncio.create_task(version_check_loop())
     start_kaya_remote_service()
-    global domain_poll_task, compute_monitor_task, dns_collector_task, secure_send_cleanup_task, ha_lease_reconciliation_task, ha_sync_monitor_task, ha_watchdog_task, notification_runtime_task, notification_retention_task, data_integrity_task, patchmon_poll_task, intelligence_task
+    global domain_poll_task, compute_monitor_task, dns_collector_task, secure_send_cleanup_task, ha_lease_reconciliation_task, ha_sync_monitor_task, ha_watchdog_task, notification_runtime_task, notification_retention_task, data_integrity_task, network_scan_task, patchmon_poll_task, intelligence_task
     start_monitor_scheduler()
     start_traffic_polling()
     database_engine = engine.dialect.name
@@ -445,6 +448,8 @@ async def on_startup():
     dns_collector_task = asyncio.create_task(dns_collector_loop())
     worker_started("data_integrity", database_engine)
     data_integrity_task = asyncio.create_task(data_integrity_loop())
+    worker_started("network_scan", database_engine)
+    network_scan_task = asyncio.create_task(network_scan_loop())
     worker_started("secure_send_cleanup", database_engine)
     secure_send_cleanup_task = asyncio.create_task(secure_send_cleanup_loop())
     worker_started("ha_lease_reconciliation", database_engine)
@@ -519,6 +524,9 @@ async def on_shutdown():
         ha_watchdog_task.cancel()
     if data_integrity_task:
         data_integrity_task.cancel()
+    stop_network_scan()
+    if network_scan_task:
+        network_scan_task.cancel()
     if patchmon_poll_task:
         patchmon_poll_task.cancel()
     if intelligence_task:
@@ -536,6 +544,7 @@ app.include_router(auth.router)
 app.include_router(oidc.router)
 app.include_router(dashboard.router)
 app.include_router(licences.router)
+app.include_router(network_scan.router)  # before ip_addresses, whose /{record_id} would match its path
 app.include_router(ip_addresses.router)
 app.include_router(hardware_assets.router)
 app.include_router(network_monitor.router)

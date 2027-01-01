@@ -4,6 +4,9 @@
    _network_monitor_threshold_fields.html; behaviour in ip_addresses.js).
    ===================================================================== */
 @layer components {
+  .network-scan-fields { @apply flex flex-wrap items-end gap-3; }
+  .network-scan-fields label { @apply w-64 max-w-full max-sm:w-full; }
+
   /* row actions and quick ping (states set by ip_addresses.js) */
   .ip-row-actions { @apply flex items-center gap-1.5; }
   .quick-ping-button { @apply min-w-20; }

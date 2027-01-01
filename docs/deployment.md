@@ -165,7 +165,7 @@ traffic. The upgrade script keeps a collector that is in use, and updates it wit
 - Entrypoint: `docker-entrypoint.sh`
 - Runtime: Uvicorn serving `app.main:app`
 - Filesystem: read-only container with writable volumes and tmpfs
-- Capability: `NET_RAW` for ping support
+- Capability: `NET_RAW` for ping support. Network Scan needs no extra privilege and no host networking
 - Security option: `no-new-privileges`
 
 ## Compose Services

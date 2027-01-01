@@ -238,8 +238,60 @@ class VLAN(Base):
     name: Mapped[str] = mapped_column(String(120), unique=True, index=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     subnet_cidr: Mapped[str | None] = mapped_column(String(80), index=True, nullable=True)
+    # An administrator allowed Native Network Scan to probe this subnet.
+    scan_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class NetworkScan(Base):
+    """One Native Network Scan. ``active_slot`` is unique while queued or running."""
+
+    __tablename__ = "network_scans"
+    __table_args__ = (Index("ix_network_scans_vlan_queued", "vlan_id", "queued_at"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    vlan_id: Mapped[int] = mapped_column(ForeignKey("vlans.id", ondelete="CASCADE"))
+    subnet_cidr: Mapped[str] = mapped_column(String(80))
+    start_address: Mapped[str] = mapped_column(String(45))
+    end_address: Mapped[str] = mapped_column(String(45))
+    trigger: Mapped[str] = mapped_column(String(20), default="manual")
+    requested_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
+    active_slot: Mapped[str | None] = mapped_column(String(20), nullable=True, unique=True)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    stage: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    stage_done: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    stage_total: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    total: Mapped[int] = mapped_column(Integer)
+    checked: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    responded: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    errors: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    message: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    queued_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class NetworkScanObservation(Base):
+    """Address activity seen by Native Network Scan. Never a managed record or a device identity."""
+
+    __tablename__ = "network_scan_observations"
+    __table_args__ = (
+        UniqueConstraint("vlan_id", "address", name="uq_network_scan_observations_vlan_address"),
+        Index("ix_network_scan_observations_vlan_number", "vlan_id", "address_number"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    vlan_id: Mapped[int] = mapped_column(ForeignKey("vlans.id", ondelete="CASCADE"))
+    address: Mapped[str] = mapped_column(String(45))
+    address_number: Mapped[int] = mapped_column(BigInteger)
+    hostname: Mapped[str | None] = mapped_column(String(253), nullable=True)
+    method: Mapped[str] = mapped_column(String(24))
+    latency_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    last_result: Mapped[str] = mapped_column(String(20), default="responded")
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime)
+    last_checked_at: Mapped[datetime] = mapped_column(DateTime)
 
 
 class NetworkMonitor(Base):

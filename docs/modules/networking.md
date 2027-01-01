@@ -12,12 +12,14 @@ Purpose: track IP addresses, VLAN context, assignment details, monitoring, and r
 Routes:
 
 - `/networking/vlan-ip-manager`
+- `/networking/vlan-ip-manager/network-scan`: results, `/status`, `/start` and `/{id}/cancel`
 
 Models:
 
 - `VLAN`
 - `IPAddress`
 - `DHCPRange`
+- `NetworkScan`, `NetworkScanObservation`: observations only, see [ADR-0007](../../Kaya_Engineering_Standards/adr/ADR-0007-native-network-scan.md)
 - `DHCPLeaseHistory`
 - `NetworkMonitor`
 - `RemoteAccess`
@@ -35,6 +37,7 @@ Workflows:
 - Review current and historical DHCP leases independently of provider availability.
 - Attribute retained DNS traffic to the client IP and lease interval observed at query time.
 - Ping an address.
+- Scan an authorised VLAN for addresses that answer. See the [guide](../guides/vlan-ip-manager.md#network-scan).
 - Configure monitoring from the IP form.
 - Configure remote access from the IP form.
 - Link compute workloads by discovered IP metadata.
@@ -44,12 +47,14 @@ Permissions:
 - Read requires authenticated user.
 - Write requires editor.
 - Ping requires authenticated user.
+- Starting or cancelling a network scan, and its settings, require administrator. Results require module access.
 
 Risks:
 
 - Database uniqueness and form validation are per VLAN/address.
 - Legacy placeholder rows created for every DHCP-pool address are not deleted automatically; administrators should review and retire them after configuring ranges.
 - Ping depends on OS/container network capability.
+- A scan runs in the application process. It uses a database connection that can write only to the two scan tables, and holds none while it probes.
 
 ## Uptime
 

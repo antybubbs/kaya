@@ -24,6 +24,10 @@ address exists in several VLANs, DHCP ranges in different VLANs overlap, or DHCP
 the device in a different VLAN, no record is linked and the page says why. You can still adopt
 the device. See [Matching a managed IP record](../asset-discovery.md#matching-a-managed-ip-record).
 
+**Discovered Devices** doesn't include [Network Scan](vlan-ip-manager.md#network-scan) results. A
+scan shows that an address is active, not which device uses it. You can always add an asset
+yourself, with or without Pi-hole.
+
 To check links made by earlier versions, an administrator can run an audit in
 **Data Integrity** and look for **Asset may be linked to the wrong VLAN**.
 

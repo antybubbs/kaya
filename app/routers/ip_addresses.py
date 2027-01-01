@@ -22,6 +22,7 @@ from app.models.models import (
     DHCPLeaseHistory,
     DHCPRange,
     DNSClientTrafficEvent,
+    DNSProviderConfig,
     DNSRecognisedDevice,
     IPAddress,
     HardwareAsset,
@@ -30,6 +31,8 @@ from app.models.models import (
     NetworkMonitorEvent,
     NetworkMonitorOutage,
     NetworkMonitorStatistic,
+    NetworkScan,
+    NetworkScanObservation,
     RemoteAccess,
     RemoteSessionRecording,
     TrafficDeviceAggregate,
@@ -84,6 +87,7 @@ from app.services.table_export import (
     validate_export_filters,
     validate_export_format,
 )
+from app.services.network_scan import dhcp_ranges_for
 from app.services.device_traffic import device_monitoring_status, set_device_monitoring, traffic_monitoring_for
 
 router = APIRouter(prefix="/networking/vlan-ip-manager", dependencies=[Depends(require_module_access("vlan_ip_manager"))])
@@ -358,7 +362,9 @@ def list_ip_addresses(request: Request, q: str = Query("", max_length=200), cate
             lease_query = lease_query.filter(or_(DHCPLeaseHistory.ip_address.ilike(like), DHCPLeaseHistory.mac_address.ilike(like), DHCPLeaseHistory.hostname.ilike(like)))
         leases = lease_query.order_by(DHCPLeaseHistory.is_active.desc(), DHCPLeaseHistory.last_seen_at.desc()).limit(500).all()
     active_view = view if view in {"observed", "leases"} else "managed"
-    return templates.TemplateResponse(request, "ip_addresses.html", {"user": user, "rows": rows, "total": total, "q": clean_q, "categories": categories, "vlans": vlans, "active_vlan_id": active_vlan_id, "active_category": active_category, "active_view": active_view, "leases": leases, "observed_clients": observed_clients, "observed_total": observed_total, "existing_by_address": existing_by_address, "dns_by_ip": dns_by_ip, "dns_enrichment_enabled": enrichment_enabled, "dns_client_status": client_status, "dns_client_display_name": client_display_name, **csrf_context(request)})
+    # Someone who already connected Pi-hole or ran a scan has chosen how to start, even without managed records.
+    choose_approach = not total and not db.query(DNSProviderConfig.id).first() and not db.query(NetworkScan.id).first()
+    return templates.TemplateResponse(request, "ip_addresses.html", {"user": user, "rows": rows, "total": total, "choose_approach": choose_approach, "q": clean_q, "categories": categories, "vlans": vlans, "active_vlan_id": active_vlan_id, "active_category": active_category, "active_view": active_view, "leases": leases, "observed_clients": observed_clients, "observed_total": observed_total, "existing_by_address": existing_by_address, "dns_by_ip": dns_by_ip, "dns_enrichment_enabled": enrichment_enabled, "dns_client_status": client_status, "dns_client_display_name": client_display_name, **csrf_context(request)})
 
 
 @router.get("/export/{resource}")
@@ -588,16 +594,25 @@ def ping_ip_address(request: Request, record_id: int, csrf_token: str = Form(...
 
 
 @router.get("/new")
-def new_ip_address(request: Request, vlan_id: int | None = Query(None), dns_client_id: int | None = Query(None), db: Session = Depends(get_db), user=Depends(require_editor)):
+def new_ip_address(request: Request, vlan_id: int | None = Query(None), dns_client_id: int | None = Query(None), scan_observation_id: int | None = Query(None, ge=1, le=2_147_483_647), db: Session = Depends(get_db), user=Depends(require_editor)):
     fields = active_fields(db, MODULE)
     categories = list_values(db, MODULE).get("category", [])
     dns_client = db.get(DNSRecognisedDevice, dns_client_id) if dns_client_id else None
     if dns_client and dns_client.linked_ip_record_id:
         return RedirectResponse(f"/networking/vlan-ip-manager/{dns_client.linked_ip_record_id}", status_code=303)
+    # A scan result only fills in the form. Saving it is the same as adding any other record by hand.
+    observation = db.get(NetworkScanObservation, scan_observation_id) if scan_observation_id and not dns_client else None
+    if observation:
+        managed = db.query(IPAddress).filter_by(vlan_id=observation.vlan_id, address=observation.address).first()
+        if managed:
+            return RedirectResponse(f"/networking/vlan-ip-manager/{managed.id}", status_code=303)
+        vlan_id = observation.vlan_id
     vlans = db.query(VLAN).order_by(VLAN.name.asc()).all()
     scope = dhcp_range_for_ip(db, dns_client.current_ip) if dns_client else None
+    if observation:
+        scope = next((row for start, end, row in dhcp_ranges_for(db, vlan_id) if start <= observation.address_number <= end), None)
     inferred_vlan_id = vlan_id or (scope.vlan_id if scope else None)
-    return templates.TemplateResponse(request, "ip_address_form.html", {"user": user, "record": None, "dns_client": dns_client, "monitor": None, "remote": None, "traffic_monitoring": None, "categories": categories, "vlans": vlans, "selected_vlan_id": resolve_vlan(db, inferred_vlan_id).id, "selected_assignment_type": "Dynamic" if scope else "Static", "dhcp_range": scope, "assignment_types": sorted(ASSIGNMENT_TYPES), "remote_protocols": sorted(REMOTE_PROTOCOLS), "custom_fields": fields, "custom_values": {}, "option_list": option_list, "error": None, **monitor_form_context(db, None), **remote_settings_context(None), **csrf_context(request)})
+    return templates.TemplateResponse(request, "ip_address_form.html", {"user": user, "record": None, "dns_client": dns_client, "scan_observation": observation, "monitor": None, "remote": None, "traffic_monitoring": None, "categories": categories, "vlans": vlans, "selected_vlan_id": resolve_vlan(db, inferred_vlan_id).id, "selected_assignment_type": "Dynamic" if scope else "Static", "dhcp_range": scope, "assignment_types": sorted(ASSIGNMENT_TYPES), "remote_protocols": sorted(REMOTE_PROTOCOLS), "custom_fields": fields, "custom_values": {}, "option_list": option_list, "error": None, **monitor_form_context(db, None), **remote_settings_context(None), **csrf_context(request)})
 
 
 @router.post("/new")

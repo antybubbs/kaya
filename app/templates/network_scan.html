@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% from "components/guided_empty_state.html" import guided_empty_state %}
+{% set guide = 'https://github.com/antybubbs/kaya/blob/main/docs/guides/vlan-ip-manager.md#network-scan' %}
+{% set settings_url = '/system/site-administration?tab=module-vlan-ip-manager' %}
+{% block content %}
+<section class="module-header">
+  <div class="module-title-row">
+    <div class="module-heading">
+      <h1>Network Scan</h1>
+      <p class="muted">See which addresses in a VLAN are answering. A scan never creates, changes or deletes your managed records.</p>
+    </div>
+    {% if vlan %}<span class="module-stat">Addresses seen <strong data-scan-total>{{ total }}</strong></span>{% endif %}
+  </div>
+</section>
+
+{{ module_navigation('VLAN/IP Manager navigation', [
+  {'label': 'Managed records', 'url': '/networking/vlan-ip-manager'},
+  {'label': 'Network Scan', 'url': '/networking/vlan-ip-manager/network-scan', 'active': true},
+  {'label': 'Observed DNS clients', 'url': '/networking/vlan-ip-manager?view=observed'},
+  {'label': 'DHCP leases', 'url': '/networking/vlan-ip-manager?view=leases'},
+  {'label': 'Categories', 'url': '/data/categories?module=ip_addresses', 'visible': user.role == 'admin'},
+  {'label': 'Custom Fields', 'url': '/data/custom-fields?module=ip_addresses', 'visible': user.role == 'admin'}
+], settings_url, 'section-gap vlan-ip-view-tabs') }}
+
+{% if error %}<div class="alert-bad section-gap" role="alert" data-scan-error>{{ icon('triangle-alert', 'size-4 shrink-0') }}<div>{{ error }}</div></div>{% endif %}
+
+{% if not vlan %}
+{{ guided_empty_state('network', 'Getting started', 'Add a VLAN to scan', 'Network Scan checks the addresses of a VLAN that you have added to Kaya.', 'It works without Pi-hole or any other service.', [], ['Add a VLAN with its subnet.', 'Turn on Network scan for it.', 'Come back here and start a scan.'], settings_url if user.role == 'admin' else none, 'Add a VLAN' if user.role == 'admin' else none, guide) }}
+{% else %}
+<section class="card section-gap" aria-labelledby="scan-heading">
+  <header class="card-header"><h2 class="card-title" id="scan-heading">Scan a VLAN</h2></header>
+  <div class="card-body grid gap-4">
+    <form method="get" class="network-scan-fields">
+      <label>VLAN<select name="vlan_id" data-vlan-filter>{% for item in vlans %}<option value="{{ item.id }}"{% if item.id == vlan.id %} selected{% endif %}>{{ item.name }}{% if item.subnet_cidr %} ({{ item.subnet_cidr }}){% endif %}</option>{% endfor %}</select></label>
+      <noscript><button class="button secondary" type="submit">Show</button></noscript>
+    </form>
+    {% if problem %}
+    <div class="alert-warn" role="status" data-scan-problem>{{ icon('triangle-alert', 'size-4 shrink-0') }}<div>{{ problem }}</div></div>
+    {% elif not vlan.scan_enabled %}
+    <div class="alert-info" role="status" data-scan-off>{{ icon('info', 'size-4 shrink-0') }}<div>Network Scan is off for {{ vlan.name }}. {% if user.role == 'admin' %}<a href="{{ settings_url }}">Turn it on in VLAN/IP Manager settings</a>, but only for a network you are allowed to scan.{% else %}An administrator can turn it on.{% endif %}</div></div>
+    {% elif user.role == 'admin' %}
+    <form method="post" action="/networking/vlan-ip-manager/network-scan/start" class="network-scan-fields" data-scan-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="vlan_id" value="{{ vlan.id }}">
+      <label>First address{% if not needs_range %} (optional){% endif %}<input class="mono" name="start_address" maxlength="45" placeholder="{{ first }}" value="{{ start }}" autocomplete="off"{% if needs_range %} required{% endif %}></label>
+      <label>Last address{% if not needs_range %} (optional){% endif %}<input class="mono" name="end_address" maxlength="45" placeholder="{{ last if not needs_range else '' }}" value="{{ end }}" autocomplete="off"{% if needs_range %} required{% endif %}></label>
+      <button type="submit"{% if active %} disabled{% endif %}>{{ icon('radar', 'size-4') }} Start scan</button>
+    </form>
+    <p class="field-help">{% if needs_range %}{{ vlan.name }} has {{ '{:,}'.format(usable) }} addresses. One scan can check up to {{ '{:,}'.format(max_addresses) }}, so enter the range to check.{% else %}Leave both empty to check all {{ '{:,}'.format(usable) }} addresses in {{ network }}.{% endif %} Kaya sends pings, then tries TCP ports 22, 80, 443 and 445 on addresses that don't answer.</p>
+    {% else %}
+    <p class="field-help">An administrator can start a scan.</p>
+    {% endif %}
+
+    <div class="well grid gap-2 px-4 py-3.5 text-sm" data-scan-progress data-vlan-id="{{ vlan.id }}" data-active="{{ active.id if active else '' }}" role="status"{% if not active %} hidden{% endif %}>
+      <div class="flex flex-wrap items-center gap-2 font-medium text-strong">{{ icon('loader-circle', 'size-4 shrink-0 animate-spin text-accent motion-reduce:animate-none') }}<span data-scan-title>{% if active %}{{ active.vlan }}: {{ active.title }}{% endif %}</span></div>
+      <div class="sc-progress{% if active and active.total %} is-measured{% endif %}" data-scan-bar aria-hidden="true"><span{% if active and active.total %} style="width: {{ '%.1f'|format(100 * active.done / active.total) }}%"{% endif %}></span></div>
+      <span class="text-xs text-muted"><span data-scan-detail>{{ active.detail if active }}</span> You can leave this page; the scan keeps running.<noscript> Refresh to see progress.</noscript></span>
+      {% if active and user.role == 'admin' %}<form method="post" action="/networking/vlan-ip-manager/network-scan/{{ active.id }}/cancel" data-scan-cancel><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button secondary small" type="submit"{% if active.cancelling %} disabled{% endif %}>Cancel scan</button></form>{% endif %}
+    </div>
+
+    {% if latest and not latest.active_slot %}
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm" data-scan-latest>
+      <span class="table-chip {{ {'completed': 'good', 'failed': 'danger-chip'}.get(latest.status, 'warn-chip') }}">{{ status_labels.get(latest.status, latest.status) }}</span>
+      <span>Last scan {{ local_time(latest.completed_at, 'minute') }}: {{ latest.start_address }} to {{ latest.end_address }}. {{ '{:,}'.format(latest.checked) }} of {{ '{:,}'.format(latest.total) }} addresses checked, {{ '{:,}'.format(latest.responded) }} replied.{% if latest.message %} {{ latest.message }}{% endif %}{% if finished and finished.id != latest.id %} The last full result is from {{ local_time(finished.completed_at, 'minute') }}.{% endif %}</span>
+    </div>
+    {% elif not latest and not active %}<p class="muted" data-scan-never>{{ vlan.name }} hasn't been scanned yet.</p>{% endif %}
+  </div>
+</section>
+
+<section class="panel section-gap">
+  <div class="panel-heading"><div><h2>Addresses seen in {{ vlan.name }}</h2><p class="muted">This shows address activity, not which device it was. No reply doesn't mean that an address is free or that a device has gone.</p></div></div>
+  {% if rows %}
+  <table data-table-key="network-scan">
+    <thead><tr><th class="action-col" data-col="actions">Action</th><th data-col="ip" data-sort>IP</th><th data-col="state" data-sort>Record</th><th data-col="result" data-sort>Last check</th><th data-col="method" data-sort>Found by</th><th data-col="latency" data-sort>Response time</th>{% if hostnames_on %}<th data-col="hostname" data-sort>Host name</th>{% endif %}<th data-col="last-seen" data-sort>Last seen</th></tr></thead>
+    <tbody>{% for row in rows %}{% set item = row.observation %}<tr data-scan-state="{{ row.state }}">
+      <td class="action-col">{% if row.managed or row.elsewhere %}<a class="button secondary small" href="/networking/vlan-ip-manager/{{ (row.managed or row.elsewhere).id }}">View record</a>{% elif user.role in ['admin', 'editor'] %}<a class="button small" href="/networking/vlan-ip-manager/new?scan_observation_id={{ item.id }}">Create record</a>{% else %}-{% endif %}</td>
+      <td class="mono">{{ item.address }}</td>
+      <td>{% if row.state == 'managed' %}<span class="table-chip good">Managed</span> {{ row.managed.name or '' }}{% elif row.state == 'review' %}<span class="table-chip warn-chip">Needs review</span><span class="muted block">{% if row.elsewhere.vlan %}This address is recorded in {{ row.elsewhere.vlan.name }}{% else %}A record with this address has no VLAN{% endif %}</span>{% else %}<span class="table-chip">Not managed</span>{% endif %}{% if row.dhcp_range %}<span class="muted block">In DHCP range {{ row.dhcp_range.name }}</span>{% endif %}</td>
+      <td>{{ row.result }}<span class="muted block">{{ local_time(item.last_checked_at, 'minute') }}</span></td>
+      <td>{{ row.method }}</td>
+      <td>{% if item.latency_ms is not none %}{{ '%.1f'|format(item.latency_ms) }} ms{% else %}-{% endif %}</td>
+      {% if hostnames_on %}<td class="wrap">{{ item.hostname or '-' }}{% if row.name_differs %}<span class="muted block">The record is named {{ row.managed.name }}</span>{% endif %}</td>{% endif %}
+      <td>{{ local_time(item.last_seen_at, 'minute') }}<span class="muted block">First seen {{ local_time(item.first_seen_at, 'minute') }}</span></td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  {% if pages > 1 %}<div class="sc-pager"><span>{{ (page - 1) * page_size + 1 }}–{{ (page - 1) * page_size + rows|length }} of {{ '{:,}'.format(total) }}</span><nav class="sc-pages" aria-label="Pages">{% if page > 1 %}<a href="?vlan_id={{ vlan.id }}&amp;page={{ page - 1 }}" aria-label="Previous page" rel="prev">{{ icon('chevron-left', 'size-4') }}</a>{% endif %}<a href="?vlan_id={{ vlan.id }}&amp;page={{ page }}" aria-current="page">{{ page }}</a>{% if page < pages %}<a href="?vlan_id={{ vlan.id }}&amp;page={{ page + 1 }}" aria-label="Next page" rel="next">{{ icon('chevron-right', 'size-4') }}</a>{% endif %}</nav></div>{% endif %}
+  {% else %}
+  <p class="muted" data-scan-empty>{% if finished %}No address has replied in this VLAN. Check that your firewall lets Kaya reach it.{% else %}Addresses that reply to a scan appear here.{% endif %}</p>
+  {% endif %}
+  <details class="guided-empty-details section-gap">
+    <summary>What a scan can and can't tell you</summary>
+    <p>Kaya runs in an ordinary Docker container, usually on a different network from your devices. It can see that an address replies, but it can't see MAC addresses or manufacturers, or prove which device replied. A firewall can also hide a device, or reply for it.</p>
+    <p>MAC addresses and DHCP leases come from Pi-hole if you connect it, or from what you enter yourself. {% if not hostnames_on %}Host names are off. An administrator can turn them on in settings.{% endif %} <a href="{{ guide }}" target="_blank" rel="noopener noreferrer">Read the guide</a></p>
+  </details>
+</section>
+{% endif %}
+<script src="/static/js/ip_addresses.js?v={{ asset_version }}" defer></script>
+<script src="/static/js/network_scan.js?v={{ asset_version }}" defer></script>
+{% endblock %}

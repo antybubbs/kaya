@@ -447,10 +447,16 @@
   .vlan-ip-add-row { background: var(--ui-raised); }
   .vlan-ip-add-row td { border-top: 1px solid var(--ui-line); }
   .vlan-ip-add-row input, .vlan-ip-add-row select { border-style: dashed; }
-  .vlan-admin-table th:nth-child(1) { width: 29%; }
-  .vlan-admin-table th:nth-child(2) { width: 28%; }
-  .vlan-admin-table th:nth-child(3) { width: 31%; }
-  .vlan-admin-table th:nth-child(4) { width: 12%; }
+  .vlan-admin-table { min-width: 640px; }
+  .vlan-admin-table th:nth-child(1) { width: 20%; }
+  .vlan-admin-table th:nth-child(2) { width: 21%; }
+  .vlan-admin-table th:nth-child(3) { width: 20%; }
+  .vlan-admin-table th:nth-child(4) { width: 15%; }
+  .vlan-admin-table th:nth-child(5) { width: 24%; }
+  /* Keeps the hidden label inside the scrolling table, so the page itself does not scroll sideways. */
+  .vlan-ip-switch-only { position: relative; }
+  .network-scan-options { display: grid; gap: 12px; padding: 12px 14px; }
+  .network-scan-options button { justify-self: start; }
   .category-admin-table th:nth-child(1) { width: 55%; }
   .category-admin-table th:nth-child(2) { width: 24%; }
   .category-admin-table th:nth-child(3) { width: 21%; }

@@ -1,7 +1,7 @@
 # Kaya Engineering Standards
 
 **Status:** Active  
-**Version:** 1.0  
+**Version:** 1.1  
 **Owner:** Kaya maintainers  
 **Applies to:** All code, tests, migrations, templates, static assets, documentation, deployment files and automation in the Kaya repository
 
@@ -223,6 +223,29 @@ Monitoring pages must not increase polling frequency merely to appear more respo
 
 See [Performance Standard](standards/PERFORMANCE_STANDARD.md).
 
+### 5.11 Platform principles
+
+The owner set these principles for the whole platform on 1 January 2027.
+
+1. **Standalone first.** Kaya's core work, such as managing networks, addresses and devices, must
+   be possible without any third-party service.
+2. **Integrations are optional.** Pi-hole and similar services add evidence or automation. Kaya
+   must work when one is missing, turned off or unavailable. Automation that the owner approved,
+   such as Pi-hole and DHCP automation, stays supported.
+3. **Each kind of record has one owner.** VLAN/IP Manager is the authority on IP addresses. Other
+   modules link to its records, and never keep a rival copy. See
+   [data ownership](architecture/MODULE_ARCHITECTURE.md#data-ownership).
+4. **Observations are not managed records.** What Kaya discovers is stored and shown separately.
+   Discovery must never silently change an authoritative record. Say what the evidence shows, and
+   never present activity as identity.
+5. **Backward compatible.** Existing installations keep their data, settings and ways of working.
+   New behaviour that sends traffic or changes records starts turned off.
+6. **Simple to deploy.** Prefer the existing containers and privileges. A new container, privilege or
+   dependency needs the owner's approval.
+7. **Outbound network activity is controlled.** Kaya contacts only what the feature needs and an
+   administrator allowed. Limit its targets, rate and duration, audit its start, and explain what
+   it can disclose.
+
 ## 6. Repository and dependency rules
 
 Dependencies must be pinned or managed through the repository's approved dependency mechanism.
@@ -271,6 +294,10 @@ After editing:
 - check responsive behaviour for UI changes;
 - confirm migrations and startup behaviour for data changes;
 - review logs and audit output for sensitive data.
+
+**Development is separate from release.** Work on a feature doesn't wait for an unrelated release,
+and has no target version unless the owner sets one. See the
+[Git and release standard](standards/GIT_AND_RELEASE_STANDARD.md#feature-development-and-release-management).
 
 ## 8. Architecture decisions
 

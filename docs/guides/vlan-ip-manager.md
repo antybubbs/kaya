@@ -4,6 +4,18 @@ VLAN/IP Manager stores managed networks, VLANs, IP allocations, DHCP ranges
 and device assignments. Other modules use these records as the authoritative
 place to link monitoring and observed identity.
 
+## Three ways to start
+
+Each of these works alone, and you can combine them.
+
+| | What you need | What it shows | What it can't show |
+| --- | --- | --- | --- |
+| **Network Scan** | A VLAN with its subnet | Addresses that answer, and how fast. Host names if you turn them on | MAC addresses, manufacturers, or which device answered |
+| **Pi-hole integration** | [A running Pi-hole](dns-manager.md) | Host names, MAC addresses and DHCP leases | Devices that don't use Pi-hole |
+| **Manual management** | Nothing | Exactly what you enter | Anything you haven't entered |
+
+Your managed records are always the authority. Network Scan never changes them.
+
 ## Getting started
 
 1. Create a VLAN or network scope where appropriate.
@@ -15,6 +27,91 @@ place to link monitoring and observed identity.
 If you use the same addresses in more than one VLAN, give each DHCP range its VLAN. Kaya
 uses it to link a discovered device to the right record. See
 [Matching a managed IP record](../asset-discovery.md#matching-a-managed-ip-record).
+
+## Network Scan
+
+Network Scan checks which addresses in a VLAN are answering.
+
+> **Only scan networks that you own or are allowed to scan.** Security systems on the network may
+> report a scan.
+
+### Turn it on
+
+1. Go to **Site Administration > Module Settings > VLAN/IP Manager**.
+2. In the VLANs table, check the subnet, turn on **Network scan** and select **Save**.
+
+Only administrators can do this. It is off for every VLAN until you turn it on.
+
+### Run a scan
+
+1. Go to **VLAN/IP Manager > Network Scan** and choose the VLAN.
+2. To check part of the subnet, enter the first and last address.
+3. Select **Start scan**.
+
+Administrators can start and cancel scans. Everyone with access to VLAN/IP Manager can see the
+results. A scan of 254 addresses takes about 25 seconds, and the largest scan, 1,024 addresses,
+about 90 seconds. You can leave the page while it runs.
+
+If you cancel, Kaya keeps the results for the addresses it had already checked. If Kaya restarts
+during a scan, that scan is marked **Interrupted** and nothing from it is saved.
+
+### Understand the results
+
+| You see | It means |
+| --- | --- |
+| **Managed** | You have a record for this address in this VLAN |
+| **Needs review** | You have a record for this address, but in another VLAN or without a VLAN |
+| **Not managed** | You have no record for this address. **Create record** opens the Add IP form with the address filled in. Nothing is saved until you save it |
+| **In DHCP range** | The address is temporary. Another device may use it later |
+| **Ping** | The address answered a ping |
+| **TCP port 443 open** or **refused** | It didn't answer a ping, but something answered on that port. Refused still means that something is there |
+| **No reply at last check** | It answered before, but not in the last scan that checked it |
+
+**No reply doesn't mean that an address is free, or that a device has gone.** The device may be
+asleep or may ignore Kaya. Check before you reuse an address.
+
+Kaya can't show MAC addresses or manufacturers here. It runs in Docker, usually on a different
+network from your devices, and MAC addresses don't cross routers.
+
+### What Kaya sends
+
+- At most two pings to each address, 100 each second in total.
+- To addresses that don't answer: one short connection to each of TCP ports 22, 80, 443 and 445.
+  Kaya closes it at once, sends no data and never tries to sign in.
+
+### Limits
+
+- Private IPv4 subnets only: 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16.
+- Up to 1,024 addresses in one scan. For a larger VLAN, enter a range.
+- One scan at a time.
+- Kaya keeps the last 20 scans and up to 4,096 addresses for each VLAN. At the limit it says how
+  many new addresses it didn't save. It never removes earlier ones to make room.
+- A VLAN can't be scanned if its subnet overlaps another VLAN, or a network that Kaya's own
+  containers use.
+
+### Host names
+
+Host name lookup is off by default. To turn it on, use **Look up host names** in the same settings.
+
+Kaya then asks its DNS server for the name of each address that answered. If that server doesn't
+know the name, it may ask your internet provider or another public DNS service. They could then
+see which private addresses you use. To avoid that, make sure that your own DNS server answers
+reverse lookups for your private subnets.
+
+This doesn't change DNS Manager, Pi-hole or any DNS setting. Scans work the same without it.
+
+### If you change a VLAN
+
+If you change its subnet, Network Scan is turned off and its results for the old subnet are
+removed. A running scan stops and saves nothing. Your managed records stay as they are. If you
+delete a VLAN, its scan results are deleted with it.
+
+### If no address answers
+
+- Check that the server that runs Kaya can reach the VLAN.
+- Check that your firewall lets that server send pings, or reach TCP ports 22, 80, 443 and 445.
+- **Kaya has no network route to this subnet** means that no packet could be sent at all.
+- **Every address replied** usually means that a firewall is answering for them.
 
 ## Delete a VLAN
 

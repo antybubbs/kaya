@@ -489,14 +489,15 @@
 
     <div class="remote-settings-card vlan-ip-admin-card">
       <header><span>VLANs</span></header>
-      <div class="table-scroll"><table class="vlan-ip-admin-table vlan-admin-table"><thead><tr><th>Name</th><th>Subnet</th><th>Description</th><th>Actions</th></tr></thead><tbody>
+      <div class="table-scroll"><table class="vlan-ip-admin-table vlan-admin-table"><thead><tr><th>Name</th><th>Subnet</th><th>Description</th><th>Network scan</th><th>Actions</th></tr></thead><tbody>
         {% for vlan in vlan_options or [] %}<tr>
           <td><input name="vlan_name_{{ vlan.id }}" value="{{ vlan.name }}" required></td>
           <td><input name="vlan_subnet_{{ vlan.id }}" value="{{ vlan.subnet_cidr or '' }}" placeholder="192.168.10.0/24"></td>
           <td><input name="vlan_description_{{ vlan.id }}" value="{{ vlan.description or '' }}"></td>
+          <td><label class="vlan-ip-switch-only" title="{{ 'On' if vlan.scan_enabled else 'Off' }}"><input class="remote-switch" name="vlan_scan_{{ vlan.id }}" type="checkbox" value="1" {% if vlan.scan_enabled %}checked{% endif %}><span class="sr-only">Allow Network Scan for {{ vlan.name }}</span></label></td>
           <td><div class="vlan-ip-row-actions"><button type="submit" formaction="/system/site-administration/vlan-ip-manager" name="admin_action" value="update_vlan:{{ vlan.id }}">Save</button><button class="button secondary" type="submit" formaction="/system/site-administration/vlan-ip-manager" name="admin_action" value="delete_vlan:{{ vlan.id }}">Delete</button></div></td>
         </tr>{% endfor %}
-        <tr class="vlan-ip-add-row"><td><input name="vlan_name" placeholder="New VLAN name"></td><td><input name="vlan_subnet" placeholder="192.168.20.0/24"></td><td><input name="vlan_description" placeholder="Optional description"></td><td><button type="submit" formaction="/system/site-administration/vlan-ip-manager" name="admin_action" value="create_vlan">Add VLAN</button></td></tr>
+        <tr class="vlan-ip-add-row"><td><input name="vlan_name" placeholder="New VLAN name"></td><td><input name="vlan_subnet" placeholder="192.168.20.0/24"></td><td><input name="vlan_description" placeholder="Optional description"></td><td><span class="muted">After adding</span></td><td><button type="submit" formaction="/system/site-administration/vlan-ip-manager" name="admin_action" value="create_vlan">Add VLAN</button></td></tr>
       </tbody></table></div>
     </div>
 
@@ -515,6 +516,15 @@
         </tr>{% endfor %}
         <tr class="vlan-ip-add-row"><td><input name="scope_name" placeholder="New DHCP range"></td><td><select name="scope_vlan_id"><option value="">Unassigned</option>{% for vlan in vlan_options or [] %}<option value="{{ vlan.id }}">{{ vlan.name }}</option>{% endfor %}</select></td><td><input class="mono" name="scope_start" placeholder="192.168.1.100"></td><td><input class="mono" name="scope_end" placeholder="192.168.1.199"></td><td><input name="scope_description" placeholder="Optional"></td><td><label class="vlan-ip-switch-only" title="Enabled"><input class="remote-switch" name="scope_enabled" type="checkbox" value="1" checked><span class="sr-only">Enabled</span></label></td><td><button type="submit" formaction="/system/site-administration/vlan-ip-manager" name="admin_action" value="create_scope">Add range</button></td></tr>
       </tbody></table></div>
+    </div>
+
+    <div class="remote-settings-card vlan-ip-admin-card" data-network-scan-settings>
+      <header><span>Network Scan</span></header>
+      <p class="muted">Network Scan shows which addresses in a VLAN answer, without Pi-hole or any other service. Turn it on for each VLAN in the table above, but only for networks you are allowed to scan. An administrator then starts each scan from <a href="/networking/vlan-ip-manager/network-scan">VLAN/IP Manager</a>. If you change a VLAN's subnet, its scan is turned off and its earlier results are removed.</p>
+      <div class="network-scan-options">
+        <label class="remote-setting-row"><span><strong>Look up host names</strong><small>Off by default. Kaya asks its DNS server for the name of each address that replies. That server may pass the question on, which can tell your DNS provider which private addresses you use. Scans work without this.</small></span><input class="remote-switch" name="network_scan_hostname_lookup" type="checkbox" value="1" {% if settings.get('network_scan_hostname_lookup') == '1' %}checked{% endif %}></label>
+        <button type="submit" formaction="/system/site-administration/vlan-ip-manager" name="admin_action" value="update_network_scan">Save</button>
+      </div>
     </div>
   </section>{% endif %}
 

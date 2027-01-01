@@ -25,6 +25,7 @@
 
 {{ module_navigation('VLAN/IP Manager navigation', [
   {'label': 'Managed records', 'url': '/networking/vlan-ip-manager', 'active': active_view == 'managed'},
+  {'label': 'Network Scan', 'url': '/networking/vlan-ip-manager/network-scan'},
   {'label': 'Observed DNS clients', 'url': '/networking/vlan-ip-manager?view=observed', 'active': active_view == 'observed', 'badge': observed_total, 'badge_label': 'observed clients'},
   {'label': 'DHCP leases', 'url': '/networking/vlan-ip-manager?view=leases', 'active': active_view == 'leases'},
   {'label': 'Categories', 'url': '/data/categories?module=ip_addresses', 'visible': user.role == 'admin'},
@@ -32,7 +33,14 @@
 ], '/system/site-administration?tab=module-vlan-ip-manager', 'section-gap vlan-ip-view-tabs') }}
 
 {% if active_view == 'managed' and not rows %}
-{{ guided_empty_state('network', 'Getting started', 'Create your first managed IP record', 'VLAN/IP Manager is the authoritative place for networks, VLANs, IP allocations and device assignments.', 'Managed records can be used by Uptime, Network Traffic and Remote Manager without copying identity data between modules.', ['A network or VLAN scope where the address belongs', 'Permission to create managed records'], ['Create a VLAN or network scope if needed.', 'Add the first managed IP address.', 'Open the record to enable dependent monitoring only when required.'], '/networking/vlan-ip-manager/new' if user.role in ['admin', 'editor'] else none, 'Add a managed IP' if user.role in ['admin', 'editor'] else none, 'https://github.com/antybubbs/kaya/blob/main/docs/guides/vlan-ip-manager.md', troubleshooting='Observed DNS clients and DHCP leases are separate views; they become managed records only after review.') }}
+{% set can_edit = user.role in ['admin', 'editor'] %}
+{# A new installation chooses how to start. Every choice works alone, and they can be combined. #}
+{% set choices = [] if not choose_approach else [
+  {'title': 'Network Scan', 'text': 'Kaya checks which addresses in your VLANs answer. Nothing else is needed.', 'evidence': 'Shows addresses and response times. It can\'t see MAC addresses or prove which device replied.', 'url': '/networking/vlan-ip-manager/network-scan', 'label': 'Open Network Scan'},
+  {'title': 'Pi-hole integration', 'text': 'If you already run Pi-hole, Kaya can read its DNS clients and DHCP leases.', 'evidence': 'Shows host names, MAC addresses and lease times for devices that use Pi-hole. Other devices don\'t appear.', 'url': '/system/site-administration?tab=module-dns-manager' if user.role == 'admin' else none, 'label': 'Connect Pi-hole'},
+  {'title': 'Manual management', 'text': 'Add and maintain each address yourself.', 'evidence': 'You decide what is recorded. Kaya doesn\'t look for anything.', 'url': '/networking/vlan-ip-manager/new' if can_edit else none, 'label': 'Add an address'},
+] %}
+{{ guided_empty_state('network', 'Getting started', 'Choose how to add your network' if choose_approach else 'Create your first managed IP record', 'VLAN/IP Manager is the authoritative place for networks, VLANs, IP allocations and device assignments.', 'Managed records can be used by Uptime, Network Traffic and Remote Manager without copying identity data between modules.', ['A network or VLAN scope where the address belongs', 'Permission to create managed records'], ['Create a VLAN or network scope if needed.', 'Add the first managed IP address.', 'Open the record to enable dependent monitoring only when required.'], '/networking/vlan-ip-manager/new' if user.role in ['admin', 'editor'] else none, 'Add a managed IP' if user.role in ['admin', 'editor'] else none, 'https://github.com/antybubbs/kaya/blob/main/docs/guides/vlan-ip-manager.md', troubleshooting='Observed DNS clients and DHCP leases are separate views; they become managed records only after review.', choices=choices) }}
 {% endif %}
 
 {% if active_view == 'observed' %}

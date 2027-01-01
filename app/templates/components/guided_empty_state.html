@@ -1,4 +1,4 @@
-{% macro guided_empty_state(icon_name, eyebrow, heading, description, purpose, prerequisites=[], steps=[], primary_url=None, primary_label=None, guide_url=None, guide_label='Read the guide', security=None, troubleshooting=None, status=None, checklist=[], extra_class='') %}
+{% macro guided_empty_state(icon_name, eyebrow, heading, description, purpose, prerequisites=[], steps=[], primary_url=None, primary_label=None, guide_url=None, guide_label='Read the guide', security=None, troubleshooting=None, status=None, checklist=[], extra_class='', choices=[]) %}
 <section class="guided-empty-state {{ extra_class }}" data-guided-empty-state aria-labelledby="guided-heading-{{ heading|replace(' ', '-')|lower }}">
   <div class="guided-empty-header">
     <div class="guided-empty-heading">
@@ -10,6 +10,9 @@
   <div class="guided-empty-content">
     <p class="guided-empty-description">{{ description }}</p>
     <p class="guided-empty-purpose">{{ purpose }}</p>
+    {% if choices %}
+    <ul class="guided-empty-choices">{% for item in choices %}<li class="guided-empty-section"><h3>{{ item.title }}</h3><p>{{ item.text }}</p><p class="muted">{{ item.evidence }}</p>{% if item.url %}<a href="{{ item.url }}">{{ item.label }} {{ icon('arrow-right', 'size-4') }}</a>{% endif %}</li>{% endfor %}</ul>
+    {% endif %}
     {% if prerequisites or steps %}
     <div class="guided-empty-grid">
       {% if prerequisites %}

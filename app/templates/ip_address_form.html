@@ -3,7 +3,8 @@
 <header class="page-header"><div class="min-w-0 flex-1"><h1 class="page-title">{% if record %}Edit VLAN/IP Record{% else %}Add VLAN/IP Record{% endif %}</h1></div></header>
 {% if error %}<div class="alert">{{ error }}</div>{% endif %}
 {% if dns_client %}<div class="alert success"><strong>Creating from DNS observation:</strong> Review the discovered values below. Saving will create the managed record and link it to {{ dns_client.friendly_name or dns_client.hostname or dns_client.current_ip or dns_client.mac_address }}.</div>{% endif %}
-{% if dhcp_range %}<div class="alert"><strong>DHCP address:</strong> {{ dns_client.current_ip }} is inside {{ dhcp_range.name }}. The record has been set to Dynamic and will be identified by its MAC/provider identity as its lease changes.</div>{% endif %}
+{% if scan_observation|default(none) %}<div class="alert-info mb-4"><div><strong>Creating from a network scan:</strong> {{ scan_observation.address }} replied, but a scan can't show which device it was. Check the details before you save.</div></div>{% endif %}
+{% if dhcp_range %}<div class="{{ 'alert' if dns_client else 'alert-info mb-4' }}"><div><strong>DHCP address:</strong> {{ dns_client.current_ip if dns_client else scan_observation.address }} is inside {{ dhcp_range.name }}. The record has been set to Dynamic{% if dns_client %} and will be identified by its MAC/provider identity as its lease changes{% else %}, because another device may use this address later{% endif %}.</div></div>{% endif %}
 <form method="post" class="grid gap-4">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="traffic_monitoring_control" value="1">
@@ -11,12 +12,12 @@
   <section class="card">
   <header class="card-header"><h2 class="card-title">Overview</h2></header>
   <div class="card-body form-grid">
-  <label>IP Address<input name="address" placeholder="192.168.1.1" value="{{ record.address if record else dns_client.current_ip if dns_client else '' }}" required></label>
+  <label>IP Address<input name="address" placeholder="192.168.1.1" value="{{ record.address if record else dns_client.current_ip if dns_client else scan_observation.address if scan_observation|default(none) else '' }}" required></label>
   <label>VLAN<select name="vlan_id" required>{% for vlan in vlans %}<option value="{{ vlan.id }}" {% if (record and record.vlan_id == vlan.id) or (not record and selected_vlan_id == vlan.id) %}selected{% endif %}>{{ vlan.name }}{% if vlan.subnet_cidr %} — {{ vlan.subnet_cidr }}{% endif %}</option>{% endfor %}</select></label>
   <label>Category<select name="category"><option value=""></option>{% for category in categories %}<option value="{{ category }}" {% if record and record.category == category %}selected{% endif %}>{{ category }}</option>{% endfor %}</select></label>
-  <label>Name<input name="name" placeholder="Kaya Core" value="{{ record.name if record and record.name else dns_client.friendly_name or dns_client.hostname if dns_client else '' }}"></label>
+  <label>Name<input name="name" placeholder="Kaya Core" value="{{ record.name if record and record.name else dns_client.friendly_name or dns_client.hostname if dns_client else scan_observation.hostname or '' if scan_observation|default(none) else '' }}"></label>
   <label>MAC Address<input name="mac_address" placeholder="e8:db:84:68:4c:b8" value="{{ record.mac_address if record and record.mac_address else dns_client.normalised_mac if dns_client else '' }}"></label>
-  <label>Description<textarea name="description">{{ record.description if record and record.description else 'Created from DNS observation' if dns_client else '' }}</textarea></label>
+  <label>Description<textarea name="description">{{ record.description if record and record.description else 'Created from DNS observation' if dns_client else 'Created from a network scan' if scan_observation|default(none) else '' }}</textarea></label>
   <label>Static/Dynamic<select name="assignment_type">{% for option in assignment_types %}<option value="{{ option }}" {% if (record and record.assignment_type == option) or (not record and selected_assignment_type|default('Static') == option) %}selected{% endif %}>{{ option }}</option>{% endfor %}</select></label>
   </div>
   </section>

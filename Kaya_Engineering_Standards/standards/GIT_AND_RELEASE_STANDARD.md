@@ -26,6 +26,26 @@ At least one informed review is recommended for security-sensitive or architectu
 
 Review comments should identify concrete risk or required behaviour.
 
+## Feature development and release management
+
+These are two separate activities. The owner approved this on 1 January 2027.
+
+| | Feature development | Release management |
+| --- | --- | --- |
+| Decides | What to build, and whether it is accepted | What to publish, when, and under which version |
+| Starts | When the owner approves the work | When the owner asks for a release |
+| Ends | With accepted work on `dev` | With a published version |
+
+- Feature work doesn't wait for a release or dependency update that it doesn't need.
+- Don't name a target version in code, commits or documents. The owner chooses the version after
+  acceptance testing.
+- Accepting a feature doesn't approve a release. Approving a release doesn't accept unfinished work.
+- Each approval covers only what it names. Committing, pushing, merging, tagging, publishing and
+  deploying are separate steps.
+- `dev` can hold accepted work for a later release. Before a release candidate, list what it contains.
+- Documentation, tests and the security assessment belong to the feature. Release notes, the
+  version and the final checks belong to the release.
+
 ## Versioning
 
 Kaya releases should follow the repository's chosen semantic versioning approach.

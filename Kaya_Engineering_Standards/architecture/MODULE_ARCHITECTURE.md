@@ -101,6 +101,23 @@ Cross-module links may enrich data, but one module must not corrupt or take owne
 
 Where DNS Manager and VLAN/IP Manager share identity information, the integration should use a stable shared service or explicit mapping rather than direct, undocumented table manipulation.
 
+## Data ownership
+
+| Record | Owner | Others may |
+| --- | --- | --- |
+| VLANs, DHCP ranges and managed IP addresses | VLAN/IP Manager | Link to them |
+| Hardware and its confirmed addresses | Asset Manager | Read them, subject to module access |
+| DNS clients and DHCP leases read from a provider | DNS Manager | Show them as observations |
+| Traffic and flow discovery | Network Traffic | Show attributed totals |
+| Network scans and addresses that replied | VLAN/IP Manager, as observations | Show them for review |
+
+An observation becomes a managed record only when a person creates or adopts it, or through
+automation that the owner approved and an administrator turned on. Deleting observations must never
+delete managed records.
+
+Background discovery should use a database connection that can write only to its own tables. Native
+Network Scan does this. See [ADR-0007](../adr/ADR-0007-native-network-scan.md).
+
 ## Module completion checklist
 
 A module change is not complete until:
