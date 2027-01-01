@@ -12,5 +12,9 @@ place to link monitoring and observed identity.
    not silently become managed records.
 4. Open an IP record to enable Uptime, traffic attribution or remote access.
 
+If you use the same addresses in more than one VLAN, give each DHCP range its VLAN. Kaya
+uses it to link a discovered device to the right record. See
+[Matching a managed IP record](../asset-discovery.md#matching-a-managed-ip-record).
+
 Editors and administrators can change managed records. Verify the address,
 network and ownership before enabling dependent monitoring.

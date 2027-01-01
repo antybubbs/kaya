@@ -6,7 +6,8 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
 
 from app.models.models import (
@@ -14,12 +15,14 @@ from app.models.models import (
     AssetIdentityEvidence,
     AuditLog,
     DHCPLeaseHistory,
+    DHCPRange,
     DNSProviderConfig,
     DNSRecognisedDevice,
     HardwareAsset,
     User,
     RemoteManagerSetting,
     IPAddress,
+    VLAN,
 )
 from app.services import asset_discovery
 from app.services.asset_discovery import adopt_discovered_device
@@ -191,6 +194,7 @@ def test_postgres_real_adoption_route_allows_new_mac_with_legacy_unscoped_dhcp_i
             asset_id=None,
             new_name=case["adopted_name"],
             category="",
+            managed_match="none",
             csrf_token="synthetic-csrf",
             db=route_db,
             user=actor,
@@ -246,8 +250,9 @@ def test_postgres_dhcp_adoption_uses_mac_not_lease_freshness_or_historical_ip(po
             nonlocal route_db
             route_db = postgres_factory()
             actor = route_db.get(User, case["actor_id"])
+            shown = asset_discovery.managed_ip_match(route_db, asset_discovery.get_discovered_device(route_db, f"dhcp:{lease_id}"))
             result = hardware_assets.adopt_discovered_device_route(
-                SimpleNamespace(), candidate_id=f"dhcp:{lease_id}", asset_id=None,
+                SimpleNamespace(), candidate_id=f"dhcp:{lease_id}", asset_id=None, managed_match=shown["key"],
                 new_name=name, category="", csrf_token="synthetic-csrf", db=route_db, user=actor,
             )
             route_db.close()
@@ -426,3 +431,116 @@ def test_postgres_two_administrators_cannot_adopt_one_unidentified_record_twice(
             db.query(DNSProviderConfig).filter_by(id=provider_id).delete(synchronize_session=False)
             db.query(HardwareAsset).filter(HardwareAsset.id.in_(assets or [-1])).delete(synchronize_session=False)
             db.query(User).filter_by(id=actor_id).delete(synchronize_session=False)
+
+
+# ------------------------------------------------ VLAN-aware managed IP matching
+
+
+@pytest.fixture
+def vlan_case(postgres_factory):
+    """One lease in Lab's DHCP range, with its address managed in Office and Lab."""
+    case = _case(postgres_factory)
+    token = case["token"]
+    number = int(token[:6], 16)
+    case["address"] = address = f"10.{number % 200 + 20}.{number // 256 % 250}.{number // 65536 % 250 + 1}"
+    now = datetime.utcnow()
+    with postgres_factory.begin() as db:
+        office, lab = VLAN(name=f"Office {token}"), VLAN(name=f"Lab {token}")
+        db.add_all([office, lab])
+        db.flush()
+        scope = DHCPRange(name=f"Lab range {token}", vlan_id=lab.id, start_address=address, end_address=address, is_enabled=True)
+        records = [IPAddress(address=address, vlan_id=vlan.id, assignment_type="Dynamic") for vlan in (office, lab)]
+        db.add_all([scope, *records])
+        db.flush()
+        lease = DHCPLeaseHistory(provider_id=case["provider_ids"][0], ip_address=address, mac_address=f"02:00:00:{token[:2]}:{token[2:4]}:{token[4:6]}", hostname=f"lab-{token}", dhcp_range_id=scope.id, lease_started_at=now, first_seen_at=now, last_seen_at=now, is_active=True)
+        db.add(lease)
+        db.flush()
+        case.update(office=office.id, lab=lab.id, range=scope.id, records=[row.id for row in records], lease=lease.id)
+    yield case
+    with postgres_factory.begin() as db:
+        asset_ids = [row[0] for row in db.query(HardwareAsset.id).filter(HardwareAsset.name == case["adopted_name"])]
+        for model in (AssetNetworkAssignment, AssetIdentityEvidence):
+            db.query(model).filter(model.asset_id.in_(asset_ids or [-1])).delete(synchronize_session=False)
+        db.query(HardwareAsset).filter(HardwareAsset.id.in_(asset_ids or [-1])).delete(synchronize_session=False)
+        for model, ids in ((DHCPLeaseHistory, [case["lease"]]), (DHCPRange, [case["range"]]), (IPAddress, case["records"]), (VLAN, [case["office"], case["lab"]])):
+            db.query(model).filter(model.id.in_(ids)).delete(synchronize_session=False)
+    _cleanup(postgres_factory, case)
+
+
+def _review(db, case):
+    candidate = asset_discovery.get_discovered_device(db, f"dhcp:{case['lease']}")
+    return candidate, asset_discovery.managed_ip_match(db, candidate)["key"]
+
+
+def _managed_rows(factory, case):
+    with factory() as db:
+        return [tuple(row) for row in db.query(*IPAddress.__table__.columns).filter(IPAddress.address == case["address"]).order_by(IPAddress.id)]
+
+
+def test_postgres_adoption_links_the_lease_vlan_and_changes_no_managed_record(postgres_factory, vlan_case):
+    before = _managed_rows(postgres_factory, vlan_case)
+    with postgres_factory() as db:
+        candidate, key = _review(db, vlan_case)
+        asset = adopt_discovered_device(db, db.get(User, vlan_case["actor_id"]), candidate, new_name=vlan_case["adopted_name"], reviewed_match=key)
+        link = db.query(AssetNetworkAssignment).filter_by(asset_id=asset.id).one()
+        assert (link.vlan_id, link.ip_address_id) == (vlan_case["lab"], vlan_case["records"][1])
+    assert _managed_rows(postgres_factory, vlan_case) == before
+
+
+@pytest.mark.parametrize("change", ["record", "range"])
+def test_postgres_change_committed_while_adoption_waits_is_refused(postgres_factory, vlan_case, monkeypatch, change):
+    """The change lands after adoption's first look and before its locked one."""
+    original = asset_discovery.lock_identity_scope
+
+    def changed_meanwhile(db, **values):
+        original(db, **values)
+        with postgres_factory.begin() as other:
+            if change == "record":
+                other.query(IPAddress).filter_by(id=vlan_case["records"][1]).delete()
+            else:
+                other.get(DHCPRange, vlan_case["range"]).vlan_id = vlan_case["office"]
+
+    with postgres_factory() as db:
+        candidate, key = _review(db, vlan_case)
+        monkeypatch.setattr(asset_discovery, "lock_identity_scope", changed_meanwhile)
+        with pytest.raises(ValueError, match="changed after this page was opened"):
+            adopt_discovered_device(db, db.get(User, vlan_case["actor_id"]), candidate, new_name=vlan_case["adopted_name"], reviewed_match=key)
+        db.rollback()
+        assert db.query(HardwareAsset).filter_by(name=vlan_case["adopted_name"]).count() == 0
+
+
+@pytest.mark.parametrize("busy", ["record", "range"])
+def test_postgres_adoption_never_waits_for_a_record_being_edited(postgres_factory, vlan_case, busy):
+    with postgres_factory() as editor, postgres_factory() as db:
+        if busy == "record":
+            editor.get(IPAddress, vlan_case["records"][1]).vlan_id = None
+        else:
+            editor.get(DHCPRange, vlan_case["range"]).vlan_id = vlan_case["office"]
+        editor.flush()
+        candidate, key = _review(db, vlan_case)
+        with pytest.raises(ValueError, match="being changed right now"):
+            adopt_discovered_device(db, db.get(User, vlan_case["actor_id"]), candidate, new_name=vlan_case["adopted_name"], reviewed_match=key)
+        db.rollback()
+        editor.rollback()
+        candidate, key = _review(db, vlan_case)
+        assert adopt_discovered_device(db, db.get(User, vlan_case["actor_id"]), candidate, new_name=vlan_case["adopted_name"], reviewed_match=key).id
+
+
+def test_postgres_records_cannot_change_between_the_locked_check_and_commit(postgres_factory, vlan_case, monkeypatch):
+    original, blocked = asset_discovery.write_audit, []
+
+    def edit_before_commit(*args, **values):
+        with postgres_factory() as other:
+            other.execute(text("SET LOCAL lock_timeout = '300ms'"))
+            try:
+                other.query(IPAddress).filter_by(id=vlan_case["records"][1]).update({"vlan_id": None})
+            except OperationalError:
+                blocked.append(True)
+            other.rollback()
+        return original(*args, **values)
+
+    monkeypatch.setattr(asset_discovery, "write_audit", edit_before_commit)
+    with postgres_factory() as db:
+        candidate, key = _review(db, vlan_case)
+        adopt_discovered_device(db, db.get(User, vlan_case["actor_id"]), candidate, new_name=vlan_case["adopted_name"], reviewed_match=key)
+    assert blocked == [True]

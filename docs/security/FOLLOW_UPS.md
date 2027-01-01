@@ -340,6 +340,37 @@ address.
 Work required: move the attribute to both forms. Done when a signed-in browser test shows
 each question, and cancelling changes nothing.
 
+## Network Traffic matches older monitoring by IP address only
+
+Found 1 January 2027 by reading the code, while correcting Asset Manager's VLAN matching.
+Not reproduced, and deliberately not changed with that correction.
+
+- **Where:** `app/services/device_traffic.py`, the `legacy_monitors` lookup that gives each
+  observed address its monitoring status.
+- **Possible effect:** if an address is managed in several VLANs, one VLAN's older per-IP
+  monitoring status may be shown for a device in another.
+- **Not known:** whether stored traffic is affected, or only the displayed status.
+
+Work required: a separate investigation with the same address in two VLANs. Done when the
+effect is confirmed or ruled out, and any fix has the owner's approval.
+
+## A managed IP record can list a different MAC address
+
+Found 1 January 2027 by reading the code, while correcting Asset Manager's VLAN matching.
+Older behaviour, not reproduced, and deliberately not changed with that correction.
+
+- **What happens:** when one managed record matches a discovery's address and VLAN, adoption
+  links it even if the record lists a different MAC address from the device.
+- **Possible effect:** after an address is reused, a new device's asset may be linked to a
+  record that still describes the previous device. Asset identity isn't merged: a MAC address
+  can only be confirmed for one asset.
+- **Where:** `match_managed_ip` in `app/services/asset_discovery.py`.
+
+Work required: reproduce it for Static and Dynamic records, then decide whether to warn, or
+to leave the record unlinked. **Resolve this before Phase 3 of Native Network Scan**, which
+brings scan results into Asset Manager. Done when the owner has approved the behaviour and
+tests cover it.
+
 ## Intermittent endpoint traffic test
 
 `test_postgres_concurrent_ingestion_sums_exactly` in `test_endpoint_traffic_accounting.py`

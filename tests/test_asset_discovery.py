@@ -716,8 +716,10 @@ def _client(db, role, monkeypatch):
 
 def _post(client, page, key, **data):
     token = re.search(r'name="csrf_token" value="([^"]+)"', page)
+    shown = re.search(r'name="managed_match" value="([^"]*)"', page)
     return client.post("/infrastructure/asset-manager/discovered/adopt", data={
-        "candidate_id": key, "csrf_token": token.group(1) if token else "missing", **data,
+        "candidate_id": key, "csrf_token": token.group(1) if token else "missing",
+        "managed_match": shown.group(1) if shown else "", **data,
     })
 
 

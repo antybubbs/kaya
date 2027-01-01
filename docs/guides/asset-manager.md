@@ -19,6 +19,11 @@ that you don't create a duplicate. See
 [Adopting without a hardware identifier](../asset-discovery.md#adopting-without-a-hardware-identifier). Asset Manager
 does not turn observations into authoritative inventory automatically.
 
+The review page also shows the **Managed IP record** that adoption would link. If the same
+address exists in several VLANs, DHCP ranges in different VLANs overlap, or DHCP places
+the device in a different VLAN, no record is linked and the page says why. You can still adopt
+the device. See [Matching a managed IP record](../asset-discovery.md#matching-a-managed-ip-record).
+
 ## Permissions and verification
 
 Viewing follows module access. Administrators and editors can create or edit

@@ -16,6 +16,45 @@ at most the current observed managed-IP assignment in one transaction, and recor
 redacted audit event. Conflicts abort the transaction. Adoption never causes historical
 traffic reattribution or monitoring opt-in.
 
+## Matching a managed IP record
+
+VLAN/IP Manager is the authority on managed addresses. The same address can exist in
+several VLANs, so Kaya matches a DNS or DHCP discovery by address **and** VLAN:
+
+| Managed records for the address | VLAN from DHCP | Result |
+|---|---|---|
+| One in the same VLAN | Known | Linked |
+| One without a VLAN, and none in the DHCP VLAN | Known | Linked |
+| Only in other VLANs | Known | Not linked: VLANs differ |
+| Exactly one | Unknown | Linked |
+| Several | Unknown | Ambiguous, not linked |
+| Any, even only one | DHCP ranges of several VLANs contain the address | Ambiguous, not linked |
+
+- **Where the VLAN comes from:** the DHCP range recorded with the device's current lease.
+  It counts only while that range still contains the address. With no such range, or one
+  without a VLAN, the VLAN is unknown.
+- **Overlapping DHCP ranges:** if ranges in different VLANs contain the address, DHCP
+  contradicts itself. That isn't the same as unknown: even a single managed record isn't
+  linked. The exception is a Static record with the device's MAC address in one of those VLANs.
+- **Static records:** if several records could match and exactly one is a Static record
+  with the device's MAC address, that one is used. A Static record in a different VLAN from
+  a known DHCP VLAN isn't linked.
+- **Addresses** are compared in normalised form, so different spellings of one IPv6 address
+  match.
+- **Not linked** never blocks adoption. The asset can still be created or chosen, and the
+  managed record is left unchanged.
+- **Already assigned:** an address held by another asset in the same VLAN, or in an unknown
+  one, is never taken over. The same address in a different known VLAN isn't a conflict.
+
+The list, the review page and the adoption use the same decision
+(`match_managed_ip` in `app/services/asset_discovery.py`). Adoption decides again with the
+records locked. If the answer differs from the one on the review page, nothing is saved
+and the page shows the current details. If another change is in progress, Kaya asks the
+administrator to try again.
+
+Matching decides only which managed record is linked. A MAC address or other confirmed
+evidence still decides which asset a device is.
+
 ## Adopting without a hardware identifier
 
 A MAC address or DHCP client identifier is the evidence Kaya matches devices by. Some
