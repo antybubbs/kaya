@@ -29,9 +29,11 @@ from app.services.asset_identity import (
     _lock_asset_dhcp,
     _normalise_evidence,
     confirmed_mac_owned_elsewhere,
+    confirmed_mac_owners,
     dhcp_address_lock_key,
     dhcp_identity_conflict,
     lock_identity_scope,
+    managed_record_mac,
     managed_static_record_mac,
     superseded_dhcp_assignments,
 )
@@ -47,6 +49,7 @@ REVIEW_OUT_OF_DATE = (
     "The managed IP or network details changed after this page was opened. "
     "Check the details below, then adopt again."
 )
+REVIEW_BUSY = "The managed IP or network details are being changed right now. Try again in a moment."
 
 
 def lacks_hardware_identifier(candidate: dict) -> bool:
@@ -128,8 +131,9 @@ def match_managed_ip(rows: list[IPAddress], vlan_ids: set[int], mac: str | None)
     ``rows`` are all managed records for the normalised address, and
     ``vlan_ids`` comes from ``lease_vlan_ids``. The preview, the review page and
     the adoption all decide here. Returns ``matched`` with the record, or
-    ``none``, ``ambiguous`` or ``vlan_conflict`` without one. Record order never
-    decides.
+    ``none``, ``ambiguous`` or ``vlan_conflict`` without one. ``mac_mismatch``
+    comes with the record that lists another MAC; ``_match_candidate`` decides
+    whether it may still be linked. Record order never decides.
     """
     eligible = rows
     if vlan_ids:
@@ -149,7 +153,8 @@ def match_managed_ip(rows: list[IPAddress], vlan_ids: set[int], mac: str | None)
         return "matched", static[0]
     # Being the only record proves nothing while DHCP allows several VLANs.
     if len(eligible) == 1 and len(vlan_ids) < 2:
-        return "matched", eligible[0]
+        listed = managed_record_mac(eligible[0])
+        return ("mac_mismatch" if mac and listed and listed != mac else "matched"), eligible[0]
     return "ambiguous", None
 
 
@@ -160,6 +165,29 @@ def _candidate_mac(candidate: dict) -> str | None:
         return _normalise_evidence("mac", candidate["mac_addresses"][0])
     except ValueError:
         return None
+
+
+def _match_candidate(db: Session, candidate: dict, rows: list[IPAddress], leases: list[DHCPLeaseHistory], vlan_ids: set[int], *, owners: dict[str, int] | None = None, lock: bool = False) -> dict:
+    """The managed record to link, after comparing MAC addresses.
+
+    Different MACs are linked only when an administrator has already confirmed
+    both for one asset, and no identifier of the device names another. Choosing
+    an asset on the review page is never enough. ``listed_mac`` is set only when
+    the record lists a different MAC from the device.
+    """
+    mac = _candidate_mac(candidate)
+    state, record = match_managed_ip(rows, vlan_ids, mac)
+    result = {"state": state, "record": record, "listed_record": None, "observed_mac": mac, "listed_mac": None, "same_asset_id": None}
+    if state != "mac_mismatch":
+        return result
+    listed = managed_record_mac(record)
+    result.update(record=None, listed_record=record, listed_mac=listed)
+    if owners is None:
+        owners = confirmed_mac_owners(db, [mac, listed], lock=lock)
+    owner = owners.get(mac)
+    if owner is not None and owners.get(listed) == owner and not candidate.get("identity_conflict") and not any(dhcp_identity_conflict(db, lease) for lease in leases):
+        result.update(state="matched", record=record, same_asset_id=owner)
+    return result
 
 
 def _in_network(vlan_id: int | None):
@@ -183,7 +211,7 @@ def managed_ip_match(db: Session, candidate: dict, *, lock: bool = False) -> dic
     """
     address = _clean_ip((candidate.get("ip_addresses") or [None])[0])
     if address is None:
-        return {"state": "none", "record": None, "vlan_id": None, "vlan_name": None, "address": None, "vlans": [], "dhcp_vlans": [], "held_by": None, "key": "none"}
+        return {"state": "none", "record": None, "vlan_id": None, "vlan_name": None, "address": None, "vlans": [], "dhcp_vlans": [], "held_by": None, "observed_mac": None, "listed_mac": None, "listed_record": None, "same_asset_id": None, "same_asset_name": None, "key": "none"}
     lease_ids = candidate.get("dhcp_lease_ids") or []
     queries = (
         db.query(DHCPRange).order_by(DHCPRange.id.asc()),
@@ -194,10 +222,14 @@ def managed_ip_match(db: Session, candidate: dict, *, lock: bool = False) -> dic
             (query.populate_existing().with_for_update(read=True, nowait=True) if lock else query).all() for query in queries
         )
     except OperationalError as exc:
-        raise ValueError("The managed IP or network details are being changed right now. Try again in a moment.") from exc
+        raise ValueError(REVIEW_BUSY) from exc
     leases = db.query(DHCPLeaseHistory).filter(DHCPLeaseHistory.id.in_(lease_ids)).populate_existing().all() if lease_ids else []
     context = lease_vlan_ids(leases, ranges, address)
-    state, record = match_managed_ip(rows, context, _candidate_mac(candidate))
+    try:
+        found = _match_candidate(db, candidate, rows, leases, context, lock=lock)
+    except OperationalError as exc:
+        raise ValueError(REVIEW_BUSY) from exc
+    record = found["record"]
     vlan_id = record.vlan_id if record else next(iter(context)) if len(context) == 1 else None
     vlan = db.get(VLAN, vlan_id) if vlan_id is not None else None
     holder = db.query(AssetNetworkAssignment).filter(
@@ -207,12 +239,17 @@ def managed_ip_match(db: Session, candidate: dict, *, lock: bool = False) -> dic
         AssetNetworkAssignment.asset_id.isnot(None),
         _in_network(vlan_id),
     ).order_by(AssetNetworkAssignment.id.asc()).first() if record else None
+    same_asset = db.get(HardwareAsset, found["same_asset_id"]) if found["same_asset_id"] else None
+    key = (
+        found["state"], address, record.id if record else "-", vlan_id or "-", holder.asset_id if holder else "-",
+        found["observed_mac"] or "-", found["listed_mac"] or "-", found["same_asset_id"] or "-",
+    )
     return {
-        "state": state, "record": record, "vlan_id": vlan_id, "vlan_name": vlan.name if vlan else None, "address": address,
+        **found, "same_asset_name": same_asset.name if same_asset else None, "vlan_id": vlan_id, "vlan_name": vlan.name if vlan else None, "address": address,
         "vlans": sorted({row.vlan.name if row.vlan else "No VLAN" for row in rows}),
         "dhcp_vlans": sorted(name for (name,) in db.query(VLAN.name).filter(VLAN.id.in_(context))) if context else [],
         "held_by": holder.asset.name if holder and holder.asset else None,
-        "key": "|".join(str(value) for value in (state, address, record.id if record else "-", vlan_id or "-", holder.asset_id if holder else "-")),
+        "key": "|".join(str(value) for value in key),
     }
 
 
@@ -300,6 +337,8 @@ def compose_discovered_devices(db: Session, *, query: str = "", source: str = ""
     for row in db.query(IPAddress).options(joinedload(IPAddress.vlan)).filter(IPAddress.address.in_(addresses or {"0.0.0.0"})).order_by(IPAddress.id.asc()).all():
         ip_rows.setdefault(row.address, []).append(row)
     ip_ids = [row.id for rows in ip_rows.values() for row in rows]
+    listed_macs = {managed_record_mac(row) for rows in ip_rows.values() for row in rows} - {None}
+    mac_owners = confirmed_mac_owners(db, listed_macs | ({_candidate_mac(item) for item in candidates.values()} - {None})) if listed_macs else {}
     dhcp_ranges = db.query(DHCPRange).all()
     leases_by_id = {row.id: row for row in lease_rows}
     assignments = db.query(AssetNetworkAssignment).options(joinedload(AssetNetworkAssignment.asset)).filter(
@@ -399,7 +438,8 @@ def compose_discovered_devices(db: Session, *, query: str = "", source: str = ""
         for address in {_clean_ip(ip): None for ip in item["ip_addresses"]}:
             rows = ip_rows.get(address, [])
             leases = [leases_by_id[lease_id] for lease_id in item["dhcp_lease_ids"]]
-            item["managed_state"], managed = match_managed_ip(rows, lease_vlan_ids(leases, dhcp_ranges, address), _candidate_mac(item))
+            found = _match_candidate(db, item, rows, leases, lease_vlan_ids(leases, dhcp_ranges, address), owners=mac_owners)
+            item["managed_state"], managed = found["state"], found["record"]
             if managed and managed.vlan and managed.vlan.name not in item["vlan_context"]:
                 item["vlan_context"].append(managed.vlan.name)
             for ip_row in rows:
@@ -603,6 +643,10 @@ def _revalidate_source_candidate(db: Session, candidate: dict) -> None:
         raise ValueError("This discovery source cannot be adopted.")
     if identifier_reported and lacks_hardware_identifier(candidate):
         raise ValueError("A hardware identifier has just been reported for this discovery. Review it again.")
+    if kind in {"dns", "dhcp"} and _candidate_mac(candidate):
+        reported_mac = (row.normalised_mac or row.mac_address) if kind == "dns" else row.mac_address
+        if reported_mac and _candidate_mac({"kind": kind, "mac_addresses": [reported_mac]}) != _candidate_mac(candidate):
+            raise ValueError(REVIEW_OUT_OF_DATE)
     if candidate.get("ip_addresses") and _clean_ip(current_address) != _clean_ip(candidate["ip_addresses"][0]):
         raise ValueError(REVIEW_OUT_OF_DATE)
 
@@ -653,6 +697,9 @@ def adopt_discovered_device(db: Session, user, candidate: dict, *, asset_id: int
         if evidence_type == "mac":
             # Serialises every confirmation of this MAC, whatever its source.
             lock_macs.append(normalised)
+    if match["listed_mac"]:
+        # Ownership of the record's MAC can decide the link, so it must hold still too.
+        lock_macs.append(match["listed_mac"])
     if candidate.get("ip_addresses"):
         normalised, family = _normalise_ip(candidate["ip_addresses"][0])
         if match["record"] or unidentified:
@@ -793,6 +840,12 @@ def adopt_discovered_device(db: Session, user, candidate: dict, *, asset_id: int
             "first_seen_at": candidate.get("first_seen_at"),
             "last_seen_at": candidate.get("last_seen_at"),
         }
+    if match["listed_mac"]:
+        detail += (
+            "; the managed IP record lists another MAC address confirmed for the same asset" if match["same_asset_id"]
+            else "; the managed IP record was not linked because it lists a different MAC address"
+        )
+        metadata = {**(metadata or {"asset_id": asset.id}), "ip_address_id": match["listed_record"].id, "managed_ip_match": "same_asset_interfaces" if match["same_asset_id"] else "mac_mismatch"}
     audit = write_audit(
         db,
         user,

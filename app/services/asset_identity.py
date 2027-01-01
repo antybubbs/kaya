@@ -160,14 +160,53 @@ def confirmed_mac_owned_elsewhere(db: Session, normalised_mac: str, asset_id: in
     ).first() is not None
 
 
-def managed_static_record_mac(record: IPAddress | None) -> str | None:
-    """Normalised MAC of a static (non-Dynamic) managed IP record, else ``None``."""
-    if record is None or not record.mac_address or record.assignment_type == "Dynamic":
+def confirmed_mac_owners(db: Session, macs: Iterable[str], *, lock: bool = False) -> dict[str, int]:
+    """The one asset an administrator currently confirms each normalised MAC for.
+
+    Two MACs with the same owner are two interfaces of one asset. Anything less
+    certain is left out: a MAC that is unconfirmed, marked as a conflict, held
+    by several assets, or revoked from its owner after the last confirmation.
+    With ``lock``, the evidence can't change until the transaction ends.
+    """
+    wanted = sorted(set(macs))
+    rows: dict[str, list] = {}
+    for start in range(0, len(wanted), 500):
+        query = db.query(
+            AssetIdentityEvidence.normalised_value, AssetIdentityEvidence.asset_id, AssetIdentityEvidence.status,
+            AssetIdentityEvidence.confirmed_by, AssetIdentityEvidence.confirmed_at, AssetIdentityEvidence.revoked_at,
+        ).filter(
+            AssetIdentityEvidence.evidence_type == "mac",
+            AssetIdentityEvidence.normalised_value.in_(wanted[start:start + 500]),
+            AssetIdentityEvidence.asset_id.isnot(None),
+        ).order_by(AssetIdentityEvidence.id.asc())
+        for row in (query.with_for_update(read=True, nowait=True) if lock else query):
+            rows.setdefault(row.normalised_value, []).append(row)
+    owners = {}
+    for mac, evidence in rows.items():
+        current = [row for row in evidence if row.status == "confirmed" and row.revoked_at is None]
+        holders = {row.asset_id for row in current}
+        confirmed = [row.confirmed_at for row in current if row.confirmed_by is not None and row.confirmed_at is not None]
+        if len(holders) != 1 or not confirmed or any(row.status == "conflict" for row in evidence):
+            continue
+        owner = holders.pop()
+        if not any(row.asset_id == owner and row.revoked_at is not None and row.revoked_at >= max(confirmed) for row in evidence):
+            owners[mac] = owner
+    return owners
+
+
+def managed_record_mac(record: IPAddress | None) -> str | None:
+    """Normalised MAC that a managed IP record lists, else ``None``."""
+    if record is None or not record.mac_address:
         return None
     try:
         return _normalise_evidence("mac", record.mac_address)
     except ValueError:
         return None
+
+
+def managed_static_record_mac(record: IPAddress | None) -> str | None:
+    """Normalised MAC of a static (non-Dynamic) managed IP record, else ``None``."""
+    return managed_record_mac(record) if record is not None and record.assignment_type != "Dynamic" else None
 
 
 def _normalise_ip(address: str) -> tuple[str, int]:

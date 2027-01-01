@@ -375,9 +375,10 @@ def list_discovered_devices(request: Request, q: str = Query("", max_length=120)
     return templates.TemplateResponse(request, "hardware_discovered_devices.html", {"user": user, "result": result, "q": q.strip(), "source": source.strip(), "state": state.strip(), **csrf_context(request)})
 
 
-def _adoption_review_context(db: Session, candidate: dict) -> dict:
+def _adoption_review_context(db: Session, candidate: dict, user) -> dict:
     assets = db.query(HardwareAsset).order_by(HardwareAsset.name.asc()).limit(500).all()
-    previous_id = candidate.get("historical_asset_id") if candidate.get("late_identifier") else None
+    match = managed_ip_match(db, candidate)
+    previous_id = candidate.get("historical_asset_id") if candidate.get("late_identifier") else match["same_asset_id"]
     if previous_id and all(asset.id != previous_id for asset in assets):
         previous = db.get(HardwareAsset, previous_id)
         assets = [previous, *assets] if previous else assets
@@ -388,7 +389,9 @@ def _adoption_review_context(db: Session, candidate: dict) -> dict:
         "missing_identifier": missing_identifier,
         "possible_assets": possible_existing_assets(db, candidate) if missing_identifier and not candidate.get("asset_id") else [],
         "selected_asset_id": previous_id,
-        "managed_match": managed_ip_match(db, candidate),
+        "managed_match": match,
+        # The record's MAC belongs to VLAN/IP Manager. An administrator needs it to decide.
+        "can_vlan": has_module_access(db, user, "vlan_ip_manager"),
     }
 
 
@@ -397,7 +400,7 @@ def review_discovered_device(request: Request, candidate_id: str = Query(..., mi
     candidate = get_discovered_device(db, candidate_id.strip())
     if not candidate:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Discovered device not found")
-    return templates.TemplateResponse(request, "hardware_discovered_device_review.html", {"user": user, **_adoption_review_context(db, candidate), **csrf_context(request)})
+    return templates.TemplateResponse(request, "hardware_discovered_device_review.html", {"user": user, **_adoption_review_context(db, candidate, user), **csrf_context(request)})
 
 
 def _adoption_review_response(request: Request, candidate_id: str, db: Session, user, *, error: str, asset_id: int | None, new_name: str, category: str, status_code: int):
@@ -409,7 +412,7 @@ def _adoption_review_response(request: Request, candidate_id: str, db: Session, 
         "hardware_discovered_device_review.html",
         {
             "user": user,
-            **_adoption_review_context(db, candidate),
+            **_adoption_review_context(db, candidate, user),
             "error": error,
             "selected_asset_id": asset_id,
             "new_name": new_name,

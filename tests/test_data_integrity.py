@@ -353,6 +353,65 @@ def test_possible_wrong_vlan_links_are_reported_and_never_changed(db, case, foun
     assert before == (row.vlan_id, row.ip_address_id, row.ended_at, record.vlan_id, record.updated_at)
 
 
+@pytest.mark.parametrize("kind", ["Static", "Dynamic"])
+@pytest.mark.parametrize("case, found", [("other_owner", "confirmed for another asset"), ("moved", "has moved to"), ("own_interface", None), ("closed", None)])
+def test_links_to_a_record_of_another_device_are_reported_and_never_changed(db, kind, case, found):
+    address, mac, listed = _address(), _mac(), _mac()
+    asset, other = _asset(db), _asset(db)
+    _evidence(db, asset, mac)
+    _evidence(db, asset if case in ("own_interface", "moved") else other, listed)
+    record = IPAddress(address=_address() if case == "moved" else address, mac_address=listed.upper(), assignment_type=kind)
+    db.add(record)
+    db.flush()
+    row = _open(db, asset, address, record=record, provenance="discovered_device_adoption", ended=T1 if case == "closed" else None)
+    db.commit()
+    before = (row.ip_address_id, row.address, row.ended_at, record.address, record.mac_address, record.updated_at)
+    detection = detect_subject(db, "assignment_record_mismatch", str(row.id), now=NOW)
+    db.expire_all()
+    assert before == (row.ip_address_id, row.address, row.ended_at, record.address, record.mac_address, record.updated_at)
+    if found is None:
+        assert detection is None
+        return
+    assert found in detection.evidence["reason"] and detection.repairable is False
+    assert checks.FINDING_TYPES["assignment_record_mismatch"].actions == ()
+    _audit(db)
+    assert _finding(db, "assignment_record_mismatch", str(row.id)).status == "needs_review"
+
+
+@pytest.mark.parametrize("provenance", ["managed_static_adoption", "managed_static_repair"])
+@pytest.mark.parametrize("change, found", [
+    (None, None), ("other_format", None), ("second_interface", None),
+    ("other_mac", "a MAC this asset does not own"), ("no_mac", "no longer Static or no longer carries a MAC"),
+    ("dynamic", "no longer Static or no longer carries a MAC"), ("moved", "now has a different address"), ("gone", "no longer exists"),
+])
+def test_changed_managed_static_records_are_reported_by_the_origin_check(db, provenance, change, found):
+    """The MAC check leaves these links to this one, so each change must be found here."""
+    address, mac, second = _address(), _mac(), _mac()
+    asset = _asset(db)
+    _evidence(db, asset, mac)
+    _evidence(db, asset, second)
+    record = IPAddress(address=address, mac_address=mac, assignment_type="Static")
+    db.add(record)
+    db.flush()
+    row = _open(db, asset, address, record=record, provenance=provenance)
+    db.commit()
+    if change in {"other_format", "second_interface", "other_mac", "no_mac"}:
+        record.mac_address = {"other_format": mac.upper().replace(":", "-"), "second_interface": second, "other_mac": _mac(), "no_mac": None}[change]
+    elif change == "dynamic":
+        record.assignment_type = "Dynamic"
+    elif change == "moved":
+        record.address = _address()
+    elif change == "gone":
+        row.ip_address_id = None
+    db.commit()
+    detection = detect_subject(db, "assignment_provenance_mismatch", str(row.id), now=NOW)
+    assert detect_subject(db, "assignment_record_mismatch", str(row.id), now=NOW) is None
+    if found is None:
+        assert detection is None
+    else:
+        assert found in detection.evidence["reason"] and detection.repairable is False
+
+
 def test_legitimate_dhcp_history_is_not_flagged(db):
     asset = _asset(db)
     provider = _provider(db)

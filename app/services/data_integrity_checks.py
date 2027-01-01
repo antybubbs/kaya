@@ -37,12 +37,13 @@ from app.services.asset_identity import (
     awaits_retrospective_review,
     dhcp_closure_candidates,
     dhcp_closure_end,
+    managed_record_mac,
     managed_static_record_mac,
     plan_managed_static_assignment,
     reconciliation_baseline,
 )
 
-CHECK_SET_VERSION = "2027.01.01-1"
+CHECK_SET_VERSION = "2027.01.01-2"
 DEFAULT_LIMIT = 2000
 MAX_LIMIT = 5000
 ROWS_PER_SUBJECT = 50
@@ -156,6 +157,12 @@ FINDING_TYPES = {
             "An asset's current managed IP is in a different VLAN from the other evidence, or was adopted while the same address was managed in several VLANs. Earlier Kaya versions matched a discovered device by address alone.",
             "Check which VLAN the device is really in. If the link is right, ignore this finding. If not, correct the asset's network assignment yourself. Kaya never changes it automatically.",
             "The asset may show another device's managed IP record and network.",
+        ),
+        FindingType(
+            "assignment_record_mismatch", "Asset may not match its managed IP record", "asset", ("asset_manager", "vlan_ip_manager"), "warning", "needs_review",
+            "An asset is linked to a managed IP record that lists a MAC address not confirmed for that asset, or that has moved to another address since. Earlier Kaya versions linked a discovered device without comparing MAC addresses.",
+            "Check which device the managed IP record describes. If the link is right, correct the record in VLAN/IP Manager or ignore this finding. If not, close the asset's network assignment yourself. Kaya never changes either automatically.",
+            "The asset and the managed IP record may describe different devices.",
         ),
     )
 }
@@ -886,6 +893,66 @@ def _check_assignment_vlan_mismatch(db: Session, now: datetime, limit: int, subj
     return CheckResult(detections, len(rows), len(rows) >= limit and not subject)
 
 
+def _check_assignment_record_mismatch(db: Session, now: datetime, limit: int, subject: str | None) -> CheckResult:
+    """Current managed-IP links whose record lists another device's MAC or has moved away.
+
+    Only open assignments, current records and unrevoked evidence count, so
+    history alone is never reported.
+    """
+    query = db.query(AssetNetworkAssignment).filter(
+        *_open_confirmed(), AssetNetworkAssignment.asset_id.isnot(None), AssetNetworkAssignment.ip_address_id.isnot(None),
+        # Managed static links are compared with their record by assignment_provenance_mismatch.
+        AssetNetworkAssignment.provenance.notin_((MANAGED_STATIC_PROVENANCE, MANAGED_STATIC_REPAIR_PROVENANCE)),
+    )
+    if subject:
+        query = query.filter(AssetNetworkAssignment.id == int(subject))
+    rows = query.order_by(AssetNetworkAssignment.id.asc()).limit(limit).all()
+    record_ids = sorted({row.ip_address_id for row in rows})
+    records = {}
+    for start in range(0, len(record_ids), 500):
+        records.update({row.id: row for row in db.query(IPAddress).filter(IPAddress.id.in_(record_ids[start:start + 500]))})
+    confirmed = asset_confirmed_macs(db, {row.asset_id for row in rows})
+    owners = mac_owners(db, {managed_record_mac(record) for record in records.values()})
+    assets = _assets(db, {row.asset_id for row in rows} | {asset_id for ids in owners.values() for asset_id in ids})
+    detections = []
+    for row in rows:
+        record = records.get(row.ip_address_id)
+        if record is None:
+            continue
+        macs, listed = confirmed.get(row.asset_id, set()), managed_record_mac(record)
+        others = sorted(owners.get(listed, set()) - {row.asset_id})
+        reasons = []
+        # A MAC confirmed for this asset is one of its own interfaces.
+        if listed and listed not in macs:
+            if others:
+                reasons.append("The managed IP record lists a MAC address that is confirmed for another asset.")
+            elif macs:
+                reasons.append("The managed IP record lists a MAC address that isn't confirmed for this asset.")
+        if record.address != row.address:
+            reasons.append(f"The managed IP record has moved to {record.address} since this link was made.")
+        if not reasons:
+            continue
+        reason = " ".join(reasons)
+        leases = db.query(DHCPLeaseHistory).filter(
+            DHCPLeaseHistory.ip_address == row.address, DHCPLeaseHistory.is_active.is_(True),
+        ).order_by(DHCPLeaseHistory.id.desc()).limit(ROWS_PER_SUBJECT).all()
+        label = _asset_text(assets.get(row.asset_id), row.asset_id)
+        detections.append(Detection(
+            "assignment_record_mismatch", str(row.id), "The record has moved to another address" if record.address != row.address else "The record lists a different MAC address", f"{label} · {row.address}"[:255],
+            {
+                "asset": assets.get(row.asset_id) or {"asset_id": row.asset_id}, "reason": reason,
+                "asset_confirmed_macs": ", ".join(sorted(macs)) or None,
+                "managed_record": {"ip_address_id": record.id, "address": record.address, "mac": listed, "name": record.name, "assignment_type": record.assignment_type, "updated_at": _iso(record.updated_at)},
+                "managed_mac_owners": [assets.get(asset_id) or {"asset_id": asset_id} for asset_id in others],
+                "assignment": _assignment(row),
+                "active_dhcp_leases": [{"lease_id": lease.id, "mac": lease.mac_address, "last_seen_at": _iso(lease.last_seen_at)} for lease in leases],
+            },
+            [row.id, reason, record.id, listed, sorted(macs), others],
+            asset_id=row.asset_id, mac=listed, ip_address=row.address, search_terms=[label, record.address], repairable=False,
+        ))
+    return CheckResult(detections, len(rows), len(rows) >= limit and not subject)
+
+
 CHECKS = {
     "duplicate_confirmed_mac": _check_duplicate_confirmed_mac,
     "managed_static_assignment": _check_managed_static_assignment,
@@ -900,6 +967,7 @@ CHECKS = {
     "invalid_assignment_interval": _check_invalid_assignment_interval,
     "assignment_provenance_mismatch": _check_assignment_provenance_mismatch,
     "assignment_vlan_mismatch": _check_assignment_vlan_mismatch,
+    "assignment_record_mismatch": _check_assignment_record_mismatch,
 }
 assert set(CHECKS) == set(FINDING_TYPES)
 

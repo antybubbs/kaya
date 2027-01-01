@@ -28,6 +28,11 @@ If you use the same addresses in more than one VLAN, give each DHCP range its VL
 uses it to link a discovered device to the right record. See
 [Matching a managed IP record](../asset-discovery.md#matching-a-managed-ip-record).
 
+A MAC address on a record is optional. If you enter one, keep it up to date when another device
+takes over the address. Asset Manager won't link a discovered device to a record that lists a
+different MAC address, and it never changes the record. See
+[When the MAC addresses differ](../asset-discovery.md#when-the-mac-addresses-differ).
+
 ## Network Scan
 
 Network Scan checks which addresses in a VLAN are answering.

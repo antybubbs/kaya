@@ -356,20 +356,54 @@ effect is confirmed or ruled out, and any fix has the owner's approval.
 
 ## A managed IP record can list a different MAC address
 
-Found 1 January 2027 by reading the code, while correcting Asset Manager's VLAN matching.
-Older behaviour, not reproduced, and deliberately not changed with that correction.
+Found 1 January 2027 by reading the code, while correcting Asset Manager's VLAN matching, and
+reproduced the same day with synthetic data for Static and Dynamic records. **Corrected on 1 January
+2027. The owner accepted the correction the same day.**
 
-- **What happens:** when one managed record matches a discovery's address and VLAN, adoption
-  links it even if the record lists a different MAC address from the device.
-- **Possible effect:** after an address is reused, a new device's asset may be linked to a
-  record that still describes the previous device. Asset identity isn't merged: a MAC address
-  can only be confirmed for one asset.
-- **Where:** `match_managed_ip` in `app/services/asset_discovery.py`.
+- **What happened:** when one managed record matched a discovery's address and VLAN, adoption
+  linked it even if the record listed a different MAC address. After an address was reused, the
+  new device's asset was linked to the previous device's record without a warning.
+- **Now:** the record isn't linked, and the review page shows both MAC addresses. The exception is
+  when an administrator had already confirmed both for the same asset. See
+  [When the MAC addresses differ](../asset-discovery.md#when-the-mac-addresses-differ).
+- **Existing links:** Data Integrity reports them as **Asset may not match its managed IP record**.
+  Nothing is repaired automatically. Changed managed static links stay with the older check,
+  **Assignment no longer matches its origin**. Tests confirm that it finds a changed MAC address, type
+  or address, and a deleted record.
+- **Tests:** `tests/test_asset_mac_mismatch.py`, `tests/test_asset_discovery_postgres.py` and
+  `tests/test_data_integrity.py`, on SQLite and PostgreSQL.
 
-Work required: reproduce it for Static and Dynamic records, then decide whether to warn, or
-to leave the record unlinked. **Resolve this before Phase 3 of Native Network Scan**, which
-brings scan results into Asset Manager. Done when the owner has approved the behaviour and
-tests cover it.
+Work required: after the upgrade, an administrator runs a Data Integrity audit and reviews any links
+it reports.
+
+## Network Traffic context copies an asset's managed IP link
+
+Found 1 January 2027 during the MAC address correction. Not changed there, and not investigated yet.
+
+- **What happens:** when an administrator confirms a Network Traffic source for an asset, Kaya adds
+  a second assignment and copies the managed IP link of the first. If that link was wrong, the copy is
+  wrong too. Kaya doesn't compare MAC addresses at that point.
+- **Effect:** closing the first link leaves the copy open. Data Integrity reports each of them
+  separately. No new asset and record are brought together.
+- **Where:** `confirm_asset_traffic_context` in `app/routers/hardware_assets.py`.
+
+Work required: reproduce it, then decide whether to refuse a link that Data Integrity would report, or
+to add the context without the managed IP link. Done when the owner has approved the behaviour and tests
+cover it. Keep it separate from Native Network Scan.
+
+## An asset's second MAC address can't be entered by hand
+
+Recorded 1 January 2027. This is a limitation, not a fault.
+
+- **Today:** an asset gets a confirmed MAC address only when an administrator adopts a discovery that
+  reports it. An administrator can revoke a MAC address on the asset's page, but can't type one in.
+- **Effect:** for a server with two network cards, each card must be discovered and adopted into the
+  same asset before Kaya can treat both as one device. The first adoption of a card never qualifies.
+  Until then a managed record that lists the other card's MAC address stays unlinked.
+- **Without a DNS provider such as Pi-hole,** nothing reports MAC addresses, so this can't be done at all.
+
+Work required: the owner decides whether administrators should be able to add a MAC address to an asset
+themselves. That changes identity behaviour, so it needs its own approval and security review.
 
 ## Intermittent endpoint traffic test
 

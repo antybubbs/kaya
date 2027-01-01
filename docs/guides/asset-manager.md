@@ -24,12 +24,20 @@ address exists in several VLANs, DHCP ranges in different VLANs overlap, or DHCP
 the device in a different VLAN, no record is linked and the page says why. You can still adopt
 the device. See [Matching a managed IP record](../asset-discovery.md#matching-a-managed-ip-record).
 
+If the managed IP record lists a **different MAC address** from the device, the page shows both and
+links no record. The record may describe a device that used the address before. You can still adopt
+the device. If the record is out of date, correct it in VLAN/IP Manager and open the review again.
+Kaya links them only if an administrator had already confirmed both MAC addresses for the same
+asset, such as a server with two network cards. The page then says so. See
+[When the MAC addresses differ](../asset-discovery.md#when-the-mac-addresses-differ).
+
 **Discovered Devices** doesn't include [Network Scan](vlan-ip-manager.md#network-scan) results. A
 scan shows that an address is active, not which device uses it. You can always add an asset
 yourself, with or without Pi-hole.
 
 To check links made by earlier versions, an administrator can run an audit in
-**Data Integrity** and look for **Asset may be linked to the wrong VLAN**.
+**Data Integrity** and look for **Asset may be linked to the wrong VLAN** and **Asset may not match
+its managed IP record**. Both only report. To correct a link, close it on the asset's page.
 
 ## Permissions and verification
 

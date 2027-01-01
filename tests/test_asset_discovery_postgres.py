@@ -544,3 +544,104 @@ def test_postgres_records_cannot_change_between_the_locked_check_and_commit(post
         candidate, key = _review(db, vlan_case)
         adopt_discovered_device(db, db.get(User, vlan_case["actor_id"]), candidate, new_name=vlan_case["adopted_name"], reviewed_match=key)
     assert blocked == [True]
+
+
+# ------------------------------------------------ managed records listing another MAC
+
+
+LISTED_MAC = "02:00:00:aa:{}:{}"
+
+
+def _list_other_mac(factory, case, *, kind="Dynamic", confirmed=()):
+    """Lab's record lists another MAC. ``confirmed`` names the MACs an existing asset holds."""
+    with factory.begin() as db:
+        lease = db.get(DHCPLeaseHistory, case["lease"])
+        listed = LISTED_MAC.format(case["token"][:2], case["token"][2:4])
+        record = db.get(IPAddress, case["records"][1])
+        record.mac_address, record.assignment_type = listed.upper().replace(":", "-"), kind
+        asset = HardwareAsset(name=case["adopted_name"], status="In use")
+        db.add(asset)
+        db.flush()
+        now = datetime.utcnow()
+        for name, mac in (("observed", lease.mac_address), ("listed", listed)):
+            if name in confirmed:
+                db.add(AssetIdentityEvidence(asset_id=asset.id, evidence_type="mac", normalised_value=mac, source="manual", status="confirmed", confirmed_by=case["actor_id"], confirmed_at=now))
+        return asset.id, listed
+
+
+@pytest.mark.parametrize("kind", ["Static", "Dynamic"])
+@pytest.mark.parametrize("confirmed, state", [((), "mac_mismatch"), (("listed",), "mac_mismatch"), (("observed", "listed"), "matched")])
+def test_postgres_list_review_and_adoption_agree_about_a_different_mac(postgres_factory, vlan_case, kind, confirmed, state):
+    asset_id, listed = _list_other_mac(postgres_factory, vlan_case, kind=kind, confirmed=confirmed)
+    before = _managed_rows(postgres_factory, vlan_case)
+    with postgres_factory() as db:
+        key = f"dhcp:{vlan_case['lease']}"
+        row = next(item for item in asset_discovery.compose_discovered_devices(db, page_size=5000)["rows"] if item["id"] == key)
+        candidate = asset_discovery.get_discovered_device(db, key)
+        review = asset_discovery.managed_ip_match(db, candidate)
+        assert (row["managed_state"], review["state"], review["listed_mac"]) == (state, state, listed)
+        adopt_discovered_device(db, db.get(User, vlan_case["actor_id"]), candidate, asset_id=asset_id, reviewed_match=review["key"])
+        links = [link.ip_address_id for link in db.query(AssetNetworkAssignment).filter_by(asset_id=asset_id)]
+        assert links == ([vlan_case["records"][1]] if state == "matched" else [])
+    assert _managed_rows(postgres_factory, vlan_case) == before
+
+
+def _revoke(db, mac):
+    return db.query(AssetIdentityEvidence).filter_by(evidence_type="mac", normalised_value=mac).update({"status": "revoked", "revoked_at": datetime.utcnow()})
+
+
+@pytest.mark.parametrize("change", ["evidence_revoked", "record_mac", "observed_mac"])
+def test_postgres_mac_change_while_adoption_waits_is_refused(postgres_factory, vlan_case, monkeypatch, change):
+    asset_id, listed = _list_other_mac(postgres_factory, vlan_case, confirmed=("observed", "listed"))
+    original = asset_discovery.lock_identity_scope
+
+    def changed_meanwhile(db, **values):
+        original(db, **values)
+        with postgres_factory.begin() as other:
+            if change == "evidence_revoked":
+                _revoke(other, listed)
+            elif change == "record_mac":
+                other.get(IPAddress, vlan_case["records"][1]).mac_address = "02:00:00:bb:bb:bb"
+            else:
+                other.get(DHCPLeaseHistory, vlan_case["lease"]).mac_address = "02:00:00:bb:bb:bb"
+
+    with postgres_factory() as db:
+        candidate, key = _review(db, vlan_case)
+        monkeypatch.setattr(asset_discovery, "lock_identity_scope", changed_meanwhile)
+        with pytest.raises(ValueError, match="changed after this page was opened"):
+            adopt_discovered_device(db, db.get(User, vlan_case["actor_id"]), candidate, asset_id=asset_id, reviewed_match=key)
+        db.rollback()
+        assert db.query(AssetNetworkAssignment).filter_by(asset_id=asset_id).count() == 0
+
+
+def test_postgres_adoption_never_waits_for_evidence_being_revoked(postgres_factory, vlan_case):
+    asset_id, listed = _list_other_mac(postgres_factory, vlan_case, confirmed=("observed", "listed"))
+    with postgres_factory() as editor, postgres_factory() as db:
+        _revoke(editor, listed)
+        candidate, key = _review(db, vlan_case)
+        with pytest.raises(ValueError, match="being changed right now"):
+            adopt_discovered_device(db, db.get(User, vlan_case["actor_id"]), candidate, asset_id=asset_id, reviewed_match=key)
+        db.rollback()
+        editor.rollback()
+
+
+def test_postgres_confirmed_macs_cannot_change_between_the_locked_check_and_commit(postgres_factory, vlan_case, monkeypatch):
+    asset_id, listed = _list_other_mac(postgres_factory, vlan_case, confirmed=("observed", "listed"))
+    original, blocked = asset_discovery.write_audit, []
+
+    def revoke_before_commit(*args, **values):
+        with postgres_factory() as other:
+            other.execute(text("SET LOCAL lock_timeout = '300ms'"))
+            try:
+                _revoke(other, listed)
+            except OperationalError:
+                blocked.append(True)
+            other.rollback()
+        return original(*args, **values)
+
+    monkeypatch.setattr(asset_discovery, "write_audit", revoke_before_commit)
+    with postgres_factory() as db:
+        candidate, key = _review(db, vlan_case)
+        adopt_discovered_device(db, db.get(User, vlan_case["actor_id"]), candidate, asset_id=asset_id, reviewed_match=key)
+        assert db.query(AssetNetworkAssignment).filter_by(asset_id=asset_id).count() == 1
+    assert blocked == [True]

@@ -26,6 +26,9 @@ historical assignment as current. Network Traffic discovery additionally
 requires a current enabled exporter-to-VLAN mapping. Translated or unsupported
 discovery endpoint roles remain review-only.
 
+Adoption uses stricter rules to link a managed IP record. See
+[Matching a managed IP record](asset-discovery.md#matching-a-managed-ip-record).
+
 The service is intentionally on-demand and has no HTTP routes or collector
 integration. Future callers must enforce authentication, module access and
 object-level permissions before exposing results. In particular, callers
