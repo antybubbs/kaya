@@ -407,25 +407,44 @@ themselves. That changes identity behaviour, so it needs its own approval and se
 
 ## Network Scan acceptance still to complete
 
-Recorded 1 January 2027. The owner accepted the local results for the finished feature. The checks below
-**have not been done**. Network Scan has no planned release version.
+Recorded 1 January 2027. The owner accepted the local results for the finished feature. Commit `e4d9c59`
+was then pushed to `dev` and tested there. Network Scan has no planned release version.
 
-| Check | Status | What completes it |
+| Check | Status for `e4d9c59` | What remains |
 | --- | --- | --- |
-| CI workflows | Not run | They pass on the pushed commits |
-| CodeQL | Not run | It finishes on the pushed commits, and every new alert is reviewed |
-| Security workflows | Not run | They finish on the pushed commits, and every new finding is reviewed |
-| Upgrade with the published DEV image | Not done | `sudo kaya-upgrade --dev` moves a copy of a real installation to an image that contains Network Scan. Only the image change and migrations have been tested |
-| High Availability | Not done | The tests in `tests/test_ha_*` pass with PostgreSQL. Two Kaya processes that share one database start a due automatic scan only once |
-| Owner live acceptance | Not done | The owner completes [section H](../release-acceptance.md#h-network-discovery-and-standalone-use), steps 9 to 14 |
+| CI, Database Integration, Docker and RC Release Readiness | Passed | Repeat on the next push |
+| Security checks | **Failed**, as on the commit before. Every dependency and image finding is the same: Pillow, the PostgreSQL image and guacd | Nothing for Network Scan. Those findings have their own sections here |
+| CodeQL | The scan finished, with three new alerts: [86, 87 and 88](#codeql-alerts) | Corrected in Kaya's code. GitHub must scan the fix and close them |
+| Upgrade with the published DEV image | Passed in disposable Docker engines. `sudo kaya-upgrade --dev` moved v0.41.0 and the DEV build before this one to `dev-e4d9c59ad26f`. Managed IP records, VLANs, assets, leases and encryption keys were unchanged, and scanning stayed off | The owner upgrades a real installation |
+| High Availability | Passed: 691 tests with PostgreSQL, and the [overlap tests](#duplicate-scans-and-recovery) | Two real Pi-hole servers weren't used. See [section C](../release-acceptance.md#c-high-availability) |
+| Owner live acceptance | **Not done** | The owner completes [section H](../release-acceptance.md#h-network-discovery-and-standalone-use), steps 9 to 14 |
 
-**About duplicate scans.** Database locks and a single scan slot are meant to prevent them. A test starts
-four scans at the same moment in one process, and only one is created. Two processes with a due schedule
-haven't been tested. Kaya's High Availability feature manages a pair of Pi-hole servers. Kaya itself is
-[supported with one process](../../Kaya_Engineering_Standards/architecture/DEPLOYMENT_ARCHITECTURE.md#workers)
-running its background work.
+Done when GitHub has closed the three alerts and the owner has completed the live acceptance.
 
-Done when every row has a result, with the commit it was tested on.
+### Duplicate scans and recovery
+
+Tested on 1 January 2027 with separate processes that shared one PostgreSQL 16.16 database. Only the
+network probe was replaced, except in the test with two containers, which ran the published image on a
+network without a route.
+
+| Situation | Result |
+| --- | --- |
+| A scan is due, and 2 or 6 processes look for it at the same moment, 150 times each | It ran exactly once each time |
+| Two Kaya containers start together with one overdue schedule | One scan |
+| Kaya is killed during a scan, and another scan is due | After about 70 seconds another process marked the first scan **Interrupted** and ran the next one. Nothing from the first was saved |
+| Kaya is frozen for 78 seconds during a scan, then continues | Another process had taken over. The first saved nothing |
+
+**Limits**
+
+- **Kaya is supported with [one process](../../Kaya_Engineering_Standards/architecture/DEPLOYMENT_ARCHITECTURE.md#workers)
+  that runs its background work.** These tests cover short overlaps, such as a restart or a replaced
+  container. They don't make several Kaya servers a supported setup, and other background work isn't
+  protected in the same way.
+- **Clocks matter.** A scan counts as lost when it hasn't reported for 60 seconds, by the clock of the
+  process that checks. Two servers whose clocks differ by more than that could close each other's running
+  scan. On one server this can't happen, because its containers share a clock.
+- **Kaya's High Availability feature** manages a pair of Pi-hole servers. A failover between them doesn't
+  start, stop or move a scan.
 
 ## Discovered Devices shows other modules' data without their permission
 
@@ -548,6 +567,13 @@ Each alert, with its cause, evidence and test, is in the
 be exploited: the address is a fixed Kaya path, and the host number from the request must be a
 whole number. The redirects now use the number of the stored host, as Kaya's other
 redirects do, and a test covers them. GitHub closes the alerts when it scans the fix.
+
+**Alerts 86, 87 and 88, 1 January 2027.** The scan of `e4d9c59` added three medium alerts,
+`py/url-redirection`, on the redirects after starting a network scan, saving its schedule and changing
+results. They could not be exploited: the address is a fixed Kaya path, the VLAN number must be a whole
+number of an existing VLAN, and the filter and action must be on a fixed list. The redirects now use the
+number of the stored VLAN and Kaya's own copy of the listed words, and tests cover them. The alerts stay
+open until GitHub scans the fix.
 
 **Status:** nothing was suppressed or dismissed. On 31 December 2026 the owner accepted the remaining
 ones for v0.41.0 and asked that they stay open in GitHub.

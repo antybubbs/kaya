@@ -769,6 +769,45 @@ def test_forged_and_invalid_requests_are_refused(web):
         assert db.query(NetworkScan).count() == 0
 
 
+REDIRECTS = {
+    "start": ({}, "vlan_id=1"),
+    "schedule": ({"interval_hours": 24}, "vlan_id=1&notice=schedule-on"),
+    "observations": ({"action": "dismiss", "view": "stale"}, "vlan_id=1&view=stale&notice=nothing"),
+}
+
+
+@pytest.mark.parametrize("route", REDIRECTS)
+def test_changes_return_to_the_stored_vlan(web, monkeypatch, route):
+    from app.routers import network_scan as router
+    data, query = REDIRECTS[route]
+    monkeypatch.setattr(router, "_vlan", lambda db, _requested: db.get(VLAN, 1))
+    answer = web.submit(f"{PAGE}/{route}", vlan_id=7, **data)
+    assert (answer.status_code, answer.headers["location"]) == (303, f"{PAGE}?{query}")
+
+
+@pytest.mark.parametrize("value", ["//evil.example", "https://evil.example", "1//evil.example", "1&next=//evil.example", "1\r\nLocation: https://evil.example", "-1", "1.5", "99"])
+@pytest.mark.parametrize("route, field", [("start", "vlan_id"), ("schedule", "vlan_id"), ("observations", "vlan_id"), ("observations", "view"), ("observations", "action")])
+def test_a_request_cannot_choose_where_it_returns_to(web, route, field, value):
+    before = contents(web.factory)
+    answer = web.submit(f"{PAGE}/{route}", **{"vlan_id": 1, **REDIRECTS[route][0], field: value})
+    assert answer.status_code == (404 if (field, value) == ("vlan_id", "99") else 422)
+    assert "location" not in answer.headers and contents(web.factory) == before
+    with web.factory() as db:
+        assert db.query(NetworkScan).count() == db.query(NetworkScanSchedule).count() == 0
+
+
+@pytest.mark.parametrize("view", ["", "no-reply", "stale", "dismissed"])
+@pytest.mark.parametrize("action", ["dismiss", "restore", "delete"])
+def test_result_changes_keep_the_filter_and_say_what_was_done(web, monkeypatch, view, action):
+    run(web.factory, monkeypatch, answering(9))
+    if action == "restore":
+        with web.factory.begin() as db:
+            db.query(NetworkScanObservation).update({"dismissed_at": datetime.utcnow()})
+    answer = web.submit(f"{PAGE}/observations", vlan_id=1, action=action, view=view, selected_ids=seen(web.factory)["192.168.50.9"].id)
+    assert answer.headers["location"] == f"{PAGE}?vlan_id=1&view={view}&notice={action}"
+    assert web.get(answer.headers["location"]).status_code == 200
+
+
 def test_an_unaudited_start_is_not_saved(web, monkeypatch):
     from app.routers import network_scan as router
     monkeypatch.setattr(router, "write_audit", lambda *args, **kwargs: None)

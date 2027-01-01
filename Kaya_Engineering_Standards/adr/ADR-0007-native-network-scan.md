@@ -61,6 +61,9 @@ there it can reach devices through the router, but it can't see their MAC addres
 - A new installation can find active addresses without Pi-hole. Pi-hole still adds MAC
   addresses, leases and host names, and its automation is unchanged.
 - Results depend on routing and firewalls. A firewall can hide a device, or answer for it.
+- Database locks and a single scan slot stop overlapping Kaya processes from running a scan twice, for
+  example while a container is replaced. Kaya is still supported with one process for background work, and
+  recovery compares clocks. See [the test results](../../docs/security/FOLLOW_UPS.md#duplicate-scans-and-recovery).
 - Later work must keep the write restriction, and must keep scan results review-only in Asset
   Manager while there is no stable identity evidence.
 

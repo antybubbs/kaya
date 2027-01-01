@@ -5,7 +5,7 @@ can start, cancel or schedule a scan, or delete results. Managed records are cre
 """
 from datetime import datetime
 from ipaddress import IPv4Network
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Path, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -132,6 +132,11 @@ def _vlan(db: Session, vlan_id: int) -> VLAN:
     return vlan
 
 
+def _listed(value: str, options) -> str:
+    """Return Kaya's own copy of an allowed value, so that a redirect is never built from the request's text."""
+    return next(option for option in options if option == value)
+
+
 def _audit(db: Session, request: Request, user: User, action: str, entity: str, entity_id: int, detail: str, metadata: dict) -> None:
     """Save the audit record with the change, or save neither."""
     if write_audit(
@@ -162,6 +167,7 @@ def start_network_scan(
 ):
     validate_csrf_token(request, csrf_token)
     vlan = _vlan(db, vlan_id)
+    vlan_id = vlan.id  # redirect to the stored VLAN, not to the number in the request
     try:
         scan = request_scan(db, vlan, start_address, end_address, user)
     except ScanRefused as exc:
@@ -185,6 +191,7 @@ def save_network_scan_schedule(
 ):
     validate_csrf_token(request, csrf_token)
     vlan = _vlan(db, vlan_id)
+    vlan_id = vlan.id  # redirect to the stored VLAN, not to the number in the request
     before = _schedule_values(db.get(NetworkScanSchedule, vlan_id))
     try:
         after = _schedule_values(save_schedule(db, vlan, interval_hours, schedule_start, schedule_end))
@@ -211,6 +218,7 @@ def change_network_scan_observations(
 ):
     validate_csrf_token(request, csrf_token)
     vlan = _vlan(db, vlan_id)
+    vlan_id = vlan.id  # redirect to the stored VLAN, not to the number in the request
     if action == "delete" and user.role != "admin":
         raise PermissionError("Admin access required")
     addresses = change_observations(db, vlan, selected_ids, action)
@@ -220,7 +228,7 @@ def change_network_scan_observations(
             {"vlan_id": vlan_id, "count": len(addresses), "addresses": addresses[:50]},
         )
     db.commit()
-    return RedirectResponse(f"{PAGE}?vlan_id={vlan_id}&view={view}&notice={action if addresses else 'nothing'}", status_code=303)
+    return RedirectResponse(f"{PAGE}?vlan_id={vlan_id}&view={_listed(view, get_args(View))}&notice={_listed(action, DONE) if addresses else 'nothing'}", status_code=303)
 
 
 @router.post("/{scan_id}/cancel")
