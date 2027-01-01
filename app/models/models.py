@@ -273,6 +273,19 @@ class NetworkScan(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
+class NetworkScanSchedule(Base):
+    """Automatic scans of one VLAN. No row means that automatic scanning is off. Empty addresses mean the whole subnet."""
+
+    __tablename__ = "network_scan_schedules"
+    vlan_id: Mapped[int] = mapped_column(ForeignKey("vlans.id", ondelete="CASCADE"), primary_key=True, autoincrement=False)
+    interval_hours: Mapped[int] = mapped_column(Integer)
+    start_address: Mapped[str] = mapped_column(String(45), default="", server_default="")
+    end_address: Mapped[str] = mapped_column(String(45), default="", server_default="")
+    next_run_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    skipped_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    skip_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+
 class NetworkScanObservation(Base):
     """Address activity seen by Native Network Scan. Never a managed record or a device identity."""
 
@@ -292,6 +305,7 @@ class NetworkScanObservation(Base):
     first_seen_at: Mapped[datetime] = mapped_column(DateTime)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime)
     last_checked_at: Mapped[datetime] = mapped_column(DateTime)
+    dismissed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class NetworkMonitor(Base):

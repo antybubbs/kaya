@@ -96,7 +96,7 @@ The FastAPI process starts background work on application startup:
 - Network monitor loop
 - Domain polling loop
 - Compute monitor loop
-- Network scan loop (runs a scan only when an administrator starts one)
+- Network scan loop (runs scans that an administrator started or scheduled, one at a time on its own thread, and deletes old results)
 - Kaya remote SSH helper service
 - Guacamole bridge service when enabled
 

@@ -520,9 +520,10 @@
 
     <div class="remote-settings-card vlan-ip-admin-card" data-network-scan-settings>
       <header><span>Network Scan</span></header>
-      <p class="muted">Network Scan shows which addresses in a VLAN answer, without Pi-hole or any other service. Turn it on for each VLAN in the table above, but only for networks you are allowed to scan. An administrator then starts each scan from <a href="/networking/vlan-ip-manager/network-scan">VLAN/IP Manager</a>. If you change a VLAN's subnet, its scan is turned off and its earlier results are removed.</p>
+      <p class="muted">Network Scan shows which addresses in a VLAN answer, without Pi-hole or any other service. Turn it on for each VLAN in the table above, but only for networks you are allowed to scan. Then start a scan, or set up automatic ones, from <a href="/networking/vlan-ip-manager/network-scan">VLAN/IP Manager</a>. Automatic scans are off until you turn them on. If you change a VLAN's subnet, its scans are turned off and its earlier results are removed.</p>
       <div class="network-scan-options">
         <label class="remote-setting-row"><span><strong>Look up host names</strong><small>Off by default. Kaya asks its DNS server for the name of each address that replies. That server may pass the question on, which can tell your DNS provider which private addresses you use. Scans work without this.</small></span><input class="remote-switch" name="network_scan_hostname_lookup" type="checkbox" value="1" {% if settings.get('network_scan_hostname_lookup') == '1' %}checked{% endif %}></label>
+        <label class="remote-setting-row"><span><strong>Keep addresses that stopped replying</strong><small>Kaya deletes the scan result when an address hasn't been seen for this long and didn't reply at its last check. It never deletes an address that it hasn't checked again, or any managed record.</small></span><select name="network_scan_keep_days">{% for value, label in scan_keep_choices.items() %}<option value="{{ value }}" {% if value == settings.get('network_scan_keep_days') %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
         <button type="submit" formaction="/system/site-administration/vlan-ip-manager" name="admin_action" value="update_network_scan">Save</button>
       </div>
     </div>

@@ -46,6 +46,7 @@ Major tables:
 - `ip_addresses`
 - `network_scans`
 - `network_scan_observations`
+- `network_scan_schedules`
 - `network_monitors`
 - `network_monitor_checks`
 - `network_monitor_events`

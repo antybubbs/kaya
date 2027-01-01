@@ -24,10 +24,10 @@ there it can reach devices through the router, but it can't see their MAC addres
   refuses to scan.
 - **Bounded work.** One scan at a time, 1,024 addresses at most, 100 pings each second and 64
   TCP connections at once. A larger subnet needs an explicit range. Kaya never shortens one silently.
-  It keeps at most 20 scans and 4,096 addresses for each VLAN.
+  It keeps at most 50 scans and 4,096 addresses for each VLAN.
 - **Observations are separate from managed records.** They have their own table. The scan uses a
-  database connection that refuses to write to any table except `network_scans` and
-  `network_scan_observations`. Records are created only by a person, through the ordinary form.
+  database connection that refuses to write to any table except its own: `network_scans`,
+  `network_scan_observations` and `network_scan_schedules`. Records are created only by a person, through the ordinary form.
 - **No identity claims.** An observation says that an address replied. It isn't used to identify,
   link or adopt a device, and no reply never means that an address is free.
 - **Scope is checked again** about every two seconds while scanning, and under a lock before saving. If
@@ -35,6 +35,12 @@ there it can reach devices through the router, but it can't see their MAC addres
   observations.
 - **No database connection is held while probing.** The scan runs in the existing application
   process, like Kaya's other background work.
+- **Automatic scans are off by default,** and are set for one VLAN at a time. They use the same
+  limits, checks and single slot as a manual scan. They wait two minutes after Kaya starts, and run
+  on their own thread, so they can't use up the threads that other background work needs. A missed
+  time is made up with one scan, not several. Turning scanning off removes the schedule.
+- **Silence is recorded only for an address that was checked.** Only such an address can become stale
+  or be deleted by retention. Dismissing or deleting observations never touches another table.
 - **Host name lookup is off by default,** because it can tell an upstream DNS provider which
   private addresses are in use. It uses the container's own DNS server and changes no DNS settings.
 
@@ -57,15 +63,17 @@ there it can reach devices through the router, but it can't see their MAC addres
 ## Security and privacy impact
 
 This adds outbound traffic to private networks that an administrator chooses. The limits above
-prevent its use as a general port scanner. Starting and cancelling a scan, and changing its
-settings, are audited with the administrator and scope. Results show which private addresses are
+prevent its use as a general port scanner. Starting and cancelling a scan, changing its settings or
+schedule, and dismissing or deleting results are audited. An automatic scan is recorded in the scan
+history, and the audit log shows who set up its schedule. Results show which private addresses are
 active, and are visible only to people with VLAN/IP Manager access. Host names from the network are
 untrusted: only ordinary host name characters are kept, and they are escaped when shown.
 
 ## Compatibility and migration
 
-Migration `20270101_01` adds one column to `vlans` and two tables. It changes no existing record
-and turns scanning on for no VLAN. `docker-compose.yml` and the container's privileges don't change.
+Migration `20270101_01` adds one column to `vlans` and two tables. Migration
+`20270101_02` adds the schedule table and the dismissed time. They change no existing record
+and turn scanning on for no VLAN. `docker-compose.yml` and the container's privileges don't change.
 
 ## References
 

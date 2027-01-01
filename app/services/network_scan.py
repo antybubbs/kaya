@@ -1,11 +1,12 @@
 """Native Network Scan: which addresses in an authorised VLAN answer.
 
 Observations are evidence, never managed records. The background part of a scan uses a database connection
-that can read, but can write only to ``network_scans`` and ``network_scan_observations``. See ADR-0007.
+that can read, but can write only to the three ``network_scan`` tables. See ADR-0007.
 """
 from __future__ import annotations
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from ipaddress import IPv4Address, IPv4Network, ip_address, ip_network
@@ -14,26 +15,35 @@ import re
 import socket
 import struct
 import threading
+from time import monotonic
 
-from sqlalchemy import event
+from sqlalchemy import and_, event
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal, database_write_context
-from app.models.models import DHCPRange, IPAddress, NetworkScan, NetworkScanObservation, User, VLAN
+from app.models.models import DHCPRange, IPAddress, NetworkScan, NetworkScanObservation, NetworkScanSchedule, User, VLAN
 from app.services.network_scan_probe import ScanResults, probe
 from app.services.site_settings import get_site_setting
 
 logger = logging.getLogger(__name__)
 
 MAX_ADDRESSES = 1024
-SCANS_KEPT_PER_VLAN = 20
+SCANS_KEPT_PER_VLAN = 50
 ADDRESSES_KEPT_PER_VLAN = 4096
 COOLDOWN = timedelta(seconds=10)
 STALE_AFTER = timedelta(seconds=60)
 IDLE_POLL_SECONDS = 30
+STARTUP_DELAY_SECONDS = 120  # let Kaya's other background work settle before the first automatic scan
+CLEANUP_SECONDS = 3600
+WORKER_SILENT_AFTER = timedelta(minutes=5)
+LATE_AFTER = timedelta(hours=1)
+STALE_DAYS = 7
+SCHEDULE_CHOICES = {6: "Every 6 hours", 24: "Every day", 168: "Every week"}
 SCAN_SLOT = "scan"
 HOSTNAME_SETTING = "network_scan_hostname_lookup"
+KEEP_SETTING = "network_scan_keep_days"
+KEEP_CHOICES = {"30": "30 days", "90": "90 days", "365": "1 year", "0": "Until someone deletes them"}
 PRIVATE_NETWORKS = tuple(IPv4Network(value) for value in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 STATUS_LABELS = {
     "queued": "Waiting to start", "running": "Running", "completed": "Completed", "partial": "Partly completed",
@@ -41,15 +51,20 @@ STATUS_LABELS = {
 }
 STAGE_LABELS = {"ping": "Sending pings", "tcp": "Checking addresses that didn't answer a ping", "names": "Looking up host names"}
 _WRITABLE = re.compile(
-    r'\s*(?:SELECT\b|(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+"?(?:network_scans|network_scan_observations)"?[\s(])',
+    r'\s*(?:SELECT\b|(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+"?(?:network_scans|network_scan_observations|network_scan_schedules)"?[\s(])',
     re.IGNORECASE,
 )
 _wake = threading.Event()
 _stopping = threading.Event()
+_last_pass: datetime | None = None
 
 
 class ScanRefused(ValueError):
     """A scan cannot start. The message is safe to show."""
+
+
+class ScanBusy(ScanRefused):
+    """Another scan is in the way. The same request can succeed later."""
 
 
 class ScanStopped(Exception):
@@ -60,7 +75,7 @@ class ScanStopped(Exception):
 
 @contextmanager
 def scan_session(session_factory=SessionLocal):
-    """A session whose connection refuses to write to anything except the two scan tables."""
+    """A session whose connection refuses to write to anything except the scan tables."""
     with session_factory() as probe_session:
         engine = probe_session.get_bind()
     with engine.connect() as connection:
@@ -163,33 +178,127 @@ def recover_stale_scans(db: Session, *, now: datetime | None = None) -> int:
     return closed
 
 
-def request_scan(db: Session, vlan: VLAN, start: str, end: str, user: User) -> NetworkScan:
-    """Add a scan for the worker. The caller audits it and commits."""
+def request_scan(db: Session, vlan: VLAN, start: str, end: str, user: User | None) -> NetworkScan:
+    """Add a scan for the worker. No user means that a schedule asked for it. The caller commits, and audits a user's request."""
     if not vlan.scan_enabled:
         raise ScanRefused(f"Network Scan is off for {vlan.name}. An administrator can turn it on in settings.")
     first, last = scan_range(vlan_network(db, vlan), start, end)
     now = datetime.utcnow()
     recover_stale_scans(db, now=now)
     if db.query(NetworkScan.id).filter(NetworkScan.active_slot.isnot(None)).first():
-        raise ScanRefused("Another scan is running. Wait for it to finish, or cancel it.")
+        raise ScanBusy("Another scan is running. Wait for it to finish, or cancel it.")
     if db.query(NetworkScan.id).filter(NetworkScan.completed_at > now - COOLDOWN).first():
-        raise ScanRefused("A scan has just finished. Wait a few seconds and try again.")
+        raise ScanBusy("A scan has just finished. Wait a few seconds and try again.")
     scan = NetworkScan(
-        vlan_id=vlan.id, subnet_cidr=vlan.subnet_cidr, start_address=str(first), end_address=str(last), trigger="manual",
-        requested_by=user.id, status="queued", active_slot=SCAN_SLOT, total=int(last) - int(first) + 1, queued_at=now, heartbeat_at=now,
+        vlan_id=vlan.id, subnet_cidr=vlan.subnet_cidr, start_address=str(first), end_address=str(last), trigger="manual" if user else "automatic",
+        requested_by=user.id if user else None, status="queued", active_slot=SCAN_SLOT, total=int(last) - int(first) + 1, queued_at=now, heartbeat_at=now,
     )
     db.add(scan)
     try:
         db.flush()
     except IntegrityError as exc:
         db.rollback()
-        raise ScanRefused("Another scan is running. Wait for it to finish, or cancel it.") from exc
+        raise ScanBusy("Another scan is running. Wait for it to finish, or cancel it.") from exc
     # Remove old history here, so that scans which never ran count towards the limit too.
     kept = [row.id for row in db.query(NetworkScan.id).filter_by(vlan_id=vlan.id).order_by(NetworkScan.id.desc()).limit(SCANS_KEPT_PER_VLAN)]
     db.query(NetworkScan).filter(
         NetworkScan.vlan_id == vlan.id, NetworkScan.id.notin_(kept), NetworkScan.active_slot.is_(None),
     ).delete(synchronize_session=False)
     return scan
+
+
+def save_schedule(db: Session, vlan: VLAN, interval_hours: int, start: str, end: str) -> NetworkScanSchedule | None:
+    """Turn automatic scans on, or off with an interval of 0. The caller audits it and commits.
+
+    The VLAN is locked first, as it is for every change that involves a scan.
+    """
+    vlan = db.query(VLAN).populate_existing().filter_by(id=vlan.id).with_for_update(key_share=True).one()
+    schedule = db.get(NetworkScanSchedule, vlan.id)
+    if not interval_hours:
+        if schedule:
+            db.delete(schedule)
+        return None
+    if interval_hours not in SCHEDULE_CHOICES:
+        raise ScanRefused("Choose how often to scan.")
+    if not vlan.scan_enabled:
+        raise ScanRefused(f"Network Scan is off for {vlan.name}. Turn it on in settings first.")
+    start, end = start.strip(), end.strip()
+    scan_range(vlan_network(db, vlan), start, end)
+    if schedule is None:
+        schedule = NetworkScanSchedule(vlan_id=vlan.id)
+        db.add(schedule)
+    schedule.interval_hours, schedule.start_address, schedule.end_address = interval_hours, start, end
+    schedule.next_run_at, schedule.skipped_at, schedule.skip_reason = datetime.utcnow(), None, None
+    return schedule
+
+
+def queue_due_scan(db: Session, *, now: datetime | None = None) -> NetworkScan | None:
+    """Queue the automatic scan that has waited longest. Time missed while Kaya was off is made up with one scan."""
+    now = now or datetime.utcnow()
+    due = db.query(NetworkScanSchedule.vlan_id).filter(NetworkScanSchedule.next_run_at <= now).order_by(
+        NetworkScanSchedule.next_run_at, NetworkScanSchedule.vlan_id,
+    ).limit(1).scalar()
+    vlan = due and db.query(VLAN).filter(VLAN.id == due).with_for_update(read=True).first()
+    schedule = vlan and db.query(NetworkScanSchedule).populate_existing().filter_by(vlan_id=due).with_for_update().first()
+    if not schedule or schedule.next_run_at > now:
+        db.rollback()
+        return None
+    interval = timedelta(hours=schedule.interval_hours)
+    scan = None
+    try:
+        scan = request_scan(db, vlan, schedule.start_address, schedule.end_address, None)
+    except ScanBusy:
+        db.rollback()  # it stays due, so the next pass tries again
+        return None
+    except ScanRefused as exc:
+        schedule.skipped_at, schedule.skip_reason = now, str(exc)[:300]
+        logger.warning("network_scan.automatic_skipped vlan_id=%s", due)
+    else:
+        schedule.skipped_at = schedule.skip_reason = None
+    # Keep the same time of day, however late this one started.
+    schedule.next_run_at += interval * ((now - schedule.next_run_at) // interval + 1)
+    db.commit()
+    return scan
+
+
+def no_reply_since(days: int, now: datetime):
+    """Addresses that a later scan checked without a reply. One that wasn't checked again never matches."""
+    return and_(NetworkScanObservation.last_result != "responded", NetworkScanObservation.last_seen_at < now - timedelta(days=days))
+
+
+def keep_days(db: Session) -> str:
+    value = get_site_setting(db, KEEP_SETTING)
+    return value if value in KEEP_CHOICES else "90"
+
+
+def delete_old_observations(session_factory=SessionLocal, *, now: datetime | None = None) -> int:
+    """Apply the retention setting, one VLAN at a time."""
+    now, deleted = now or datetime.utcnow(), 0
+    with scan_session(session_factory) as db, database_write_context("network_scan", "retention"):
+        days = int(keep_days(db))
+        old = no_reply_since(days, now)
+        for (vlan_id,) in db.query(NetworkScanObservation.vlan_id).filter(old).distinct().all() if days else []:
+            db.query(VLAN.id).filter(VLAN.id == vlan_id).with_for_update(read=True).first()
+            deleted += db.query(NetworkScanObservation).filter(NetworkScanObservation.vlan_id == vlan_id, old).delete(synchronize_session=False)
+            db.commit()
+    if deleted:
+        logger.info("network_scan.old_observations_deleted count=%s", deleted)
+    return deleted
+
+
+def change_observations(db: Session, vlan: VLAN, ids: list[int], action: str) -> list[str]:
+    """Dismiss, restore or delete observations of one VLAN, and return their addresses. The caller audits and commits."""
+    # A scan that is saving its results holds this lock too, so the two never mix.
+    db.query(VLAN.id).filter(VLAN.id == vlan.id).with_for_update(key_share=True).first()
+    query = db.query(NetworkScanObservation).filter(NetworkScanObservation.vlan_id == vlan.id, NetworkScanObservation.id.in_(ids))
+    if action != "delete":
+        query = query.filter(NetworkScanObservation.dismissed_at.is_(None) if action == "dismiss" else NetworkScanObservation.dismissed_at.isnot(None))
+    addresses = [row.address for row in query.order_by(NetworkScanObservation.address_number)]
+    if action == "delete":
+        query.delete(synchronize_session=False)
+    else:
+        query.update({NetworkScanObservation.dismissed_at: datetime.utcnow() if action == "dismiss" else None}, synchronize_session=False)
+    return addresses
 
 
 def wake_worker() -> None:
@@ -323,6 +432,8 @@ def execute_scan(scan_id: int, session_factory=SessionLocal, *, probes=probe) ->
             # Administrators lock the VLAN before its scans, so take the locks in that order too.
             _require_scope(db, _active(db, scan_id), lock=True)
             scan, now = _active(db, scan_id, lock=True), datetime.utcnow()
+            scan.heartbeat_at = now
+            db.flush()  # SQLite has no row locks, so take its write lock before reading the observations
             left_out = _save_observations(db, scan, results, now)
             status, message = (stopped.status, stopped.message) if stopped else _outcome(scan, results)
             if left_out:
@@ -356,32 +467,75 @@ def _close(session_factory, scan_id: int, status: str, message: str) -> None:
             db.commit()
 
 
-def run_network_scan_pass(session_factory=SessionLocal) -> str | None:
-    """Close scans that were cut short, then run the waiting scan if there is one."""
+def run_network_scan_pass(session_factory=SessionLocal, *, automatic: bool = True) -> str | None:
+    """Close scans that were cut short, queue an automatic scan if one is due, then run the waiting scan."""
+    global _last_pass
     with scan_session(session_factory) as db, database_write_context("network_scan", "claim"):
         recover_stale_scans(db)
+        db.commit()
+        if automatic:
+            queue_due_scan(db)
         scan_id = db.query(NetworkScan.id).filter(NetworkScan.status == "queued").order_by(NetworkScan.id).limit(1).scalar()
         now = datetime.utcnow()
         claimed = scan_id and db.query(NetworkScan).filter(NetworkScan.id == scan_id, NetworkScan.status == "queued").update(
             {NetworkScan.status: "running", NetworkScan.started_at: now, NetworkScan.heartbeat_at: now}, synchronize_session=False,
         )
         db.commit()
+    _last_pass = now
     return execute_scan(scan_id, session_factory) if claimed else None
 
 
 async def network_scan_loop() -> None:
     _stopping.clear()
-    idle = IDLE_POLL_SECONDS
-    while True:
-        if _wake.is_set() or idle >= IDLE_POLL_SECONDS:
-            _wake.clear()
-            idle = 0
-            try:
-                await asyncio.to_thread(run_network_scan_pass)
-            except Exception:
-                logger.exception("network_scan.pass_failed")
-        await asyncio.sleep(1)
-        idle += 1
+    idle, automatic_from = IDLE_POLL_SECONDS, monotonic() + STARTUP_DELAY_SECONDS
+    next_cleanup = automatic_from
+    loop = asyncio.get_running_loop()
+    # A scan can take minutes. Its own thread leaves the shared ones free for Uptime, DNS collection and the rest.
+    executor = ThreadPoolExecutor(1, thread_name_prefix="network-scan")
+    try:
+        while True:
+            if _wake.is_set() or idle >= IDLE_POLL_SECONDS:
+                _wake.clear()
+                idle, automatic = 0, monotonic() >= automatic_from
+                try:
+                    await loop.run_in_executor(executor, lambda: run_network_scan_pass(automatic=automatic))
+                    if monotonic() >= next_cleanup:
+                        next_cleanup = monotonic() + CLEANUP_SECONDS
+                        await loop.run_in_executor(executor, delete_old_observations)
+                except Exception:
+                    logger.exception("network_scan.pass_failed")
+            await asyncio.sleep(1)
+            idle += 1
+    finally:
+        executor.shutdown(wait=False)
+
+
+def worker_problem(db: Session, now: datetime) -> str | None:
+    """Say so when nothing is running scans. A running scan reports its own progress instead."""
+    if _last_pass and _last_pass > now - WORKER_SILENT_AFTER:
+        return None
+    if db.query(NetworkScan.id).filter(NetworkScan.active_slot.isnot(None), NetworkScan.heartbeat_at > now - STALE_AFTER).first():
+        return None
+    return "The part of Kaya that runs scans isn't responding. Restart Kaya. If this continues, check its log for network_scan."
+
+
+def schedule_rows(db: Session, now: datetime) -> list[dict]:
+    """Each automatic scan with its last result and anything that needs attention."""
+    rows = []
+    for schedule, name in db.query(NetworkScanSchedule, VLAN.name).join(VLAN, VLAN.id == NetworkScanSchedule.vlan_id).order_by(VLAN.name):
+        last = db.query(NetworkScan).filter_by(vlan_id=schedule.vlan_id, trigger="automatic").order_by(NetworkScan.id.desc()).first()
+        problem = None
+        if schedule.skip_reason:
+            problem = f"The last automatic scan was skipped. {schedule.skip_reason}"
+        elif schedule.next_run_at < now - LATE_AFTER:
+            problem = "This scan is late, because other scans are running or Kaya was off."
+        elif last and last.status in {"failed", "interrupted", "partial"}:
+            problem = f"Last automatic scan: {STATUS_LABELS[last.status].lower()}. {last.message or ''}".strip()
+        rows.append({
+            "schedule": schedule, "vlan": name, "every": SCHEDULE_CHOICES.get(schedule.interval_hours, ""), "last": last,
+            "due": schedule.next_run_at <= now, "problem": problem,
+        })
+    return rows
 
 
 def latest_scans(db: Session, vlan_id: int) -> tuple[NetworkScan | None, NetworkScan | None]:
@@ -416,7 +570,7 @@ def _same_name(observed: str, managed: str) -> bool:
     return observed.split(".")[0].casefold() == managed.strip().split(".")[0].casefold()
 
 
-def observation_rows(db: Session, vlan: VLAN, observations: list[NetworkScanObservation]) -> list[dict]:
+def observation_rows(db: Session, vlan: VLAN, observations: list[NetworkScanObservation], now: datetime) -> list[dict]:
     """Compare observations with managed records by VLAN and IP address. This reads; it never links or changes."""
     records: dict[str, list[IPAddress]] = {}
     for record in db.query(IPAddress).filter(IPAddress.address.in_([row.address for row in observations])):
@@ -433,5 +587,6 @@ def observation_rows(db: Session, vlan: VLAN, observations: list[NetworkScanObse
             "dhcp_range": next((item for start, end, item in ranges if start <= row.address_number <= end), None),
             "name_differs": bool(managed and managed.name and row.hostname and not _same_name(row.hostname, managed.name)),
             "method": method_label(row.method), "result": result_label(row),
+            "stale": row.last_result != "responded" and row.last_seen_at < now - timedelta(days=STALE_DAYS),
         })
     return rows

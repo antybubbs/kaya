@@ -48,12 +48,32 @@ Only administrators can do this. It is off for every VLAN until you turn it on.
 2. To check part of the subnet, enter the first and last address.
 3. Select **Start scan**.
 
-Administrators can start and cancel scans. Everyone with access to VLAN/IP Manager can see the
-results. A scan of 254 addresses takes about 25 seconds, and the largest scan, 1,024 addresses,
+Administrators can start, cancel and schedule scans. Everyone with access to VLAN/IP Manager can
+see the results. A scan of 254 addresses takes about 25 seconds, and the largest scan, 1,024 addresses,
 about 90 seconds. You can leave the page while it runs.
 
 If you cancel, Kaya keeps the results for the addresses it had already checked. If Kaya restarts
 during a scan, that scan is marked **Interrupted** and nothing from it is saved.
+
+### Scan automatically
+
+Automatic scans are off until an administrator turns them on for a VLAN.
+
+1. Go to **VLAN/IP Manager > Network Scan** and choose the VLAN.
+2. Under **Automatic scans**, choose every 6 hours, every day or every week.
+3. To check only part of the subnet, enter the first and last address. A VLAN with more than 1,024
+   addresses needs a range. Kaya never leaves addresses out without telling you.
+4. Select **Save**. The first scan starts within a few minutes.
+
+Later scans start at about the same time of day. Only one scan runs at a time, so a scan may wait for
+another one. If Kaya was off when a scan was due, it runs one scan a few minutes after it starts. An
+interrupted scan isn't repeated; the next one runs at its usual time.
+
+If you turn **Network scan** off for a VLAN, or change its subnet, its automatic scans are removed.
+Turning scanning on again doesn't bring them back.
+
+If an automatic scan is late, skipped or fails, the **Automatic scans** card says why.
+**All automatic scans** lists every VLAN with a schedule, when there is more than this one.
 
 ### Understand the results
 
@@ -66,12 +86,36 @@ during a scan, that scan is marked **Interrupted** and nothing from it is saved.
 | **Ping** | The address answered a ping |
 | **TCP port 443 open** or **refused** | It didn't answer a ping, but something answered on that port. Refused still means that something is there |
 | **No reply at last check** | It answered before, but not in the last scan that checked it |
+| **Stale** | It didn't reply at its last check, and was last seen more than 7 days ago |
+| **First seen** and **Last seen** | The first and latest time that the address replied to a scan. The device may have changed in between |
 
 **No reply doesn't mean that an address is free, or that a device has gone.** The device may be
 asleep or may ignore Kaya. Check before you reuse an address.
 
 Kaya can't show MAC addresses or manufacturers here. It runs in Docker, usually on a different
 network from your devices, and MAC addresses don't cross routers.
+
+### Clear old results
+
+Use **All**, **No reply**, **Stale** and **Dismissed** to filter the list, and select addresses to:
+
+- **Dismiss** them (editors and administrators). They move to **Dismissed** and stay there, even if they reply again. Kaya keeps
+  their history. **Put back** returns them to the list.
+- **Delete** them (administrators only). Kaya forgets them. If an address replies to a later scan, it comes back as new.
+
+Kaya also deletes old results by itself. It deletes an address that hasn't been seen for 90 days and
+didn't reply at its last check. An administrator can choose 30 days, 90 days, 1 year or never, under
+**Site Administration > Module Settings > VLAN/IP Manager**.
+
+Only a completed check counts. A cancelled, failed or interrupted scan never makes an address that
+it didn't check look stale, and Kaya doesn't delete addresses that it hasn't checked again.
+
+None of this changes your IP records, assets, DNS records, DHCP history or monitoring.
+
+### Scan history
+
+**Scan history** shows the last 50 scans of the VLAN: when each one ran, whether an administrator or
+a schedule started it, what it checked and how it ended.
 
 ### What Kaya sends
 
@@ -84,8 +128,10 @@ network from your devices, and MAC addresses don't cross routers.
 - Private IPv4 subnets only: 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16.
 - Up to 1,024 addresses in one scan. For a larger VLAN, enter a range.
 - One scan at a time.
-- Kaya keeps the last 20 scans and up to 4,096 addresses for each VLAN. At the limit it says how
-  many new addresses it didn't save. It never removes earlier ones to make room.
+- Kaya keeps the last 50 scans and up to 4,096 addresses for each VLAN, whatever retention you
+  choose. Dismissed addresses count too. At the limit, Kaya still updates the addresses it knows, but
+  doesn't save new ones, and the scan result says how many. It never removes earlier ones to make
+  room. To free space, an administrator can delete results or choose a shorter retention.
 - A VLAN can't be scanned if its subnet overlaps another VLAN, or a network that Kaya's own
   containers use.
 
@@ -102,8 +148,8 @@ This doesn't change DNS Manager, Pi-hole or any DNS setting. Scans work the same
 
 ### If you change a VLAN
 
-If you change its subnet, Network Scan is turned off and its results for the old subnet are
-removed. A running scan stops and saves nothing. Your managed records stay as they are. If you
+If you change its subnet, Network Scan is turned off. Its automatic scans and its results for the
+old subnet are removed. A running scan stops and saves nothing. Your managed records stay as they are. If you
 delete a VLAN, its scan results are deleted with it.
 
 ### If no address answers
@@ -111,6 +157,7 @@ delete a VLAN, its scan results are deleted with it.
 - Check that the server that runs Kaya can reach the VLAN.
 - Check that your firewall lets that server send pings, or reach TCP ports 22, 80, 443 and 445.
 - **Kaya has no network route to this subnet** means that no packet could be sent at all.
+- **The part of Kaya that runs scans isn't responding** means that no scan can start. Restart Kaya.
 - **Every address replied** usually means that a firewall is answering for them.
 
 ## Delete a VLAN

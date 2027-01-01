@@ -1,5 +1,10 @@
 // Follow a queued or running network scan, then reload once to show its results. Without JavaScript, refresh the page.
 (function () {
+  document.querySelector("[data-scan-delete]")?.addEventListener("click", (event) => {
+    const count = document.querySelectorAll(".row-select:checked").length;
+    if (count && !window.confirm(`Delete ${count === 1 ? "this scan result" : `these ${count} scan results`}? Your managed records won't change.`)) event.preventDefault();
+  });
+
   const box = document.querySelector("[data-scan-progress]");
   if (!box || !box.dataset.active) return;
   const POLL_MS = 2000;

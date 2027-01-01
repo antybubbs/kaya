@@ -9,7 +9,7 @@
       <h1>Network Scan</h1>
       <p class="muted">See which addresses in a VLAN are answering. A scan never creates, changes or deletes your managed records.</p>
     </div>
-    {% if vlan %}<span class="module-stat">Addresses seen <strong data-scan-total>{{ total }}</strong></span>{% endif %}
+    {% if vlan %}<span class="module-stat">Addresses seen <strong data-scan-total>{{ seen }}</strong></span>{% endif %}
   </div>
 </section>
 
@@ -22,6 +22,8 @@
   {'label': 'Custom Fields', 'url': '/data/custom-fields?module=ip_addresses', 'visible': user.role == 'admin'}
 ], settings_url, 'section-gap vlan-ip-view-tabs') }}
 
+{% if notice %}<div class="alert-info section-gap" role="status" data-scan-notice>{{ icon('info', 'size-4 shrink-0') }}<div>{{ notice }}</div></div>{% endif %}
+{% if worker_problem and user.role == 'admin' %}<div class="alert-warn section-gap" role="alert" data-scan-worker>{{ icon('triangle-alert', 'size-4 shrink-0') }}<div>{{ worker_problem }}</div></div>{% endif %}
 {% if error %}<div class="alert-bad section-gap" role="alert" data-scan-error>{{ icon('triangle-alert', 'size-4 shrink-0') }}<div>{{ error }}</div></div>{% endif %}
 
 {% if not vlan %}
@@ -66,25 +68,78 @@
   </div>
 </section>
 
+{% if vlan.scan_enabled %}
+<section class="card section-gap" aria-labelledby="schedule-heading" data-scan-schedule>
+  <header class="card-header"><h2 class="card-title" id="schedule-heading">Automatic scans</h2></header>
+  <div class="card-body grid grid-cols-1 gap-4">
+    <p class="text-sm" data-schedule-state>{% if not schedule %}Automatic scans are off for {{ vlan.name }}.{% else %}Kaya scans {% if schedule.schedule.start_address %}{{ schedule.schedule.start_address }} to {{ schedule.schedule.end_address }}{% else %}all of {{ vlan.name }}{% endif %} {{ schedule.every|lower }}. {% if schedule.due %}The next scan starts as soon as Kaya is ready.{% else %}Next scan: {{ local_time(schedule.schedule.next_run_at, 'minute') }}.{% endif %}{% endif %}</p>
+    {% if schedule and schedule.problem %}<div class="alert-warn" role="status" data-schedule-problem>{{ icon('triangle-alert', 'size-4 shrink-0') }}<div>{{ schedule.problem }}</div></div>{% endif %}
+    {% if user.role == 'admin' %}
+    <form method="post" action="/networking/vlan-ip-manager/network-scan/schedule" class="network-scan-fields" data-schedule-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="vlan_id" value="{{ vlan.id }}">
+      <label>Scan automatically<select name="interval_hours"><option value="0">Off</option>{% for hours, label in schedule_choices.items() %}<option value="{{ hours }}"{% if schedule_form.interval == hours %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label>First address{% if not needs_range %} (optional){% endif %}<input class="mono" name="schedule_start" maxlength="45" placeholder="{{ first or '' }}" value="{{ schedule_form.start }}" autocomplete="off"></label>
+      <label>Last address{% if not needs_range %} (optional){% endif %}<input class="mono" name="schedule_end" maxlength="45" placeholder="{{ (last or '') if not needs_range else '' }}" value="{{ schedule_form.end }}" autocomplete="off"></label>
+      <button type="submit">Save</button>
+    </form>
+    <p class="field-help">The first scan starts soon after you save. Later ones start at about the same time of day.{% if needs_range %} Enter a range of up to {{ '{:,}'.format(max_addresses) }} addresses. Kaya doesn't scan the rest of the VLAN.{% endif %}</p>
+    {% if schedules|length > 1 or (schedules and not schedule) %}
+    <details class="guided-empty-details" data-schedule-overview{% if schedules|selectattr('problem')|list %} open{% endif %}>
+      <summary>All automatic scans ({{ schedules|length }})</summary>
+      <table data-table-key="network-scan-schedules">
+        <thead><tr><th data-col="vlan" data-sort>VLAN</th><th data-col="every">How often</th><th data-col="next" data-sort>Next scan</th><th data-col="last">Last automatic scan</th></tr></thead>
+        <tbody>{% for row in schedules %}<tr><td><a href="?vlan_id={{ row.schedule.vlan_id }}">{{ row.vlan }}</a></td><td>{{ row.every }}</td><td>{% if row.due %}Waiting to start{% else %}{{ local_time(row.schedule.next_run_at, 'minute') }}{% endif %}</td><td class="wrap">{% if row.last %}{{ status_labels.get(row.last.status, row.last.status) }}{% if row.last.completed_at %}<span class="muted block">{{ local_time(row.last.completed_at, 'minute') }}</span>{% endif %}{% else %}None yet{% endif %}{% if row.problem %}<span class="muted block">{{ row.problem }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
+      </table>
+    </details>
+    {% endif %}
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+{% set can_edit = user.role in ['admin', 'editor'] %}
 <section class="panel section-gap">
   <div class="panel-heading"><div><h2>Addresses seen in {{ vlan.name }}</h2><p class="muted">This shows address activity, not which device it was. No reply doesn't mean that an address is free or that a device has gone.</p></div></div>
+  <form method="post" action="/networking/vlan-ip-manager/network-scan/observations" data-ip-bulk-form>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="vlan_id" value="{{ vlan.id }}"><input type="hidden" name="view" value="{{ view }}">
+  {% if seen %}<nav class="category-tabs table-panel-filters" aria-label="Filter addresses">{% for key, label in [('', 'All'), ('no-reply', 'No reply'), ('stale', 'Stale'), ('dismissed', 'Dismissed')] %}<a class="{{ 'active' if view == key }}" href="?vlan_id={{ vlan.id }}&amp;view={{ key }}"{% if view == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>{% endif %}
+  {% if view == 'stale' %}<p class="muted">These addresses were last seen more than {{ stale_days }} days ago, and didn't reply when Kaya last checked them.</p>{% endif %}
+  {% if rows and can_edit %}
+  <div class="bulk-action-bar" data-bulk-bar>
+    <strong><span data-selected-count>0</span> selected</strong>
+    <button class="btn-secondary btn-sm" type="submit" name="action" value="{{ 'restore' if view == 'dismissed' else 'dismiss' }}">{{ 'Put back' if view == 'dismissed' else 'Dismiss' }}</button>
+    {% if user.role == 'admin' %}<button class="btn-secondary btn-sm" type="submit" name="action" value="delete" data-scan-delete>Delete</button>{% endif %}
+    <button class="btn-secondary btn-sm" type="button" data-clear-selection>Clear</button>
+  </div>
+  {% endif %}
   {% if rows %}
   <table data-table-key="network-scan">
-    <thead><tr><th class="action-col" data-col="actions">Action</th><th data-col="ip" data-sort>IP</th><th data-col="state" data-sort>Record</th><th data-col="result" data-sort>Last check</th><th data-col="method" data-sort>Found by</th><th data-col="latency" data-sort>Response time</th>{% if hostnames_on %}<th data-col="hostname" data-sort>Host name</th>{% endif %}<th data-col="last-seen" data-sort>Last seen</th></tr></thead>
+    <thead><tr>{% if can_edit %}<th class="select-col" data-col="select" data-label="Select"><label class="table-check"><input type="checkbox" aria-label="Select all addresses on this page" data-select-all></label></th>{% endif %}<th class="action-col" data-col="actions">Action</th><th data-col="ip" data-sort>IP</th><th data-col="state" data-sort>Record</th><th data-col="result" data-sort>Last check</th><th data-col="method" data-sort>Found by</th><th data-col="latency" data-sort>Response time</th>{% if hostnames_on %}<th data-col="hostname" data-sort>Host name</th>{% endif %}<th data-col="last-seen" data-sort>Last seen</th></tr></thead>
     <tbody>{% for row in rows %}{% set item = row.observation %}<tr data-scan-state="{{ row.state }}">
-      <td class="action-col">{% if row.managed or row.elsewhere %}<a class="button secondary small" href="/networking/vlan-ip-manager/{{ (row.managed or row.elsewhere).id }}">View record</a>{% elif user.role in ['admin', 'editor'] %}<a class="button small" href="/networking/vlan-ip-manager/new?scan_observation_id={{ item.id }}">Create record</a>{% else %}-{% endif %}</td>
+      {% if can_edit %}<td class="select-col"><input class="row-select" type="checkbox" name="selected_ids" value="{{ item.id }}" aria-label="Select {{ item.address }}"></td>{% endif %}
+      <td class="action-col">{% if row.managed or row.elsewhere %}<a class="button secondary small" href="/networking/vlan-ip-manager/{{ (row.managed or row.elsewhere).id }}">View record</a>{% elif can_edit %}<a class="button small" href="/networking/vlan-ip-manager/new?scan_observation_id={{ item.id }}">Create record</a>{% else %}-{% endif %}</td>
       <td class="mono">{{ item.address }}</td>
       <td>{% if row.state == 'managed' %}<span class="table-chip good">Managed</span> {{ row.managed.name or '' }}{% elif row.state == 'review' %}<span class="table-chip warn-chip">Needs review</span><span class="muted block">{% if row.elsewhere.vlan %}This address is recorded in {{ row.elsewhere.vlan.name }}{% else %}A record with this address has no VLAN{% endif %}</span>{% else %}<span class="table-chip">Not managed</span>{% endif %}{% if row.dhcp_range %}<span class="muted block">In DHCP range {{ row.dhcp_range.name }}</span>{% endif %}</td>
-      <td>{{ row.result }}<span class="muted block">{{ local_time(item.last_checked_at, 'minute') }}</span></td>
+      <td>{{ row.result }}{% if row.stale %} <span class="table-chip muted-chip">Stale</span>{% endif %}<span class="muted block">{{ local_time(item.last_checked_at, 'minute') }}</span></td>
       <td>{{ row.method }}</td>
       <td>{% if item.latency_ms is not none %}{{ '%.1f'|format(item.latency_ms) }} ms{% else %}-{% endif %}</td>
       {% if hostnames_on %}<td class="wrap">{{ item.hostname or '-' }}{% if row.name_differs %}<span class="muted block">The record is named {{ row.managed.name }}</span>{% endif %}</td>{% endif %}
       <td>{{ local_time(item.last_seen_at, 'minute') }}<span class="muted block">First seen {{ local_time(item.first_seen_at, 'minute') }}</span></td>
     </tr>{% endfor %}</tbody>
   </table>
-  {% if pages > 1 %}<div class="sc-pager"><span>{{ (page - 1) * page_size + 1 }}–{{ (page - 1) * page_size + rows|length }} of {{ '{:,}'.format(total) }}</span><nav class="sc-pages" aria-label="Pages">{% if page > 1 %}<a href="?vlan_id={{ vlan.id }}&amp;page={{ page - 1 }}" aria-label="Previous page" rel="prev">{{ icon('chevron-left', 'size-4') }}</a>{% endif %}<a href="?vlan_id={{ vlan.id }}&amp;page={{ page }}" aria-current="page">{{ page }}</a>{% if page < pages %}<a href="?vlan_id={{ vlan.id }}&amp;page={{ page + 1 }}" aria-label="Next page" rel="next">{{ icon('chevron-right', 'size-4') }}</a>{% endif %}</nav></div>{% endif %}
+  {% if pages > 1 %}<div class="sc-pager"><span>{{ (page - 1) * page_size + 1 }}–{{ (page - 1) * page_size + rows|length }} of {{ '{:,}'.format(total) }}</span><nav class="sc-pages" aria-label="Pages">{% if page > 1 %}<a href="?vlan_id={{ vlan.id }}&amp;view={{ view }}&amp;page={{ page - 1 }}" aria-label="Previous page" rel="prev">{{ icon('chevron-left', 'size-4') }}</a>{% endif %}<a href="?vlan_id={{ vlan.id }}&amp;view={{ view }}&amp;page={{ page }}" aria-current="page">{{ page }}</a>{% if page < pages %}<a href="?vlan_id={{ vlan.id }}&amp;view={{ view }}&amp;page={{ page + 1 }}" aria-label="Next page" rel="next">{{ icon('chevron-right', 'size-4') }}</a>{% endif %}</nav></div>{% endif %}
   {% else %}
-  <p class="muted" data-scan-empty>{% if finished %}No address has replied in this VLAN. Check that your firewall lets Kaya reach it.{% else %}Addresses that reply to a scan appear here.{% endif %}</p>
+  <p class="muted" data-scan-empty>{% if view == 'dismissed' %}You haven't dismissed any addresses in this VLAN.{% elif view == 'stale' %}No address is stale.{% elif view == 'no-reply' %}Every address in the list replied when Kaya last checked it.{% elif seen %}Every address seen in this VLAN is dismissed.{% elif finished %}No address has replied in this VLAN. Check that your firewall lets Kaya reach it.{% else %}Addresses that reply to a scan appear here.{% endif %}</p>
+  {% endif %}
+  </form>
+  {% if history %}
+  <details class="guided-empty-details section-gap" data-scan-history>
+    <summary>Scan history ({{ history|length }})</summary>
+    <table data-table-key="network-scan-history">
+      <thead><tr><th data-col="finished" data-sort>Finished</th><th data-col="result" data-sort>Result</th><th data-col="started-by" data-sort>Started</th><th data-col="range">Range</th><th data-col="checked">Checked</th><th data-col="replied">Replied</th></tr></thead>
+      <tbody>{% for row in history %}{% set scan = row.scan %}<tr><td>{{ local_time(scan.completed_at, 'minute') }}{% if row.took %}<span class="muted block">Took {{ row.took }}</span>{% endif %}</td><td class="wrap">{{ status_labels.get(scan.status, scan.status) }}{% if scan.message %}<span class="muted block">{{ scan.message }}</span>{% endif %}</td><td>{{ 'Automatically' if scan.trigger == 'automatic' else 'By an administrator' }}</td><td class="mono">{{ scan.start_address }} to {{ scan.end_address }}</td><td>{{ '{:,}'.format(scan.checked) }} of {{ '{:,}'.format(scan.total) }}</td><td>{{ '{:,}'.format(scan.responded) }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </details>
   {% endif %}
   <details class="guided-empty-details section-gap">
     <summary>What a scan can and can't tell you</summary>

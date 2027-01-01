@@ -84,6 +84,7 @@ from app.models.models import (
     RemoteManagerSetting,
     User,
     VaultSession,
+    NetworkScanSchedule,
     TrafficDiscoveryNetworkMapping,
 )
 from app.routers.auth import require_admin
@@ -133,7 +134,7 @@ from app.services.modules import (
     replace_module_access,
 )
 from app.services.network_monitor import monitor_label, validate_threshold_values
-from app.services.network_scan import HOSTNAME_SETTING, ScanRefused, discard_vlan_observations, vlan_network
+from app.services.network_scan import HOSTNAME_SETTING, KEEP_CHOICES, KEEP_SETTING, ScanRefused, discard_vlan_observations, keep_days, vlan_network
 from app.services.flow_collector import collector_settings
 from app.services.table_export import export_row_matches, table_export_response, validate_export_columns, validate_export_filters, validate_export_format
 from app.services.network_monitor_wallboard import (
@@ -404,6 +405,7 @@ SITE_SETTING_KEYS = {
     "dns_traffic_history_days": "30",
     "dns_vlan_enrichment_enabled": "1",
     "network_scan_hostname_lookup": "",
+    "network_scan_keep_days": "90",
     "dns_update_empty_managed_hostname": "",
     "secret_vault_min_pin_length": "8",
     "secret_vault_max_auto_lock_minutes": "60",
@@ -554,7 +556,9 @@ def vlan_ip_notice(db: Session, request: Request) -> dict | None:
     if code == "deleted":
         return {"kind": "success", "text": "The VLAN was deleted."}
     if code == "subnet_changed" and vlan:
-        return {"kind": "warning", "text": f"{vlan.name} was saved with its new subnet. Network Scan is now off for it, and its earlier scan results were removed because they belonged to the old subnet. Turn Network scan on again if you are allowed to scan the new one. Your managed records didn't change."}
+        return {"kind": "warning", "text": f"{vlan.name} was saved with its new subnet. Network Scan is now off for it, and its earlier scan results and automatic scans were removed because they belonged to the old subnet. Turn Network scan on again if you are allowed to scan the new one. Your managed records didn't change."}
+    if code == "schedule_removed" and vlan:
+        return {"kind": "warning", "text": f"Network Scan is now off for {vlan.name}, and its automatic scans were removed. Earlier results stay until someone deletes them."}
     if code == "scan_refused" and vlan:
         try:
             vlan_network(db, vlan)
@@ -3279,6 +3283,7 @@ def _settings_page_context(
         "ha_dns_clusters": ha_dns_clusters_for_admin(db),
         **vlan_ip_admin_context(db),
         "vlan_notice": vlan_ip_notice(db, request),
+        "scan_keep_choices": KEEP_CHOICES,
         "security_check": security_check_context(request, db),
         "message": message,
         "error": error,
@@ -3675,9 +3680,16 @@ async def manage_vlan_ip_options(
         # Permission to scan, and what was seen, belong to one subnet.
         row.scan_enabled = scan_enabled and not subnet_changed
         db.flush()
-        if subnet_changed and (discard_vlan_observations(db, row_id) or scan_enabled):
+        after = vlan_audit_values(row)
+        schedule = None if row.scan_enabled else db.get(NetworkScanSchedule, row_id)
+        if schedule:
+            # Turning scanning on again must not quietly bring automatic scans back.
+            before["scan_every_hours"], after["scan_every_hours"] = schedule.interval_hours, None
+            db.delete(schedule)
+            notice, notice_vlan = "schedule_removed", row_id
+        if subnet_changed and (discard_vlan_observations(db, row_id) or scan_enabled or schedule):
             notice, notice_vlan = "subnet_changed", row_id
-        audit_vlan("update", row, before, vlan_audit_values(row))
+        audit_vlan("update", row, before, after)
     elif action.startswith("delete_vlan:"):
         row_id = int(action.split(":", 1)[1])
         row = db.get(VLAN, row_id)
@@ -3813,13 +3825,16 @@ async def manage_vlan_ip_options(
             raise HTTPException(status_code=404, detail="DHCP range not found.")
         db.delete(row)
     elif action == "update_network_scan":
-        old = get_site_setting(db, HOSTNAME_SETTING) == "1"
-        new = str(form.get("network_scan_hostname_lookup") or "") == "1"
-        save_site_setting(db, HOSTNAME_SETTING, "1" if new else "")
+        old = {"hostname_lookup": get_site_setting(db, HOSTNAME_SETTING) == "1", "keep_days": keep_days(db)}
+        new = {"hostname_lookup": str(form.get(HOSTNAME_SETTING) or "") == "1", "keep_days": str(form.get(KEEP_SETTING) or old["keep_days"])}
+        if new["keep_days"] not in KEEP_CHOICES:
+            raise HTTPException(status_code=400, detail="Choose how long to keep addresses that stopped replying.")
+        save_site_setting(db, HOSTNAME_SETTING, "1" if new["hostname_lookup"] else "")
+        save_site_setting(db, KEEP_SETTING, new["keep_days"])
         if write_audit(
             db, user, "update", "network_scan_settings", None, trusted_client_ip(request),
-            detail=f"Turned Network Scan host name lookup {'on' if new else 'off'}",
-            metadata={"before": {"hostname_lookup": old}, "after": {"hostname_lookup": new}}, force=True, commit=False,
+            detail="Changed Network Scan settings",
+            metadata={"before": old, "after": new}, force=True, commit=False,
         ) is None:
             db.rollback()
             raise HTTPException(status_code=503, detail="The change could not be audited, so it was not saved.")

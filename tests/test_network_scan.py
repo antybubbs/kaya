@@ -1,4 +1,5 @@
 """Native Network Scan: scope, lifecycle, freshness, access, and never writing to managed records."""
+import asyncio
 from datetime import datetime, timedelta
 from ipaddress import IPv4Network
 import re
@@ -15,12 +16,13 @@ from sqlalchemy.pool import NullPool
 from app.db.session import Base
 from app.models.models import (
     AssetNetworkAssignment, AuditLog, DHCPLeaseHistory, DHCPRange, DNSProviderConfig, DNSRecognisedDevice, HardwareAsset, IPAddress,
-    NetworkMonitor, NetworkScan, NetworkScanObservation, RemoteAccess, RemoteManagerSetting, TrafficDeviceMonitoring, User,
+    NetworkMonitor, NetworkScan, NetworkScanObservation, NetworkScanSchedule, RemoteAccess, RemoteManagerSetting, TrafficDeviceMonitoring, User,
     UserModulePermission, VLAN,
 )
 from app.services import network_scan, network_scan_probe
 from app.services.network_scan import ScanRefused, ScanStopped, request_cancel, request_scan, run_network_scan_pass, scan_range, scan_session, vlan_network
 from app.services.network_scan_probe import ScanResults
+from app.services.security_centre import get_or_create_configuration
 from tests.conftest import POSTGRES_URL
 
 PAGE = "/networking/vlan-ip-manager/network-scan"
@@ -366,6 +368,22 @@ def test_saved_addresses_are_limited_without_removing_earlier_ones(lab, monkeypa
     assert scan.status == "completed" and "2 new addresses weren't saved" in scan.message
 
 
+def test_never_deleting_results_does_not_lift_the_limit(lab, monkeypatch):
+    monkeypatch.setattr(network_scan, "ADDRESSES_KEPT_PER_VLAN", 2)
+    with lab.begin() as db:
+        db.add(RemoteManagerSetting(key=network_scan.KEEP_SETTING, value="0"))
+    run(lab, monkeypatch, answering(1, 2))
+    age(lab, 400, last_result="no_reply", dismissed_at=datetime.utcnow())
+    assert network_scan.delete_old_observations(lab) == 0
+    scan = run(lab, monkeypatch, answering(2, 3, 4))
+    rows = seen(lab)
+    assert set(rows) == {"192.168.50.1", "192.168.50.2"} and "2 new addresses weren't saved" in scan.message
+    # A known address is refreshed even at the limit.
+    recent = datetime.utcnow() - timedelta(minutes=5)
+    assert rows["192.168.50.2"].last_result == "responded" and rows["192.168.50.2"].last_seen_at > recent
+    assert rows["192.168.50.1"].last_seen_at < recent
+
+
 def test_names_are_looked_up_only_when_the_setting_is_on(lab, monkeypatch):
     run(lab, monkeypatch, answering(5))
     assert seen(lab)["192.168.50.5"].hostname is None
@@ -373,6 +391,229 @@ def test_names_are_looked_up_only_when_the_setting_is_on(lab, monkeypatch):
         db.add(RemoteManagerSetting(key=network_scan.HOSTNAME_SETTING, value="1"))
     run(lab, monkeypatch, answering(5))
     assert seen(lab)["192.168.50.5"].hostname == "host-5.lab.example"
+
+
+# Automatic scans
+
+def schedule(factory, hours=24, start="", end="", vlan_id=1):
+    with factory() as db:
+        network_scan.save_schedule(db, db.get(VLAN, vlan_id), hours, start, end)
+        db.commit()
+
+
+def saved_schedule(factory, vlan_id=1):
+    with factory() as db:
+        return db.get(NetworkScanSchedule, vlan_id)
+
+
+def automatic_pass(factory, monkeypatch, probes, **options):
+    finish_cooldown(factory)
+    original = network_scan.execute_scan
+    with monkeypatch.context() as patch:
+        patch.setattr(network_scan, "execute_scan", lambda scan, sessions: original(scan, sessions, probes=probes))
+        return run_network_scan_pass(factory, **options)
+
+
+def set_next_run(factory, when, vlan_id=1):
+    with factory.begin() as db:
+        db.query(NetworkScanSchedule).filter_by(vlan_id=vlan_id).update({NetworkScanSchedule.next_run_at: when})
+
+
+def test_nothing_runs_automatically_until_it_is_turned_on(lab, monkeypatch):
+    assert automatic_pass(lab, monkeypatch, answering(1)) is None
+    with lab() as db:
+        assert db.query(NetworkScan).count() == db.query(NetworkScanSchedule).count() == 0
+
+
+def test_a_due_schedule_runs_once_and_keeps_its_time_of_day(lab, monkeypatch):
+    schedule(lab, start="192.168.50.1", end="192.168.50.5")
+    assert automatic_pass(lab, monkeypatch, answering(1), automatic=False) is None  # Kaya is still starting
+    # Kaya was off for more than three days: one scan makes up for it.
+    due = (datetime.utcnow() - timedelta(days=3, hours=5)).replace(microsecond=0)
+    set_next_run(lab, due)
+    assert automatic_pass(lab, monkeypatch, answering(1)) == "completed"
+    assert automatic_pass(lab, monkeypatch, answering(1)) is None
+    assert saved_schedule(lab).next_run_at == due + timedelta(days=4)
+    with lab() as db:
+        scan = db.query(NetworkScan).one()
+        assert (scan.trigger, scan.requested_by, scan.total) == ("automatic", None, 5)
+
+
+def test_a_larger_subnet_needs_a_range_and_is_never_shortened(lab, monkeypatch):
+    with lab.begin() as db:
+        db.get(VLAN, 1).subnet_cidr = "10.20.0.0/16"
+    with pytest.raises(ScanRefused, match="65,534 addresses"):
+        schedule(lab)
+    schedule(lab, start="10.20.3.1", end="10.20.3.9")
+    # Widening it behind the schedule's back also runs nothing, and says why.
+    with lab.begin() as db:
+        db.query(NetworkScanSchedule).update({"start_address": "", "end_address": ""})
+    assert automatic_pass(lab, monkeypatch, answering(1)) is None
+    row = saved_schedule(lab)
+    assert "65,534 addresses" in row.skip_reason and row.next_run_at > datetime.utcnow()
+    with lab() as db:
+        assert db.query(NetworkScan).count() == 0
+
+
+@pytest.mark.parametrize("hours, match", [(1, "how often"), (-1, "how often"), (24, "is off for Lab")])
+def test_invalid_schedules_are_refused(lab, hours, match):
+    if hours == 24:
+        with lab.begin() as db:
+            db.get(VLAN, 1).scan_enabled = False
+    with pytest.raises(ScanRefused, match=match):
+        schedule(lab, hours)
+
+
+def test_a_schedule_waits_for_another_scan_and_recovers_from_a_refusal(lab, monkeypatch):
+    schedule(lab)
+    due = saved_schedule(lab).next_run_at
+    with lab.begin() as db:
+        db.add(VLAN(id=2, name="Second", subnet_cidr="192.168.60.0/28", scan_enabled=True))
+        db.add(NetworkScan(vlan_id=1, subnet_cidr="192.168.50.0/28", start_address="192.168.50.1", end_address="192.168.50.14", status="running", active_slot="scan", total=14, heartbeat_at=datetime.utcnow()))
+    assert automatic_pass(lab, monkeypatch, answering(1)) is None
+    assert saved_schedule(lab).next_run_at == due and saved_schedule(lab).skip_reason is None
+    with lab.begin() as db:
+        db.query(NetworkScan).delete()
+        db.get(VLAN, 2).subnet_cidr = "192.168.50.0/24"
+    assert automatic_pass(lab, monkeypatch, answering(1)) is None
+    assert "overlaps Second" in saved_schedule(lab).skip_reason
+    with lab.begin() as db:
+        db.get(VLAN, 2).subnet_cidr = "192.168.60.0/28"
+    set_next_run(lab, due)
+    assert automatic_pass(lab, monkeypatch, answering(1)) == "completed"
+    assert saved_schedule(lab).skip_reason is None
+
+
+def test_schedules_take_turns(lab, monkeypatch):
+    with lab.begin() as db:
+        db.add(VLAN(id=2, name="Second", subnet_cidr="192.168.60.0/28", scan_enabled=True))
+    schedule(lab, vlan_id=2)
+    schedule(lab, vlan_id=1)
+    assert [automatic_pass(lab, monkeypatch, answering(1)) for _ in range(3)] == ["completed", "completed", None]
+    with lab() as db:
+        assert [row.vlan_id for row in db.query(NetworkScan).order_by(NetworkScan.id)] == [2, 1]
+
+
+def test_diagnostics_say_what_needs_attention(lab, monkeypatch):
+    schedule(lab)
+    now = datetime.utcnow()
+
+    def problem(at=now):
+        with lab() as db:
+            return network_scan.schedule_rows(db, at)[0]["problem"]
+
+    assert problem() is None
+    assert "late" in problem(now + timedelta(hours=2))
+    def fail(addresses, results, checkpoint, *, hostnames):
+        results.errors.update(dict.fromkeys(addresses, "error"))
+    automatic_pass(lab, monkeypatch, fail)
+    assert "Last automatic scan: failed" in problem() and "no network route" in problem()
+    with lab() as db:
+        assert network_scan.worker_problem(db, datetime.utcnow()) is None
+        assert "isn't responding" in network_scan.worker_problem(db, datetime.utcnow() + timedelta(minutes=6))
+
+
+def test_scans_use_their_own_thread_and_wait_after_a_start(monkeypatch):
+    calls = []
+
+    def fake_pass(*, automatic):
+        calls.append((threading.current_thread().name, automatic))
+
+    monkeypatch.setattr(network_scan, "run_network_scan_pass", fake_pass)
+
+    async def main():
+        task = asyncio.create_task(network_scan.network_scan_loop())
+        while not calls:
+            await asyncio.sleep(0.01)
+        task.cancel()
+
+    asyncio.run(main())
+    assert calls[0][0].startswith("network-scan") and calls[0][1] is False
+
+
+# Old, dismissed and deleted observations
+
+def age(factory, days, **values):
+    """Move what is known about every address into the past."""
+    with factory.begin() as db:
+        then = datetime.utcnow() - timedelta(days=days)
+        db.query(NetworkScanObservation).update({"first_seen_at": then, "last_seen_at": then, "last_checked_at": then, **values})
+
+
+def test_retention_deletes_only_what_was_checked_again_without_a_reply(lab, monkeypatch):
+    run(lab, monkeypatch, answering(1, 5, 9))
+    age(lab, 100)
+    assert network_scan.delete_old_observations(lab) == 0  # old, but never checked again
+    run(lab, monkeypatch, answering(), start="192.168.50.5", end="192.168.50.5")
+    before = contents(lab)
+    assert network_scan.delete_old_observations(lab) == 1
+    assert set(seen(lab)) == {"192.168.50.1", "192.168.50.9"} and contents(lab) == before
+
+
+@pytest.mark.parametrize("value, left", [("0", 1), ("365", 1), ("90", 0), ("30", 0), ("-5", 0), ("junk", 0)])
+def test_the_retention_setting_is_followed(lab, monkeypatch, value, left):
+    run(lab, monkeypatch, answering(5))
+    age(lab, 100, last_result="no_reply")
+    with lab.begin() as db:
+        db.add(RemoteManagerSetting(key=network_scan.KEEP_SETTING, value=value))
+    network_scan.delete_old_observations(lab)
+    assert len(seen(lab)) == left
+
+
+@pytest.mark.parametrize("ending", ["cancelled", "interrupted", "failed"])
+def test_unfinished_scans_make_nothing_stale(lab, monkeypatch, ending):
+    run(lab, monkeypatch, answering(1, 5))
+    age(lab, 100)
+    before = {key: (row.last_result, row.last_checked_at, row.last_seen_at) for key, row in seen(lab).items()}
+
+    def probes(addresses, results, checkpoint, *, hostnames):
+        if ending == "cancelled":
+            raise ScanStopped("cancelled", "stopped", save=True)
+        if ending == "interrupted":
+            results.silent.update(dict.fromkeys(addresses, "no_reply"))
+            raise ScanStopped("interrupted", "stopped", save=False)
+        raise RuntimeError("synthetic")
+
+    assert run(lab, monkeypatch, probes).status == ending
+    network_scan.delete_old_observations(lab)
+    assert {key: (row.last_result, row.last_checked_at, row.last_seen_at) for key, row in seen(lab).items()} == before
+
+
+def test_a_dismissed_address_keeps_its_history_and_a_deleted_one_starts_again(lab, monkeypatch):
+    run(lab, monkeypatch, answering(5, 6))
+    age(lab, 10)
+    first = seen(lab)["192.168.50.5"].first_seen_at
+    with lab() as db:
+        ids = {row.address: row.id for row in db.query(NetworkScanObservation)}
+        network_scan.change_observations(db, db.get(VLAN, 1), [ids["192.168.50.5"]], "dismiss")
+        network_scan.change_observations(db, db.get(VLAN, 1), [ids["192.168.50.6"]], "delete")
+        db.commit()
+    run(lab, monkeypatch, answering(5, 6))
+    after = seen(lab)
+    assert after["192.168.50.5"].dismissed_at and after["192.168.50.5"].first_seen_at == first
+    assert after["192.168.50.6"].dismissed_at is None and after["192.168.50.6"].first_seen_at > first
+
+
+def test_deleting_while_a_scan_saves_waits_and_both_succeed(lab, monkeypatch):
+    run(lab, monkeypatch, answering(5))
+    row_id, original, threads = seen(lab)["192.168.50.5"].id, network_scan._save_observations, []
+
+    def delete():
+        with lab() as db:
+            network_scan.change_observations(db, db.get(VLAN, 1), [row_id], "delete")
+            db.commit()
+
+    def save(*args):
+        threads.append(threading.Thread(target=delete))
+        threads[0].start()
+        threads[0].join(0.5)
+        assert threads[0].is_alive()  # it waits for the scan to finish saving
+        return original(*args)
+
+    monkeypatch.setattr(network_scan, "_save_observations", save)
+    assert run(lab, monkeypatch, answering(5)).status == "completed"
+    threads[0].join(10)
+    assert seen(lab) == {}
 
 
 # Managed records
@@ -408,7 +649,7 @@ def contents(factory):
     with factory() as db:
         return {
             name: sorted(repr(tuple(row)) for row in db.execute(select(table)))
-            for name, table in Base.metadata.tables.items() if name not in {"network_scans", "network_scan_observations"}
+            for name, table in Base.metadata.tables.items() if not name.startswith("network_scan")
         }
 
 
@@ -576,6 +817,108 @@ def test_many_results_are_paged(web):
     assert "401–450 of 450" in last and last.count("data-scan-state") == 50
 
 
+def save_schedule_form(web, **fields):
+    return web.submit(f"{PAGE}/schedule", **{"vlan_id": 1, "interval_hours": 24, **fields})
+
+
+def test_an_administrator_sets_up_automatic_scans(web):
+    assert "Automatic scans are off for Lab" in web.get(PAGE).text
+    response = save_schedule_form(web, schedule_start="192.168.50.2", schedule_end="192.168.50.9")
+    assert response.status_code == 303 and "Automatic scans are on" in web.get(response.headers["location"]).text
+    due = saved_schedule(web.factory).next_run_at
+    save_schedule_form(web, schedule_start="192.168.50.2", schedule_end="192.168.50.9")
+    assert saved_schedule(web.factory).next_run_at == due  # saving the same again doesn't start another scan
+    refused = save_schedule_form(web, schedule_start="10.0.0.1", schedule_end="<b>x</b>")
+    assert refused.status_code == 409 and "<b>x" not in refused.text and 'value="10.0.0.1"' in refused.text
+    save_schedule_form(web, interval_hours=0)
+    assert saved_schedule(web.factory) is None
+    with web.factory() as db:
+        rows = db.query(AuditLog).filter_by(entity="network_scan_schedule").order_by(AuditLog.id).all()
+        assert len(rows) == 2 and '"after":{"every_hours":24,"from":"192.168.50.2","to":"192.168.50.9"}' in rows[0].metadata_json
+
+
+@pytest.mark.parametrize("user_id, can_change", [(2, True), (3, False), (4, False)])
+def test_roles_for_schedules_and_results(web, monkeypatch, user_id, can_change):
+    run(web.factory, monkeypatch, answering(5))
+    row_id = seen(web.factory)["192.168.50.5"].id
+    token = re.search(r'name="csrf_token" value="([^"]+)"', web.get(PAGE).text).group(1)
+    web.user_id = user_id
+    page = web.get(PAGE).text
+    assert "data-schedule-form" not in page and "data-scan-delete" not in page and ('value="dismiss"' in page) is can_change
+    assert web.post(f"{PAGE}/schedule", data={"csrf_token": token, "vlan_id": 1, "interval_hours": 24}).status_code == 403
+    assert web.post(SETTINGS, data={"csrf_token": token, "admin_action": "update_network_scan", "network_scan_keep_days": "0"}).status_code == 403
+
+    def act(action):
+        status = web.post(f"{PAGE}/observations", data={"csrf_token": token, "vlan_id": 1, "action": action, "selected_ids": [row_id]}).status_code
+        return status, bool(seen(web.factory)["192.168.50.5"].dismissed_at)
+
+    allowed = 303 if can_change else 403
+    assert act("dismiss") == (allowed, can_change)
+    assert act("delete") == (403, can_change)  # only an administrator can delete
+    assert act("restore") == (allowed, False)
+    assert web.get(f"/networking/vlan-ip-manager/new?scan_observation_id={row_id}").status_code in ((303,) if can_change else (403,))
+    assert saved_schedule(web.factory) is None
+    with web.factory() as db:
+        assert not db.query(RemoteManagerSetting).filter_by(key=network_scan.KEEP_SETTING).count()
+        assert db.query(AuditLog).filter_by(entity="network_scan_observation").count() == (2 if can_change else 0)
+
+
+def test_dismissing_restoring_and_deleting_change_only_scan_results(web, monkeypatch):
+    with web.factory.begin() as db:
+        db.add(VLAN(id=2, name="Second", subnet_cidr="192.168.60.0/28", scan_enabled=True))
+        db.flush()
+        now = datetime.utcnow()
+        db.add(NetworkScanObservation(vlan_id=2, address="192.168.60.5", address_number=1, method="icmp", first_seen_at=now, last_seen_at=now, last_checked_at=now))
+    run(web.factory, monkeypatch, answering(3, 5, 9))
+    ids = {address: row.id for address, row in seen(web.factory).items()}
+    with web.factory.begin() as db:
+        get_or_create_configuration(db)  # Kaya's pages create this default row on first use
+    before = {name: rows for name, rows in contents(web.factory).items() if name != "audit_logs"}
+
+    def act(action, *addresses, **extra):
+        return web.submit(f"{PAGE}/observations", vlan_id=1, action=action, selected_ids=[ids[item] for item in addresses], **extra)
+
+    def listed(view=""):
+        return set(re.findall(r'<td class="mono">(192\.168\.\d+\.\d+)<', web.get(f"{PAGE}?vlan_id=1&view={view}").text))
+
+    act("dismiss", "192.168.50.5", "192.168.60.5")
+    assert listed() == {"192.168.50.3", "192.168.50.9"} and listed("dismissed") == {"192.168.50.5"}
+    act("restore", "192.168.50.5")
+    assert len(listed()) == 3
+    act("delete", "192.168.50.5", "192.168.60.5")  # the second belongs to another VLAN, so it stays
+    assert set(seen(web.factory)) == {"192.168.50.3", "192.168.50.9", "192.168.60.5"} and seen(web.factory)["192.168.60.5"].dismissed_at is None
+    assert "Nothing was changed" in web.get(act("delete").headers["location"]).text
+    assert {name: rows for name, rows in contents(web.factory).items() if name != "audit_logs"} == before
+    with web.factory() as db:
+        rows = db.query(AuditLog).filter_by(entity="network_scan_observation").order_by(AuditLog.id).all()
+        assert [row.action for row in rows] == ["dismiss", "restore", "delete"] and '"addresses":["192.168.50.5"]' in rows[2].metadata_json
+    assert act("adopt", "192.168.50.3").status_code == 422
+    assert web.submit(f"{PAGE}/observations", vlan_id=1, action="delete", selected_ids=["1 OR 1=1"]).status_code == 422
+    assert web.submit(f"{PAGE}/observations", vlan_id=1, action="delete", selected_ids=list(range(1, 202))).status_code == 422
+    assert web.post(f"{PAGE}/observations", data={"csrf_token": "wrong", "vlan_id": 1, "action": "delete", "selected_ids": [ids["192.168.50.3"]]}).status_code in {400, 403}
+    assert web.post(f"{PAGE}/schedule", data={"csrf_token": "wrong", "vlan_id": 1, "interval_hours": 24}).status_code in {400, 403}
+
+
+@pytest.mark.parametrize("path, data", [("schedule", {"interval_hours": 24}), ("observations", {"action": "delete"})])
+def test_an_unaudited_change_is_not_saved(web, monkeypatch, path, data):
+    from app.routers import network_scan as router
+    run(web.factory, monkeypatch, answering(5))
+    monkeypatch.setattr(router, "write_audit", lambda *args, **kwargs: None)
+    assert web.submit(f"{PAGE}/{path}", vlan_id=1, selected_ids=[seen(web.factory)["192.168.50.5"].id], **data).status_code == 503
+    assert len(seen(web.factory)) == 1 and saved_schedule(web.factory) is None
+
+
+def test_stale_addresses_and_history_are_shown(web, monkeypatch):
+    run(web.factory, monkeypatch, answering(3, 5, 9))
+    age(web.factory, 8)
+    run(web.factory, monkeypatch, answering(3), start="192.168.50.3", end="192.168.50.5")
+    stale = web.get(f"{PAGE}?vlan_id=1&view=stale").text
+    assert re.findall(r'<td class="mono">(192[\d.]+)<', stale) == ["192.168.50.5"] and "Stale</span>" in stale
+    page = web.get(f"{PAGE}?vlan_id=1").text
+    assert "Scan history (2)" in page and "3 of 3" in page and "By an administrator" in page
+    assert web.get(f"{PAGE}?vlan_id=1&view=x").status_code == 422
+
+
 # Settings
 
 def save_vlan(web, **fields):
@@ -615,6 +958,29 @@ def test_a_new_subnet_turns_scanning_off_and_removes_old_results(web, monkeypatc
         assert db.get(VLAN, 1).scan_enabled is False and db.query(IPAddress).count() == 2
 
 
+def test_turning_scanning_off_removes_the_schedule_and_keeps_results(web, monkeypatch):
+    run(web.factory, monkeypatch, answering(5))
+    save_schedule_form(web)
+    assert save_vlan(web, vlan_name_1="Renamed", vlan_scan_1="1") == "" and saved_schedule(web.factory)
+    assert "automatic scans were removed" in save_vlan(web)
+    save_vlan(web, vlan_scan_1="1")
+    assert saved_schedule(web.factory) is None and len(seen(web.factory)) == 1
+    with web.factory() as db:
+        assert db.query(AuditLog).filter(AuditLog.entity == "vlan", AuditLog.metadata_json.contains('"scan_every_hours":24')).count() == 1
+
+
+def test_a_new_subnet_removes_the_schedule(web):
+    save_schedule_form(web)
+    assert "Network Scan is now off" in save_vlan(web, vlan_subnet_1="192.168.80.0/28", vlan_scan_1="1")
+    assert saved_schedule(web.factory) is None
+
+
+def test_retention_is_validated(web):
+    assert web.submit(SETTINGS, admin_action="update_network_scan", network_scan_keep_days="7").status_code == 400
+    assert web.submit(SETTINGS, admin_action="update_network_scan", network_scan_keep_days="365").status_code == 303
+    assert re.search(r'<option value="365" selected', web.get("/system/site-administration?tab=module-vlan-ip-manager").text)
+
+
 def test_renaming_a_vlan_keeps_results(web, monkeypatch):
     run(web.factory, monkeypatch, answering(5))
     assert save_vlan(web, vlan_name_1="Renamed", vlan_scan_1="1") == ""
@@ -627,7 +993,7 @@ def test_host_name_lookup_is_off_until_turned_on_and_is_audited(web):
     assert web.submit(SETTINGS, admin_action="update_network_scan", network_scan_hostname_lookup="1").status_code == 303
     with web.factory() as db:
         assert db.query(RemoteManagerSetting).filter_by(key=network_scan.HOSTNAME_SETTING).one().value == "1"
-        assert '"after":{"hostname_lookup":true}' in db.query(AuditLog).filter_by(entity="network_scan_settings").one().metadata_json
+        assert '"after":{"hostname_lookup":true,"keep_days":"90"}' in db.query(AuditLog).filter_by(entity="network_scan_settings").one().metadata_json
 
 
 @pytest.mark.parametrize("has, offered", [(None, True), ("records", False), ("pihole", False), ("scan", False)])

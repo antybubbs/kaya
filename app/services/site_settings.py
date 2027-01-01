@@ -85,6 +85,7 @@ DEFAULT_SITE_SETTINGS = {
     "dns_vlan_enrichment_enabled": "1",
     "dns_update_empty_managed_hostname": "",
     "network_scan_hostname_lookup": "",
+    "network_scan_keep_days": "90",
     "data_integrity_schedule_hours": "24",
     "data_integrity_notify_critical": "1",
     "authentication_mode": "local_only",
