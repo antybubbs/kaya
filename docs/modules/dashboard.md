@@ -20,6 +20,7 @@ The Dashboard is the authenticated landing page for Kaya. It gives the user a hi
 
 - Authenticated user opens dashboard after login.
 - Dashboard renders server-side using current application context and available compute summary data.
+- A new installation shows an optional **Getting started** checklist. It goes away once Kaya has an asset, a managed IP address, a Pi-hole connection, a network scan or a compute host, or once the user saves a dashboard layout.
 
 ## Permissions
 

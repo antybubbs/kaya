@@ -70,7 +70,7 @@
   <details class="panel section-gap dashboard-getting-started" open>
     <summary><span class="eyebrow">{{ icon('activity', 'size-4') }} Getting started</span><strong>Build your first operational view</strong><span class="muted">Optional checklist</span></summary>
     <div class="dashboard-getting-started-body">
-      {{ guided_empty_state('activity', 'Optional checklist', 'Start with the parts you need', 'Kaya modules are independent. Configure only the workflows that matter to your environment.', 'Your dashboard updates as modules become configured; no sample or fabricated operational data is added.', [], [], '/infrastructure/asset-manager', 'Open Asset Manager', 'https://github.com/antybubbs/kaya/blob/main/docs/modules/dashboard.md', checklist=['Add or discover an asset', 'Create a managed IP address', 'Enable Uptime if needed', 'Review security and backup settings', 'Configure Secure Send or Network Traffic only when required'], extra_class='guided-empty-compact') }}
+      {{ guided_empty_state('activity', 'Optional checklist', 'Start with the parts you need', 'Kaya modules are independent. Configure only the workflows that matter to your environment.', 'Your dashboard updates as modules become configured; no sample or fabricated operational data is added.', [], [], '/networking/vlan-ip-manager', 'Add your network', 'https://github.com/antybubbs/kaya/blob/main/docs/modules/dashboard.md', checklist=['Add your network in VLAN/IP Manager: run a Network Scan, connect Pi-hole, or enter addresses yourself', 'Add an asset', 'Enable Uptime if needed', 'Review security and backup settings', 'Configure Secure Send or Network Traffic only when required'], extra_class='guided-empty-compact') }}
     </div>
   </details>
   {% endif %}

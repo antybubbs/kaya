@@ -405,6 +405,28 @@ Recorded 1 January 2027. This is a limitation, not a fault.
 Work required: the owner decides whether administrators should be able to add a MAC address to an asset
 themselves. That changes identity behaviour, so it needs its own approval and security review.
 
+## Network Scan acceptance still to complete
+
+Recorded 1 January 2027. The owner accepted the local results for the finished feature. The checks below
+**have not been done**. Network Scan has no planned release version.
+
+| Check | Status | What completes it |
+| --- | --- | --- |
+| CI workflows | Not run | They pass on the pushed commits |
+| CodeQL | Not run | It finishes on the pushed commits, and every new alert is reviewed |
+| Security workflows | Not run | They finish on the pushed commits, and every new finding is reviewed |
+| Upgrade with the published DEV image | Not done | `sudo kaya-upgrade --dev` moves a copy of a real installation to an image that contains Network Scan. Only the image change and migrations have been tested |
+| High Availability | Not done | The tests in `tests/test_ha_*` pass with PostgreSQL. Two Kaya processes that share one database start a due automatic scan only once |
+| Owner live acceptance | Not done | The owner completes [section H](../release-acceptance.md#h-network-discovery-and-standalone-use), steps 9 to 14 |
+
+**About duplicate scans.** Database locks and a single scan slot are meant to prevent them. A test starts
+four scans at the same moment in one process, and only one is created. Two processes with a due schedule
+haven't been tested. Kaya's High Availability feature manages a pair of Pi-hole servers. Kaya itself is
+[supported with one process](../../Kaya_Engineering_Standards/architecture/DEPLOYMENT_ARCHITECTURE.md#workers)
+running its background work.
+
+Done when every row has a result, with the commit it was tested on.
+
 ## Discovered Devices shows other modules' data without their permission
 
 Found 1 January 2027 while adding Network Scan results to Asset Manager. Older behaviour, and
@@ -423,6 +445,19 @@ deliberately not changed with that feature.
 Work required: a separate security assessment of whether each source should need its own module's
 access, and what an administrator who adopts devices must still see. Done when the owner has chosen the
 behaviour and tests cover each role.
+
+## Two settings tests end with a server error
+
+Found 1 January 2027 during Network Scan acceptance. Older behaviour, also in v0.41.0.
+
+- **What happens:** **Test email** and **Test backup storage** in Site Administration do their work, then the
+  result page fails with "Internal Server Error". The administrator never sees whether the test passed.
+- **Cause:** both build their own page data instead of using `_settings_page_context` in
+  `app/routers/admin.py`, so a value that the page needs is missing.
+- **Already corrected:** the three Pi-hole connection pages had the same fault and were fixed during that
+  acceptance, because connecting Pi-hole is one of the ways to start.
+
+Work required: use the shared helper in both places. Done when tests show each result on the page.
 
 ## Intermittent endpoint traffic test
 

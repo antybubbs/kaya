@@ -7,6 +7,8 @@
 
 DNS Manager monitors and inspects DNS provider data. The current implemented provider is Pi-hole.
 
+The module is optional. Kaya can [find and manage addresses without it](../guides/vlan-ip-manager.md#three-ways-to-start).
+
 The module separates three related views:
 
 - **Dashboard** shows current provider status and headline statistics.

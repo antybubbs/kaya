@@ -19,10 +19,13 @@ from app.models.models import (
     ComputeWorkload,
     DashboardPreference,
     DNSInsight,
+    DNSProviderConfig,
     DomainRecord,
+    HardwareAsset,
     IPAddress,
     Licence,
     NetworkMonitor,
+    NetworkScan,
     RemoteAccess,
     RunbookPage,
     User,
@@ -898,6 +901,14 @@ def snapshot(db: Session, user: User, traffic_range: str = DEFAULT_TRAFFIC_RANGE
     return {"generated_at": _iso(generated), "widgets": output}
 
 
+def _in_use(db: Session) -> bool:
+    """Whether someone has already started using Kaya, so the first-steps checklist would only be in the way."""
+    return any(
+        db.query(model.id).first()
+        for model in (HardwareAsset, IPAddress, DNSProviderConfig, NetworkScan, ComputeHost)
+    )
+
+
 def config(db: Session, user: User) -> dict:
     _prime_settings(db)
     has_saved_layout = db.query(DashboardPreference.id).filter_by(user_id=user.id).first() is not None
@@ -919,5 +930,5 @@ def config(db: Session, user: User) -> dict:
         "default_traffic_range": DEFAULT_TRAFFIC_RANGE,
         "layout": preferences(db, user),
         "widgets": registry(db, user),
-        "getting_started": not has_saved_layout,
+        "getting_started": not has_saved_layout and not _in_use(db),
     }

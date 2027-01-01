@@ -28,7 +28,7 @@ the maintainer on the commit that will be tagged.
 | Security Centre and PatchMon | Security Centre tests with sample data | Not possible | [E](#e-security-centre-and-patchmon) |
 | Pi-hole | DNS Manager tests with sample data | Not possible | [F](#f-pi-hole) |
 | VLAN/IP Manager | Module tests | Not needed | [G](#g-vlanip-manager) |
-| Network discovery and standalone use | Module tests with sample flow data | Pages open on an empty installation | [H](#h-network-discovery-and-standalone-use) |
+| Network discovery and standalone use | Module tests with sample scan and flow data | Pages open on an empty installation. Network Scan on an isolated Docker network | [H](#h-network-discovery-and-standalone-use) |
 | Authentication and permissions | Sign-in, role and CSRF tests | Not needed | [I](#i-authentication-and-permissions) |
 | Other integrations and everyday use | Module tests | Not possible | [J](#j-other-integrations-and-everyday-use) |
 | Images | Trivy on Kaya, Agent, PostgreSQL and guacd | Not needed | Not needed |
@@ -243,11 +243,13 @@ Pi-hole setting that you did not ask for.
 
 ### H. Network discovery and standalone use
 
-Kaya does not scan networks. **Discovered Devices** in Asset Manager lists devices already seen
-by DNS Manager, DHCP or Network Traffic, for an administrator to review.
+Kaya must work without any integration. **Discovered Devices** in Asset Manager lists what Network Scan,
+DNS Manager, DHCP or Network Traffic has seen, for people to review. Network Scan is off until an
+administrator turns it on for a VLAN.
 
 **You need:** the empty installation from A for steps 1 to 3. For steps 4 to 7, the Pi-hole from F.
-For step 8, a router that sends NetFlow v9 or Cisco NSEL.
+For step 8, a router that sends NetFlow v9 or Cisco NSEL. For steps 9 to 14, a private network that you are
+allowed to scan, and the editor and read-only accounts from G.
 
 | Step | Expected result |
 | --- | --- |
@@ -259,9 +261,15 @@ For step 8, a router that sends NetFlow v9 or Cisco NSEL.
 | 6. Dismiss a device | It leaves the list and stays away after the next collection |
 | 7. As an editor, try to adopt a device | Refused. Only administrators can |
 | 8. Add the router as a source and turn on **Flow discovery**. Generate traffic | The device appears under **Network Traffic → Discovery**, with the right source |
+| 9. In Site Administration, give a VLAN its subnet and turn on Network Scan. Run a scan from **VLAN/IP Manager → Network Scan** | Devices that reply are listed. No IP record or asset is created |
+| 10. Choose **Create record** for one result | The ordinary form opens with the address filled in. One record is saved |
+| 11. Turn on automatic scans for the VLAN | The first scan starts by itself within a few minutes |
+| 12. Stop Kaya until after the next scan is due, then start it | One scan runs, not several. Each scan appears once in the history |
+| 13. With the Pi-hole connected, renew a client's lease while a scan runs | DNS Manager and the client's Dynamic record update as they did before. The scan changes neither |
+| 14. Open Network Scan as the editor, then as the read-only user | The editor can create records and dismiss results, but can't start a scan. The read-only user can only look |
 
-**Fail:** an asset created or merged without your action, or a module that needs an integration
-to open.
+**Fail:** an asset or IP record created, changed or merged without your action, a scan of a network that
+you didn't choose, or a module that needs an integration to open.
 
 ### I. Authentication and permissions
 

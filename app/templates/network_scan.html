@@ -26,8 +26,9 @@
 {% if worker_problem and user.role == 'admin' %}<div class="alert-warn section-gap" role="alert" data-scan-worker>{{ icon('triangle-alert', 'size-4 shrink-0') }}<div>{{ worker_problem }}</div></div>{% endif %}
 {% if error %}<div class="alert-bad section-gap" role="alert" data-scan-error>{{ icon('triangle-alert', 'size-4 shrink-0') }}<div>{{ error }}</div></div>{% endif %}
 
-{% if not vlan %}
-{{ guided_empty_state('network', 'Getting started', 'Add a VLAN to scan', 'Network Scan checks the addresses of a VLAN that you have added to Kaya.', 'It works without Pi-hole or any other service.', [], ['Add a VLAN with its subnet.', 'Turn on Network scan for it.', 'Come back here and start a scan.'], settings_url if user.role == 'admin' else none, 'Add a VLAN' if user.role == 'admin' else none, guide) }}
+{# A new installation has one VLAN, without a subnet. #}
+{% if not vlans|selectattr('subnet_cidr')|list %}
+{{ guided_empty_state('network', 'Getting started', 'Tell Kaya which network to scan', 'Network Scan checks the addresses of a VLAN that you have added to Kaya.', 'It works without Pi-hole or any other service.', [], ['In settings, enter the subnet of a VLAN, for example 192.168.1.0/24, and save it. If you don\'t use VLANs, VLAN 1 can stand for your whole network.', 'Turn on Network scan for that VLAN and save it again. Only do this for a network that you are allowed to scan.', 'Come back here and start a scan.'], settings_url if user.role == 'admin' else none, 'Open VLAN settings' if user.role == 'admin' else none, guide, status=none if user.role == 'admin' else 'An administrator needs to do this.') }}
 {% else %}
 <section class="card section-gap" aria-labelledby="scan-heading">
   <header class="card-header"><h2 class="card-title" id="scan-heading">Scan a VLAN</h2></header>
@@ -37,7 +38,7 @@
       <noscript><button class="button secondary" type="submit">Show</button></noscript>
     </form>
     {% if problem %}
-    <div class="alert-warn" role="status" data-scan-problem>{{ icon('triangle-alert', 'size-4 shrink-0') }}<div>{{ problem }}</div></div>
+    <div class="alert-warn" role="status" data-scan-problem>{{ icon('triangle-alert', 'size-4 shrink-0') }}<div>{{ problem }}{% if user.role == 'admin' %} <a href="{{ settings_url }}">Open VLAN settings</a>{% endif %}</div></div>
     {% elif not vlan.scan_enabled %}
     <div class="alert-info" role="status" data-scan-off>{{ icon('info', 'size-4 shrink-0') }}<div>Network Scan is off for {{ vlan.name }}. {% if user.role == 'admin' %}<a href="{{ settings_url }}">Turn it on in VLAN/IP Manager settings</a>, but only for a network you are allowed to scan.{% else %}An administrator can turn it on.{% endif %}</div></div>
     {% elif user.role == 'admin' %}

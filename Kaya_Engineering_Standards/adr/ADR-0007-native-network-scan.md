@@ -6,8 +6,8 @@
 
 ## Context
 
-Kaya could see devices on a network only through Pi-hole. Someone without Pi-hole had to type
-in every address. Kaya must work without any third-party service, and VLAN/IP Manager must stay
+Kaya could see devices on a network only through Pi-hole or a router that exports its traffic.
+Someone with neither had to type in every address. Kaya must work without any third-party service, and VLAN/IP Manager must stay
 the authority on IP addresses.
 
 Kaya runs in an ordinary Docker container without host networking or extra privileges. From

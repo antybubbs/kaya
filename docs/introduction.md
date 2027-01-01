@@ -10,7 +10,8 @@ The application combines lightweight CMDB-style documentation with practical ope
 - Inventory tracking
 - SSH/RDP launch workflows
 - Network reachability checks
-- DNS visibility through Pi-hole
+- Finding active addresses with Network Scan
+- DNS visibility through Pi-hole, if you run it
 - Docker/Proxmox monitoring
 - Backup job coordination
 - Audit trails
@@ -31,6 +32,12 @@ The application combines lightweight CMDB-style documentation with practical ope
 - **Documentation:** runbook spaces and pages
 - **Settings:** stored mostly in the database via `RemoteManagerSetting`
 - **Auditability:** user and request activity is recorded in `AuditLog`
+
+## Standalone first
+
+Kaya's core work, such as managing networks, addresses and devices, needs no third-party service.
+Integrations such as Pi-hole are optional. To start, see
+[Three ways to start](guides/vlan-ip-manager.md#three-ways-to-start).
 
 ## Functional Boundaries
 

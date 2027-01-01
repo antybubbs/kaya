@@ -132,7 +132,7 @@ no copy of them. See [ADR-0007](../Kaya_Engineering_Standards/adr/ADR-0007-nativ
 | Dismissed | Dismissed in Network Scan, which is also where it can be put back. Listed only with the **Dismissed** filter |
 
 The list shows at most the 5,000 most recently seen results that match the filters, and says how many it
-leaves out. Filters are applied first, so searching for an address also finds older results.
+leaves out. The **No reply or stale** filter shows both states. Filters are applied first, so searching for an address also finds older results.
 
 ## Adopting without a hardware identifier
 

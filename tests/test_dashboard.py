@@ -7,7 +7,9 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.db.session import Base
-from app.models.models import AuditLog, DashboardPreference, RemoteManagerSetting, User
+from app.models.models import (
+    AuditLog, ComputeHost, DashboardPreference, DNSProviderConfig, HardwareAsset, IPAddress, NetworkScan, RemoteManagerSetting, User, VLAN,
+)
 from app.services.dashboard import config, default_layout, normalise_layout, preferences, reset_preferences, save_preferences, snapshot
 from app.services.modules import grant_all_registered_modules
 import app.services.dashboard as dashboard_service
@@ -148,3 +150,34 @@ def test_recent_activity_filters_request_noise_and_groups_duplicates(db):
     assert len(data["items"]) == 1
     assert data["items"][0]["summary"] == "Updated settings"
     assert data["items"][0]["count"] == 2
+
+
+def test_first_steps_appear_only_on_a_new_installation(db):
+    account = user(db)
+    assert config(db, account)["getting_started"] is True
+    db.add(RemoteManagerSetting(key="dns_manager_enabled", value="1"))
+    db.commit()
+    assert config(db, account)["getting_started"] is True  # a setting alone isn't use
+
+
+@pytest.mark.parametrize("record", [
+    lambda: HardwareAsset(name="Test switch"),
+    lambda: IPAddress(address="192.0.2.10"),
+    lambda: DNSProviderConfig(name="Test Pi-hole", provider_type="pihole", base_url="https://pihole.example.test"),
+    lambda: NetworkScan(vlan_id=1, subnet_cidr="10.9.0.0/30", start_address="10.9.0.1", end_address="10.9.0.2", total=2, status="completed"),
+    lambda: ComputeHost(name="Test host", platform="docker", base_url="https://docker.example.test"),
+])
+def test_an_installation_in_use_is_not_shown_first_steps_again(db, record):
+    account = user(db)
+    db.add(VLAN(id=1, name="Test", subnet_cidr="10.9.0.0/30"))
+    db.commit()
+    assert config(db, account)["getting_started"] is True  # a VLAN is the first step of a scan
+    db.add(record())
+    db.commit()
+    assert config(db, account)["getting_started"] is False
+
+
+def test_saving_a_layout_also_ends_the_first_steps(db):
+    account = user(db)
+    save_preferences(db, account, default_layout(db, account))
+    assert config(db, account)["getting_started"] is False

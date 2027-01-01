@@ -29,6 +29,9 @@ discovery endpoint roles remain review-only.
 Adoption uses stricter rules to link a managed IP record. See
 [Matching a managed IP record](asset-discovery.md#matching-a-managed-ip-record).
 
+Network Scan results aren't evidence here. They show that an address replied, not which device did.
+See [Network Scan results](asset-discovery.md#network-scan-results).
+
 The service is intentionally on-demand and has no HTTP routes or collector
 integration. Future callers must enforce authentication, module access and
 object-level permissions before exposing results. In particular, callers

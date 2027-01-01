@@ -129,3 +129,26 @@ def test_only_administrators_with_a_valid_token_change_vlans(settings, role):
     settings.current["user"] = settings.users[role]
     assert settings("delete_vlan:1", token="any").status_code == 403
     assert settings.db.get(VLAN, 1) is not None
+
+
+@pytest.mark.parametrize("action, source, works, status, text", [
+    ("test", "standalone", True, 200, "Synthetic reply"),
+    ("test", "standalone", False, 200, "Synthetic reply"),
+    ("test", "ha_cluster", True, 422, 'class="alert"'),
+    ("save", "ha_cluster", True, 422, 'class="alert"'),
+])
+def test_connecting_pihole_shows_its_result_on_the_settings_page(settings, monkeypatch, action, source, works, status, text):
+    from types import SimpleNamespace
+
+    from app.routers import admin
+
+    settings.db.add(UserModulePermission(user_id=settings.users["admin"].id, module_key="dns_manager", allowed=True))
+    settings.db.commit()
+    monkeypatch.setattr(admin, "provider_for", lambda _provider: SimpleNamespace(test_connection=lambda: SimpleNamespace(ok=works, message="Synthetic reply")))
+    token = re.search(r'name="csrf_token" value="([^"]+)"', settings.client.get(PAGE).text).group(1)
+    response = settings.client.post(f"/system/site-administration/{action}-dns-provider", data={
+        "csrf_token": token, "dns_manager_enabled": "1", "dns_provider_name": "Synthetic DNS", "dns_provider_base_url": "http://198.51.100.20", "dns_provider_connection_mode": source,
+        "dns_provider_secret": "fake-only", "dns_provider_enabled": "1",
+    })
+    assert response.status_code == status and text in response.text and "fake-only" not in response.text
+    assert 'data-settings-panel="module-dns-manager"' in response.text

@@ -4842,18 +4842,7 @@ def test_dns_provider(
         return templates.TemplateResponse(
             request,
             "settings.html",
-            {
-                "user": user,
-                "module_access": granted_module_keys(db, user),
-                "settings": load_site_settings(db),
-                "dns_providers": dns_providers_for_admin(db),
-                "ha_dns_clusters": ha_dns_clusters_for_admin(db),
-                **vlan_ip_admin_context(db),
-                "security_check": security_check_context(request, db),
-                "message": None,
-                "error": str(exc),
-                **csrf_context(request),
-            },
+            _settings_page_context(request, db, user, message=None, error=str(exc)),
             status_code=422,
         )
     db.commit()
@@ -4890,18 +4879,7 @@ def test_dns_provider(
     return templates.TemplateResponse(
         request,
         "settings.html",
-        {
-            "user": user,
-            "module_access": granted_module_keys(db, user),
-            "settings": load_site_settings(db),
-            "dns_providers": dns_providers_for_admin(db),
-            "ha_dns_clusters": ha_dns_clusters_for_admin(db),
-            **vlan_ip_admin_context(db),
-            "security_check": security_check_context(request, db),
-            "message": detail if passed else None,
-            "error": None if passed else detail,
-            **csrf_context(request),
-        },
+        _settings_page_context(request, db, user, message=detail if passed else None, error=None if passed else detail),
     )
 
 
@@ -4980,18 +4958,7 @@ def save_dns_provider(
         return templates.TemplateResponse(
             request,
             "settings.html",
-            {
-                "user": user,
-                "module_access": granted_module_keys(db, user),
-                "settings": load_site_settings(db),
-                "dns_providers": dns_providers_for_admin(db),
-                "ha_dns_clusters": ha_dns_clusters_for_admin(db),
-                **vlan_ip_admin_context(db),
-                "security_check": security_check_context(request, db),
-                "message": None,
-                "error": str(exc),
-                **csrf_context(request),
-            },
+            _settings_page_context(request, db, user, message=None, error=str(exc)),
             status_code=422,
         )
     write_audit(

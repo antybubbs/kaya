@@ -996,6 +996,29 @@ def test_host_name_lookup_is_off_until_turned_on_and_is_audited(web):
         assert '"after":{"hostname_lookup":true,"keep_days":"90"}' in db.query(AuditLog).filter_by(entity="network_scan_settings").one().metadata_json
 
 
+def test_a_new_installation_is_told_how_to_start_scanning(web):
+    with web.factory() as db:  # a new Kaya has one VLAN, without a subnet
+        vlan = db.get(VLAN, 1)
+        vlan.name, vlan.subnet_cidr, vlan.scan_enabled = "VLAN 1", None, False
+        db.commit()
+    page = web.get(PAGE).text
+    assert "Tell Kaya which network to scan" in page and "Open VLAN settings" in page and "has no subnet" not in page
+    save_vlan(web, vlan_subnet_1="192.168.50.0/28")
+    assert "data-scan-off" in web.get(PAGE).text
+    save_vlan(web, vlan_scan_1="1")
+    assert "data-scan-form" in web.get(PAGE).text
+
+
+def test_the_page_opens_on_a_vlan_that_can_be_scanned(web):
+    with web.factory() as db:
+        db.get(VLAN, 1).scan_enabled = False
+        db.add(VLAN(id=2, name="A first VLAN without a subnet"))
+        db.commit()
+    assert 'data-scan-off' in web.get(PAGE).text
+    refused = web.get(f"{PAGE}?vlan_id=2").text
+    assert "has no subnet" in refused and "Open VLAN settings" in refused
+
+
 @pytest.mark.parametrize("has, offered", [(None, True), ("records", False), ("pihole", False), ("scan", False)])
 def test_only_a_new_installation_is_offered_the_three_approaches(web, has, offered):
     """Someone who connected Pi-hole but has no managed records yet must not be asked to choose again."""

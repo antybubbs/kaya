@@ -81,7 +81,7 @@ def active_payload(db: Session) -> dict | None:
 def _page(request: Request, db: Session, user: User, vlan: VLAN | None, page: int = 1, view: str = "", *, error: str | None = None, start: str = "", end: str = "", schedule_form: dict | None = None):
     vlans = db.query(VLAN).order_by(VLAN.name.asc()).all()
     if vlan is None:
-        vlan = next((row for row in vlans if row.scan_enabled), next(iter(vlans), None))
+        vlan = next((row for row in vlans if row.scan_enabled), None) or next((row for row in vlans if row.subnet_cidr), None) or next(iter(vlans), None)
     now = datetime.utcnow()
     network = problem = schedule = None
     rows, total, seen, latest, finished, history = [], 0, 0, None, None, []

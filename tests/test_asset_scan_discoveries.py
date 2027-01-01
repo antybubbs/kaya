@@ -387,3 +387,18 @@ def test_many_results_use_a_fixed_number_of_queries(lab):
         db.add_all(NetworkScanObservation(vlan_id=1, address=f"10.0.{n // 250}.{n % 250 + 1}", address_number=n + 1000, method="icmp", first_seen_at=_now(), last_seen_at=_now(), last_checked_at=_now()) for n in range(500))
     assert len(_rows(lab)) == 501
     assert count(lambda: _rows(lab)) == few
+
+
+def test_times_are_shown_like_everywhere_else(lab, web):
+    _seen(lab, 20)
+    _dns_client(lab)
+    page = web.get(LIST).text
+    assert page.count('data-time-format="minute"') == 4 and not re.search(r">\d{4}-\d\d-\d\dT", page)
+
+
+def test_review_comes_first_so_that_narrow_screens_show_it(lab, web):
+    """Kaya's tables start with the row action. At the end, it was outside the visible part of this one."""
+    _seen(lab, 9)
+    page = re.sub(r"\s+", " ", web.get(LIST).text)
+    assert '<thead><tr><th class="action-col">Action</th>' in page
+    assert re.search(r'<tbody><tr><td class="action-col"><a [^>]*>Review</a></td><th scope="row">', page)

@@ -90,10 +90,9 @@ Kaya is more than a homelab inventory or monitoring dashboard. It brings togethe
 - VLAN management
 - Managed IP address records
 - Network Scan for active addresses, without any other service
-- Network discovery
 - On-demand Ping testing
 - DNS Manager
-- Pi-hole integration
+- Optional Pi-hole integration
 - DNS analytics
 - DHCP client tracking and history
 - Network traffic monitoring with SNMP and NetFlow
@@ -309,6 +308,8 @@ From here, you can configure your installation, including:
 - SMTP
 - Notifications
 - Remote Manager
+
+Then add your network in **VLAN/IP Manager**. You can scan it, connect Pi-hole if you run it, or enter addresses yourself. No other service is required. See [Three ways to start](docs/guides/vlan-ip-manager.md#three-ways-to-start).
 
 My suggestion is to get Kaya up and running first, then spend some time going through the Site Administration settings to make sure everything is configured for your environment.
 

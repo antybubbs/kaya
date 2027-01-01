@@ -43,7 +43,10 @@ Network Scan checks which addresses in a VLAN are answering.
 ### Turn it on
 
 1. Go to **Site Administration > Module Settings > VLAN/IP Manager**.
-2. In the VLANs table, check the subnet, turn on **Network scan** and select **Save**.
+2. In the VLANs table, check the subnet. A new Kaya has one VLAN, **VLAN 1**, without a subnet. Enter
+   yours, for example 192.168.1.0/24, and select **Save**.
+3. Turn on **Network scan** for the VLAN and select **Save** again. Saving a new subnet always leaves
+   scanning off, so that you never scan a network by mistake.
 
 Only administrators can do this. It is off for every VLAN until you turn it on.
 

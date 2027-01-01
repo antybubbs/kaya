@@ -55,6 +55,19 @@ Security headers are applied by middleware and include content security policy, 
 
 Trusted host behaviour is configurable through site settings and environment settings.
 
+## Network Scan
+
+Network Scan sends traffic to private networks that an administrator chooses. It is off for every VLAN by default.
+
+- **Who:** administrators with VLAN/IP Manager access start, cancel and schedule scans, and delete results. Editors can
+  dismiss results. Viewers can only read them.
+- **Where:** private IPv4 subnets of an authorised VLAN. Never a network that Kaya's own containers use.
+- **How much:** 1,024 addresses in one scan, one scan at a time, pings and TCP ports 22, 80, 443 and 445 only.
+- **Writes:** the scan's database connection can write only to the three Network Scan tables.
+- **Audit:** starting, cancelling, scheduling, dismissing, restoring and deleting are recorded.
+
+The reasons are in [ADR-0007](../Kaya_Engineering_Standards/adr/ADR-0007-native-network-scan.md).
+
 ## Retired hosted evaluation environment
 
 The shared public evaluation deployment and its cross-cutting application mode were permanently removed for v0.27. Kaya now exposes only the ordinary production paths, protected by their normal authentication, module permissions, role and object authorisation, CSRF validation, input validation, and audit controls. Operators should evaluate Kaya in an isolated environment they control, using synthetic data.
