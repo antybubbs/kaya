@@ -26,6 +26,7 @@ from fastapi import (
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi import Response
 from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 from starlette import status
 
@@ -83,6 +84,7 @@ from app.models.models import (
     RemoteManagerSetting,
     User,
     VaultSession,
+    TrafficDiscoveryNetworkMapping,
 )
 from app.routers.auth import require_admin
 from app.routers.remote_manager import (
@@ -524,6 +526,40 @@ def ha_dns_clusters_for_admin(db: Session) -> list[HACluster]:
 
 class DNSProviderSettingsError(ValueError):
     pass
+
+
+def vlan_dependents(db: Session, vlan_id: int) -> list[str]:
+    """What still uses a VLAN, in words. An empty list means it can be deleted."""
+    found = []
+    for model, singular in (
+        (IPAddress, "IP record"),
+        (DHCPRange, "DHCP range"),
+        (TrafficDiscoveryNetworkMapping, "Network Traffic discovery mapping"),
+    ):
+        count = db.query(model.id).filter(model.vlan_id == vlan_id).count()
+        if count:
+            found.append(f"{count} {singular}{'' if count == 1 else 's'}")
+    return found
+
+
+def vlan_ip_notice(db: Session, request: Request) -> dict | None:
+    """Explain the last VLAN action. Only a code and a VLAN number come from the address."""
+    code = request.query_params.get("vlan_notice")
+    raw_id = request.query_params.get("vlan_id") or ""
+    vlan = db.get(VLAN, int(raw_id)) if raw_id.isdigit() and len(raw_id) < 10 else None
+    if code == "deleted":
+        return {"kind": "success", "text": "The VLAN was deleted."}
+    if code == "in_use" and vlan:
+        used_by = vlan_dependents(db, vlan.id)
+        if not used_by:
+            return {"kind": "warning", "text": f"{vlan.name} was in use and wasn't deleted. Nothing uses it now, so you can try again."}
+        mapping = " Remove mappings under Network Traffic." if any("mapping" in item for item in used_by) else ""
+        return {"kind": "warning", "text": f"{vlan.name} wasn't deleted because it is still used by {', '.join(used_by)}. Move or remove them first.{mapping}"}
+    return None
+
+
+def vlan_audit_values(row: VLAN) -> dict:
+    return {"name": row.name, "subnet_cidr": row.subnet_cidr, "description": row.description}
 
 
 def vlan_ip_admin_context(db: Session) -> dict:
@@ -3229,6 +3265,7 @@ def _settings_page_context(
         "dns_providers": dns_providers_for_admin(db),
         "ha_dns_clusters": ha_dns_clusters_for_admin(db),
         **vlan_ip_admin_context(db),
+        "vlan_notice": vlan_ip_notice(db, request),
         "security_check": security_check_context(request, db),
         "message": message,
         "error": error,
@@ -3569,12 +3606,37 @@ async def manage_vlan_ip_options(
                     detail=f"This range overlaps the enabled DHCP range {existing.name}.",
                 )
 
+    def settings_redirect(notice: str = "", vlan_id: int | None = None) -> RedirectResponse:
+        query = f"&vlan_notice={notice}" if notice else ""
+        query += f"&vlan_id={vlan_id}" if vlan_id else ""
+        return RedirectResponse(
+            f"/system/site-administration?tab=module-vlan-ip-manager{query}", status_code=303
+        )
+
+    def audit_vlan(verb: str, row: VLAN, before: dict | None, after: dict | None) -> None:
+        """Record old and new values in the same transaction as the change."""
+        changed = sorted(
+            key for key in (after or before) if (before or {}).get(key) != (after or {}).get(key)
+        )
+        if write_audit(
+            db, user, verb, "vlan", str(row.id), trusted_client_ip(request),
+            detail=f"{verb.title()}d VLAN {(after or before)['name']}",
+            metadata={"before": before, "after": after, "changed": changed},
+            force=True, commit=False,
+        ) is None:
+            db.rollback()
+            raise HTTPException(status_code=503, detail="The VLAN change could not be audited, so it was not saved.")
+
     detail = action
+    notice = ""
     if action == "create_vlan":
         name, description, subnet = clean_vlan_fields()
         if db.query(VLAN).filter(func.lower(VLAN.name) == name.lower()).first():
             raise HTTPException(status_code=409, detail="That VLAN already exists.")
-        db.add(VLAN(name=name, description=description or None, subnet_cidr=subnet))
+        row = VLAN(name=name, description=description or None, subnet_cidr=subnet)
+        db.add(row)
+        db.flush()
+        audit_vlan("create", row, None, vlan_audit_values(row))
     elif action.startswith("update_vlan:"):
         row_id = int(action.split(":", 1)[1])
         row = db.get(VLAN, row_id)
@@ -3588,21 +3650,26 @@ async def manage_vlan_ip_options(
         )
         if duplicate:
             raise HTTPException(status_code=409, detail="That VLAN already exists.")
+        before = vlan_audit_values(row)
         row.name, row.description, row.subnet_cidr = name, description or None, subnet
+        audit_vlan("update", row, before, vlan_audit_values(row))
     elif action.startswith("delete_vlan:"):
         row_id = int(action.split(":", 1)[1])
         row = db.get(VLAN, row_id)
         if not row:
             raise HTTPException(status_code=404, detail="VLAN not found.")
-        if (
-            db.query(IPAddress).filter_by(vlan_id=row.id).first()
-            or db.query(DHCPRange).filter_by(vlan_id=row.id).first()
-        ):
-            raise HTTPException(
-                status_code=409,
-                detail="Move its IP records and DHCP ranges before deleting this VLAN.",
-            )
+        if vlan_dependents(db, row_id):
+            return settings_redirect("in_use", row_id)
+        before = vlan_audit_values(row)
         db.delete(row)
+        try:
+            db.flush()
+        except IntegrityError:
+            # Something started using the VLAN after the check above.
+            db.rollback()
+            return settings_redirect("in_use", row_id)
+        audit_vlan("delete", row, before, None)
+        notice = "deleted"
     elif action == "create_category":
         value = str(form.get("category_value") or "").strip()
         if not value:
@@ -3724,18 +3791,17 @@ async def manage_vlan_ip_options(
         raise HTTPException(status_code=400, detail="Choose a VLAN/IP Manager action.")
 
     db.commit()
-    write_audit(
-        db,
-        user,
-        "update",
-        "vlan_ip_settings",
-        None,
-        request.client.host if request.client else None,
-        detail=detail,
-    )
-    return RedirectResponse(
-        "/system/site-administration?tab=module-vlan-ip-manager", status_code=303
-    )
+    if not action.partition(":")[0].endswith("_vlan"):
+        write_audit(
+            db,
+            user,
+            "update",
+            "vlan_ip_settings",
+            None,
+            trusted_client_ip(request),
+            detail=detail,
+        )
+    return settings_redirect(notice)
 
 
 @router.post("/system/site-administration/ip-wan-monitor")

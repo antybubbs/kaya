@@ -485,6 +485,7 @@
   {% if 'vlan_ip_manager' in module_access %}<section class="settings-tab-panel vlan-ip-admin-panel" data-settings-panel="module-vlan-ip-manager" data-settings-parent="modules" role="tabpanel" hidden>
     <h2>VLAN/IP Manager</h2>
     <p class="muted">Define the network hierarchy and DHCP ranges used throughout Kaya. Categories and custom fields are managed from VLAN/IP Manager.</p>
+    {% if vlan_notice %}<p class="alert {{ vlan_notice.kind }}" role="status" data-vlan-notice>{{ vlan_notice.text }}</p>{% endif %}
 
     <div class="remote-settings-card vlan-ip-admin-card">
       <header><span>VLANs</span></header>
