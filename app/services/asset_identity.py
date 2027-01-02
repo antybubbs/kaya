@@ -30,6 +30,7 @@ EVIDENCE_TYPES = {"mac", "dhcp_client_id", "provider_client_id", "hostname", "se
 STATUSES = {"pending", "confirmed", "revoked", "conflict", "unresolved"}
 # Explicit administrator-managed IP/VLAN Manager static intent. It outranks
 # DHCP-derived network state and observed DHCP/DNS hostnames for the same MAC.
+DHCP_RECONCILIATION_PROVENANCE = "dhcp_reconciliation"
 MANAGED_STATIC_PROVENANCE = "managed_static_adoption"
 MANAGED_STATIC_REPAIR_PROVENANCE = "managed_static_repair"
 MANAGED_HOSTNAME_SOURCE = "vlan_ip_manager"
@@ -1353,7 +1354,7 @@ def reconcile_dhcp_assignment(db: Session, lease: DHCPLeaseHistory, *, observed_
         network_cidr=vlan.subnet_cidr.strip() if vlan else None,
         dhcp_lease_id=lease.id,
         started_at=started_at,
-        provenance="dhcp_reconciliation",
+        provenance=DHCP_RECONCILIATION_PROVENANCE,
         status="confirmed",
         confirmed_by=None,
         confirmed_at=observed_at,

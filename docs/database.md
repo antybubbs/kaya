@@ -122,6 +122,9 @@ DNS Manager adds three additive tables:
 - `dns_client_observations` stores bounded raw sightings linked to logical recognised devices.
 - `dhcp_lease_history` stores time-bounded active and ended DHCP address assignments.
 
+`asset_network_assignments` belongs to Asset Manager and links assets to addresses over time. Its
+ended rows can be purged. See [Network assignment history and its purge](asset-assignment-history.md).
+
 Pre-Alembic databases receive these additive changes through the retained compatibility bridge before baseline stamping. Existing DNS providers, investigations and recognised-hostname settings are preserved; recognised hostname settings are imported lazily into stable device records when a successful analysis observes the device.
 
 Existing users are backfilled with every registered module when `user_module_permissions` is first introduced, preserving upgrade access. Users created afterwards receive no module grants by default; the first setup administrator is explicitly granted every registered module.

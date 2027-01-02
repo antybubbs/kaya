@@ -90,6 +90,16 @@ High-volume history data must have a retention policy or archiving approach.
 
 Retention jobs must not remove records still required for audit, recovery or user-configured history.
 
+An old timestamp alone does not make a record safe to delete. Before writing a retention job:
+
+- find every reader of the table, and every foreign key to it, including `ON DELETE CASCADE`;
+- keep current records and the latest record for each identity;
+- delete, record the result and audit in one transaction;
+- prevent overlapping runs on both SQLite and PostgreSQL;
+- test what is kept as well as what is removed.
+
+[Network assignment history](../../docs/asset-assignment-history.md) is the reference example.
+
 ## SQLite and concurrency
 
 Where SQLite is supported, designs must account for its locking and concurrency characteristics.

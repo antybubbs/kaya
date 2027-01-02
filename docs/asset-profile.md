@@ -6,6 +6,9 @@ network assignments, DHCP lease history, DNS-recognised clients, managed IP
 records and Network Traffic discovery links. It does not collect providers,
 create assets or managed IP records, enable monitoring, or alter accounting.
 
+An administrator can have old, ended assignments removed. See
+[Network assignment history and its purge](asset-assignment-history.md).
+
 `GET /infrastructure/asset-manager/{asset_id}/profile` returns the same
 permission-aware data used by the detail page. Asset Manager access is
 required. DNS, VLAN/IP Manager and Network Traffic sections are returned only

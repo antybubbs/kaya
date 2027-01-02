@@ -63,6 +63,39 @@ To check links made by earlier versions, an administrator can run an audit in
 **Data Integrity** and look for **Asset may be linked to the wrong VLAN** and **Asset may not match
 its managed IP record**. Both only report. To correct a link, close it on the asset's page.
 
+## Network assignment history
+
+An asset's page lists its **Current and historical network assignments**: the addresses it uses now
+and those it used before. Each time DHCP gives a device another address, the earlier one becomes
+history. An assignment is **stale** once it has ended. An administrator can have Kaya remove old
+ones.
+
+1. Open **System Settings → Site Administration → Module Settings → Asset Manager**.
+2. Under **Network Assignment History**, choose **7 days**, **15 days** or **30 days**.
+3. Turn on **Enable automatic purge** and select **Save settings**.
+
+It is off by default. When it is on, Kaya checks every hour and purges once a day. To stop it, turn
+the switch off and save. Kaya keeps the period you chose.
+
+The days count from when an assignment **ended**. With 7 days, an address that a laptop stopped
+using 8 days ago can go, and one it stopped using yesterday stays.
+
+**Purge now** works even while the automatic purge is off. It uses the period shown in the list,
+asks you to confirm, and then says how many records it removed. A purge can't be undone.
+
+**A purge never removes:**
+
+- current assignments, or the latest known one for an asset or address
+- assignments you made yourself, and those linked to a managed IP record
+- assets, managed IP records, Pi-hole data, scan results or audit logs
+- older records that Kaya still uses, for example to credit stored Network Traffic usage to an
+  asset. The result says how many were kept. If you use Network Traffic, this can be most of them
+  until that usage expires.
+
+The card shows the last purge and its result. **Audit Logs** records who started a manual purge, the
+period and the number removed. Daily runs are recorded there when they remove something or fail. For
+every rule, see [Network assignment history and its purge](../asset-assignment-history.md).
+
 ## Permissions and verification
 
 Viewing follows module access. Administrators and editors can create or edit

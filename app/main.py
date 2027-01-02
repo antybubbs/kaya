@@ -94,6 +94,7 @@ from app.services.notification_runtime import (
     start_notification_runtime,
     stop_notification_runtime,
 )
+from app.services.asset_assignment_purge import run_scheduled_purge
 from app.services.notifications import cleanup_retention
 from app.services.flow_reconciliation import cleanup_flow_accounting
 from app.services.secure_send import cleanup_loop as secure_send_cleanup_loop
@@ -496,6 +497,10 @@ async def on_startup():
                 except Exception:
                     notification_db.rollback()
                     logger.exception("network_traffic.retention.failed")
+            try:
+                await asyncio.to_thread(run_scheduled_purge)
+            except Exception:
+                logger.warning("asset_manager.assignment_purge.scheduled_run_failed")
     worker_started("notification_retention", database_engine)
     notification_retention_task = asyncio.create_task(notification_retention_loop())
 

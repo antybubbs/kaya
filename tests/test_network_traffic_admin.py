@@ -71,6 +71,7 @@ def test_settings_context_includes_network_traffic_status_on_every_render_path(m
     monkeypatch.setattr(admin_router, "dns_providers_for_admin", lambda _db: [])
     monkeypatch.setattr(admin_router, "ha_dns_clusters_for_admin", lambda _db: [])
     monkeypatch.setattr(admin_router, "vlan_ip_admin_context", lambda _db: {})
+    monkeypatch.setattr(admin_router, "assignment_purge_status", lambda _db: {})
     monkeypatch.setattr(admin_router, "security_check_context", lambda _request, _db: {})
     context = admin_router._settings_page_context(
         request, db, SimpleNamespace(role="admin"), settings={"timezone_region": "UTC"}

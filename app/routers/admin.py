@@ -166,6 +166,14 @@ from app.services.site_settings import (
     validate_allowed_hosts,
 )
 from app.services.user_names import clean_name_part, first_name_contains_last_name
+from app.services.asset_assignment_purge import (
+    DAYS_SETTING as ASSIGNMENT_PURGE_DAYS,
+    ENABLED_SETTING as ASSIGNMENT_PURGE_ENABLED,
+    PurgeBusy,
+    clean_days as clean_assignment_purge_days,
+    purge_now as purge_assignment_history,
+    purge_status as assignment_purge_status,
+)
 from app.services.asset_tags import (
     SETTING_DEFAULTS as ASSET_TAG_SETTING_DEFAULTS,
     next_asset_tag_preview,
@@ -351,6 +359,8 @@ def permitted_internal_modules(
 
 
 SITE_SETTING_KEYS = {
+    ASSIGNMENT_PURGE_ENABLED: "",
+    ASSIGNMENT_PURGE_DAYS: "7",
     "app_name": APP_BRAND_NAME,
     "base_url": "http://localhost:8080",
     "timezone_region": "UTC",
@@ -3257,6 +3267,23 @@ def settings_page(
 FLOW_HEARTBEAT_STALE_SECONDS = 15
 
 
+def assignment_purge_notice(db: Session, request: Request) -> dict | None:
+    """Explain the last "Purge now". Only a code comes from the address; the numbers are stored ones."""
+    code = request.query_params.get("assignment_purge")
+    if code == "busy":
+        return {"kind": "warning", "text": "A purge is already running. Try again in a moment."}
+    if code == "failed":
+        return {"kind": "danger", "text": "The purge didn't finish, so nothing was removed. Check the Kaya logs, then try again."}
+    last = assignment_purge_status(db)["last"] if code == "done" else None
+    if not last or not last["ok"]:
+        return None
+    removed, kept = last["removed"], last["kept"]
+    text = f"{removed} stale network assignment{'' if removed == 1 else 's'} removed." if removed else "No stale network assignments were found."
+    if kept:
+        text += f" {kept} older record{' was' if kept == 1 else 's were'} kept because Kaya still uses {'it' if kept == 1 else 'them'}."
+    return {"kind": "success", "text": text}
+
+
 def _settings_page_context(
     request: Request,
     db: Session,
@@ -3284,6 +3311,8 @@ def _settings_page_context(
         **vlan_ip_admin_context(db),
         "vlan_notice": vlan_ip_notice(db, request),
         "scan_keep_choices": KEEP_CHOICES,
+        "assignment_purge": assignment_purge_status(db),
+        "assignment_purge_notice": assignment_purge_notice(db, request),
         "security_check": security_check_context(request, db),
         "message": message,
         "error": error,
@@ -4293,6 +4322,8 @@ async def save_settings(
     asset_tags_separator: str = Form("-"),
     asset_tags_padding: str = Form("4"),
     asset_tags_start_number: str = Form("1"),
+    asset_assignment_purge_enabled: str = Form(""),
+    asset_assignment_purge_days: str = Form(""),
     dns_manager_enabled: str = Form(""),
     dns_collector_enabled: str = Form(""),
     dns_default_provider_id: str = Form(""),
@@ -4578,6 +4609,16 @@ async def save_settings(
                 "asset_tags_start_number": asset_tags_start_number,
             }
         )
+        # A form without this card keeps the saved values.
+        purge_values = {}
+        if asset_assignment_purge_days:
+            try:
+                purge_values = {
+                    ASSIGNMENT_PURGE_ENABLED: "1" if asset_assignment_purge_enabled == "1" else "",
+                    ASSIGNMENT_PURGE_DAYS: clean_assignment_purge_days(asset_assignment_purge_days),
+                }
+            except ValueError as exc:
+                asset_tag_error = asset_tag_error or str(exc)
         if asset_tag_error:
             db.rollback()
             submitted_settings = load_site_settings(db)
@@ -4611,6 +4652,21 @@ async def save_settings(
                 trusted_client_ip(request),
                 detail="Updated Asset Tag generation settings",
                 metadata={"changed_keys": changed_asset_tag_keys},
+            )
+        previous_purge_values = {key: get_site_setting(db, key) for key in purge_values}
+        for key, value in purge_values.items():
+            save_site_setting(db, key, value)
+        if purge_values != previous_purge_values:
+            write_audit(
+                db,
+                user,
+                "update",
+                "asset_assignment_purge_settings",
+                None,
+                trusted_client_ip(request),
+                detail="Updated network assignment history settings",
+                metadata={"previous": previous_purge_values, "new": purge_values},
+                force=True,
             )
     if "dns_manager" in module_settings_access:
         try:
@@ -4685,6 +4741,31 @@ async def save_settings(
             message="Settings saved successfully.", error=None,
         ),
     )
+
+
+@router.post("/system/site-administration/purge-network-assignments")
+def purge_network_assignments(
+    request: Request,
+    retention_days: str = Form("", max_length=4),
+    csrf_token: str = Form(...),
+    db: Session = Depends(get_db),
+    user=Depends(require_admin),
+):
+    require_module_settings_access(request, db, user, "asset_manager")
+    validate_csrf_token(request, csrf_token)
+    try:
+        days = clean_assignment_purge_days(retention_days)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    try:
+        purge_assignment_history(db, user, days, ip_address=trusted_client_ip(request))
+        result = "done"
+    except PurgeBusy:
+        result = "busy"
+    except Exception:
+        # The service has rolled back, logged the traceback and recorded the failure.
+        result = "failed"
+    return RedirectResponse(f"/system/site-administration?tab=module-asset-manager&assignment_purge={result}", status_code=303)
 
 
 @router.post("/system/site-administration/test-backup-storage")

@@ -43,6 +43,7 @@ Site Administration includes settings for:
 - RDP token lifetime
 - Remote Manager / Guacamole
 - DNS Manager / Pi-hole provider
+- Asset Manager: asset tags, and the [network assignment history purge](../asset-assignment-history.md)
 - VLAN/IP Manager: VLANs, DHCP ranges, and Network Scan permission, host names and retention
 - Backup targets
 - SMTP and email templates
