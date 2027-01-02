@@ -1,10 +1,12 @@
 """Delete stale DHCP and discovery rows from an asset's network assignment history.
 
 ``asset_network_assignments`` holds current assignments (``ended_at`` is empty)
-and closed ones. Only closed rows are ever deleted, and only when nothing in
-Kaya still reads them. See docs/asset-assignment-history.md for each rule.
+and closed ones. Only closed rows are ever deleted, and only when Kaya doesn't
+need them to run. Stored Network Traffic usage never keeps a row: it gets its
+own record of who held the address. See docs/asset-assignment-history.md.
 """
 
+from collections import Counter
 from datetime import datetime, timedelta
 import ipaddress
 import json
@@ -16,10 +18,10 @@ from sqlalchemy.orm import Session
 from app.db.dialect import begin_serialised_write
 from app.db.session import SessionLocal, database_write_context
 from app.models.models import (
-    AssetNetworkAssignment, DHCPLeaseHistory, RemoteManagerSetting, TrafficDeviceAggregate,
-    TrafficDeviceMonitoring, TrafficDeviceMonitoringPeriod, TrafficEndpointAggregate,
+    AssetIdentityEvidence, AssetNetworkAssignment, DHCPLeaseHistory, RemoteManagerSetting, TrafficAddressOwner,
+    TrafficDeviceAggregate, TrafficDeviceMonitoring, TrafficDeviceMonitoringPeriod, TrafficEndpointAggregate,
 )
-from app.services.asset_identity import ADOPTION_PROVENANCE, DHCP_RECONCILIATION_PROVENANCE
+from app.services.asset_identity import ADOPTION_PROVENANCE, DHCP_RECONCILIATION_PROVENANCE, _dhcp_lease_identifiers
 from app.services.audit import write_audit
 from app.services.modules import MODULE_BY_KEY, module_is_enabled
 from app.services.site_settings import get_site_setting
@@ -35,6 +37,16 @@ DAY_CHOICES = {"7": "7 days", "15": "15 days", "30": "30 days"}
 # Written automatically from DHCP and discovery. Static, traffic-context and
 # manually confirmed assignments have other values and are never deleted.
 TEMPORARY_PROVENANCES = (DHCP_RECONCILIATION_PROVENANCE, ADOPTION_PROVENANCE)
+# Why a row stayed, in the order the result lists them.
+KEPT_REASONS = {
+    "current": "Current or latest assignment of an asset",
+    "active_lease": "Needed for an active DHCP lease",
+    "managed": "Manual, static or managed IP record",
+    "identity": "Needed to recognise a device",
+    "tracked": "Set up for Network Traffic device tracking",
+    "recent": "Ended too recently to remove",
+    "busy": "In use during the purge",
+}
 PURGE_LOCK = 739_184_401
 CHUNK = 500
 TRAFFIC_BUCKET_SECONDS = (300, 3600, 86400)
@@ -71,6 +83,10 @@ def purge_status(db: Session) -> dict:
     try:
         last = json.loads(get_site_setting(db, LAST_RESULT_KEY) or "null")
         last = {**last, "at": datetime.fromisoformat(last["at"])} if last else None
+        if last:
+            # Results from before the reasons were recorded hold only a number.
+            kept = last["kept"] if isinstance(last["kept"], dict) else {}
+            last["kept"] = [(label, kept[key]) for key, label in KEPT_REASONS.items() if kept.get(key)]
     except (KeyError, TypeError, ValueError):
         last = None
     return {"enabled": get_site_setting(db, ENABLED_SETTING) == "1", "days": _saved_days(db), "choices": DAY_CHOICES, "last": last}
@@ -81,34 +97,69 @@ def _chunks(values):
     return (values[index:index + CHUNK] for index in range(0, len(values), CHUNK))
 
 
-def _latest_ids(db: Session) -> set[int]:
-    """The newest real assignment of every asset, address and DHCP identity."""
+def _active_leases(db: Session) -> tuple[set[int], dict[str, datetime]]:
+    """Active lease ids, and since when each address has had an active lease."""
+    ids, since = set(), {}
+    for lease_id, address, first_seen in db.query(DHCPLeaseHistory.id, DHCPLeaseHistory.ip_address, DHCPLeaseHistory.first_seen_at).filter(DHCPLeaseHistory.is_active.is_(True)):
+        ids.add(lease_id)
+        try:
+            address = ipaddress.ip_address(address.strip()).compressed
+        except ValueError:
+            continue
+        since[address] = min(first_seen, since.get(address, first_seen))
+    return ids, since
+
+
+def _needed_ids(db: Session) -> dict[int, str]:
+    """The newest row for each thing that Kaya looks up in closed rows, and why."""
+    active, active_since = _active_leases(db)
+    proven = {(kind, value) for kind, value in db.query(AssetIdentityEvidence.evidence_type, AssetIdentityEvidence.normalised_value).filter(
+        AssetIdentityEvidence.evidence_type.in_(("mac", "dhcp_client_id")), AssetIdentityEvidence.status == "confirmed",
+        AssetIdentityEvidence.revoked_at.is_(None), AssetIdentityEvidence.asset_id.isnot(None),
+    )}
     rows = db.query(
-        AssetNetworkAssignment.id, AssetNetworkAssignment.asset_id, AssetNetworkAssignment.address,
-        AssetNetworkAssignment.vlan_id, AssetNetworkAssignment.started_at, AssetNetworkAssignment.ended_at,
-        DHCPLeaseHistory.provider_id, DHCPLeaseHistory.mac_address, DHCPLeaseHistory.provider_lease_id,
+        AssetNetworkAssignment.id, AssetNetworkAssignment.asset_id, AssetNetworkAssignment.address, AssetNetworkAssignment.started_at,
+        AssetNetworkAssignment.ended_at, AssetNetworkAssignment.dhcp_lease_id, DHCPLeaseHistory.provider_id, DHCPLeaseHistory.mac_address,
+        DHCPLeaseHistory.provider_lease_id,
     ).outerjoin(DHCPLeaseHistory, DHCPLeaseHistory.id == AssetNetworkAssignment.dhcp_lease_id).filter(
-        AssetNetworkAssignment.status == "confirmed",
-        or_(AssetNetworkAssignment.ended_at.is_(None), AssetNetworkAssignment.ended_at > AssetNetworkAssignment.started_at),
+        AssetNetworkAssignment.status == "confirmed", AssetNetworkAssignment.asset_id.isnot(None),
     )
     newest: dict[tuple, tuple] = {}
     for row in rows:
-        rank = (row.ended_at or datetime.max, row.started_at, row.id)
-        keys = [("address", row.address, row.vlan_id)]
-        if row.asset_id is not None:
-            keys.append(("asset", row.asset_id))
-            if row.mac_address:
-                keys.append(("mac", row.asset_id, row.provider_id, row.mac_address))
-            if row.provider_lease_id:
-                keys.append(("client", row.asset_id, row.provider_id, row.provider_lease_id))
-        for key in keys:
-            if key not in newest or rank > newest[key]:
-                newest[key] = rank
-    return {rank[2] for rank in newest.values()}
+        ended = row.ended_at or datetime.max
+        rank = (ended, row.started_at, row.id)
+        # An empty interval says nothing about where the asset was, so it is the
+        # latest only if there is nothing else.
+        ranks = {("current", row.asset_id): (ended > row.started_at, *rank)}
+        if row.dhcp_lease_id in active:
+            ranks["active_lease", row.asset_id, "lease", row.dhcp_lease_id] = rank
+        if row.address in active_since:
+            # Reconciliation must not date a new assignment back over this one.
+            ranks["active_lease", row.asset_id, "address", row.address] = rank
+        if row.dhcp_lease_id and not row.mac_address:
+            # Discovery recognises a device without a MAC address only by this
+            # link, and uses the one that started last.
+            ranks["identity", "lease", row.dhcp_lease_id] = (row.started_at, row.id)
+        if row.dhcp_lease_id:
+            # Without confirmed evidence, an earlier lease is how reconciliation
+            # finds the asset of a MAC address or DHCP client ID.
+            mac, clients = _dhcp_lease_identifiers(row)
+            for kind, value in [("mac", mac), *(("dhcp_client_id", client) for client in clients)]:
+                if value and (kind, value) not in proven:
+                    ranks["identity", row.asset_id, row.provider_id, kind, value] = rank
+        for key, value in ranks.items():
+            if key not in newest or value > newest[key]:
+                newest[key] = value
+    needed: dict[int, str] = {}
+    for reason in ("current", "active_lease", "identity"):
+        for key, rank in newest.items():
+            if key[0] == reason and not (key[2:3] == ("address",) and rank[0] <= active_since[key[3]]):
+                needed.setdefault(rank[-1], reason)
+    return needed
 
 
-def _needed_by_traffic(db: Session, row) -> bool:
-    """Whether stored usage for this address and time still relies on the row."""
+def _stored_usage(db: Session, row) -> bool:
+    """Whether Network Traffic holds usage for this address and time."""
     return db.query(TrafficEndpointAggregate.endpoint_ip).filter(
         TrafficEndpointAggregate.endpoint_ip == row.address,
         or_(*(and_(
@@ -119,48 +170,47 @@ def _needed_by_traffic(db: Session, row) -> bool:
     ).first() is not None
 
 
-def _stale_rows(db: Session, cutoff: datetime) -> tuple[list[int], int]:
-    """Lock the old rows, and return the ids that can go and how many must stay."""
-    old = db.query(
-        AssetNetworkAssignment.id, AssetNetworkAssignment.address, AssetNetworkAssignment.started_at,
-        AssetNetworkAssignment.ended_at, AssetNetworkAssignment.dhcp_lease_id,
-    ).filter(
-        AssetNetworkAssignment.status == "confirmed",
-        AssetNetworkAssignment.ended_at < cutoff,
-        # An empty interval is an adoption marker, not history.
-        AssetNetworkAssignment.ended_at > AssetNetworkAssignment.started_at,
-        AssetNetworkAssignment.provenance.in_(TEMPORARY_PROVENANCES),
-        AssetNetworkAssignment.ip_address_id.is_(None),
-    ).order_by(AssetNetworkAssignment.id).with_for_update(skip_locked=True).all()
+def _stale_rows(db: Session, cutoff: datetime) -> tuple[list, dict[str, int]]:
+    """Lock the old rows, and return those that can go and why each other row stays."""
+    row_type = (
+        AssetNetworkAssignment.id, AssetNetworkAssignment.asset_id, AssetNetworkAssignment.address, AssetNetworkAssignment.vlan_id,
+        AssetNetworkAssignment.network_cidr, AssetNetworkAssignment.started_at, AssetNetworkAssignment.ended_at,
+    )
+    temporary = and_(
+        AssetNetworkAssignment.status == "confirmed", AssetNetworkAssignment.provenance.in_(TEMPORARY_PROVENANCES),
+        AssetNetworkAssignment.ip_address_id.is_(None), AssetNetworkAssignment.source_id.is_(None),
+    )
+    old = db.query(*row_type).filter(temporary, AssetNetworkAssignment.ended_at < cutoff).order_by(
+        AssetNetworkAssignment.id
+    ).with_for_update(skip_locked=True).all()
     # Everything below is read after the rows are locked, so a reference that
     # was added in the meantime is seen and no new one can appear.
-    keep = _latest_ids(db)
+    needed = _needed_ids(db)
+    tracked: set[int] = set()
     for chunk in _chunks(row.id for row in old):
-        # These tables delete their own rows when the assignment goes.
+        # Device tracking needs a source, which these rows never have. Its foreign
+        # keys would delete usage with the row, so make sure.
         for model in (TrafficDeviceMonitoring, TrafficDeviceMonitoringPeriod, TrafficDeviceAggregate):
-            keep.update(found for (found,) in db.query(model.assignment_id).filter(model.assignment_id.in_(chunk)).distinct())
-    unidentified_leases: set[int] = set()
-    for chunk in _chunks({row.dhcp_lease_id for row in old if row.dhcp_lease_id}):
-        unidentified_leases.update(found for (found,) in db.query(DHCPLeaseHistory.id).filter(
-            DHCPLeaseHistory.id.in_(chunk), or_(DHCPLeaseHistory.mac_address.is_(None), DHCPLeaseHistory.mac_address == ""),
-        ))
-    active_since: dict[str, datetime] = {}
-    for address, first_seen in db.query(DHCPLeaseHistory.ip_address, DHCPLeaseHistory.first_seen_at).filter(DHCPLeaseHistory.is_active.is_(True)):
-        try:
-            address = ipaddress.ip_address(address.strip()).compressed
-        except ValueError:
-            continue
-        active_since[address] = min(first_seen, active_since.get(address, first_seen))
-    removable = [
-        row.id for row in old
-        if row.id not in keep
-        # Discovery recognises a device without a MAC address only by this link.
-        and row.dhcp_lease_id not in unidentified_leases
-        # Reconciliation must not date a new assignment back over this one.
-        and not (row.address in active_since and active_since[row.address] < row.ended_at)
-        and not _needed_by_traffic(db, row)
-    ]
-    return removable, len(old) - len(removable)
+            tracked.update(found for (found,) in db.query(model.assignment_id).filter(model.assignment_id.in_(chunk)).distinct())
+    removable = [row for row in old if row.id not in needed and row.id not in tracked]
+    kept = Counter(needed.get(row.id, "tracked") for row in old if row.id in needed or row.id in tracked)
+    total = db.query(AssetNetworkAssignment.id).count()
+    kept["current"] += db.query(AssetNetworkAssignment.id).filter(temporary, AssetNetworkAssignment.ended_at.is_(None)).count()
+    kept["recent"] = db.query(AssetNetworkAssignment.id).filter(temporary, AssetNetworkAssignment.ended_at >= cutoff).count()
+    kept["managed"] = total - db.query(AssetNetworkAssignment.id).filter(temporary).count()
+    kept["busy"] = total - len(removable) - sum(kept.values())
+    return removable, {reason: kept[reason] for reason in KEPT_REASONS if kept[reason] > 0}
+
+
+def _remove(db: Session, rows: list) -> None:
+    """Delete the rows. Stored usage keeps the asset, address and time it belongs to."""
+    db.add_all([TrafficAddressOwner(
+        asset_id=row.asset_id, address=row.address, vlan_id=row.vlan_id, network_cidr=row.network_cidr,
+        started_at=row.started_at, ended_at=row.ended_at,
+    ) for row in rows if _stored_usage(db, row)])
+    db.flush()
+    for chunk in _chunks(row.id for row in rows):
+        db.query(AssetNetworkAssignment).filter(AssetNetworkAssignment.id.in_(chunk)).delete(synchronize_session=False)
 
 
 def _scheduled_run_due(db: Session, now: datetime) -> bool:
@@ -183,7 +233,7 @@ def _begin(db: Session) -> None:
         raise PurgeBusy("A purge is already running.")
 
 
-def _record(db: Session, user, ip_address: str | None, now: datetime, days: int, removed: int, kept: int, *, ok: bool) -> None:
+def _record(db: Session, user, ip_address: str | None, now: datetime, days: int, removed: int, kept: dict[str, int], *, ok: bool) -> None:
     """Store the result for the settings card and, where needed, audit it."""
     trigger = "manual" if user else "scheduled"
     _write_setting(db, LAST_RESULT_KEY, json.dumps({
@@ -214,8 +264,7 @@ def _purge(db: Session, days: str | None, user, ip_address: str | None, now: dat
                     return None
                 days = _saved_days(db)
             removable, kept = _stale_rows(db, now - timedelta(days=int(days)))
-            for chunk in _chunks(removable):
-                db.query(AssetNetworkAssignment).filter(AssetNetworkAssignment.id.in_(chunk)).delete(synchronize_session=False)
+            _remove(db, removable)
             _record(db, user, ip_address, now, int(days), len(removable), kept, ok=True)
             db.commit()
     except PurgeBusy:
@@ -225,7 +274,7 @@ def _purge(db: Session, days: str | None, user, ip_address: str | None, now: dat
         logger.exception("asset_manager.assignment_purge.failed trigger=%s", "manual" if user else "scheduled")
         try:
             begin_serialised_write(db)
-            _record(db, user, ip_address, now, int(days or _saved_days(db)), 0, 0, ok=False)
+            _record(db, user, ip_address, now, int(days or _saved_days(db)), 0, {}, ok=False)
             db.commit()
         except Exception:
             db.rollback()

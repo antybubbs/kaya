@@ -88,11 +88,12 @@ asks you to confirm, and then says how many records it removed. A purge can't be
 - current assignments, or the latest known one for an asset or address
 - assignments you made yourself, and those linked to a managed IP record
 - assets, managed IP records, Pi-hole data, scan results or audit logs
-- older records that Kaya still uses, for example to credit stored Network Traffic usage to an
-  asset. The result says how many were kept. If you use Network Traffic, this can be most of them
-  until that usage expires.
+- Network Traffic usage. It still shows which asset it belongs to
+- the few older records that Kaya needs for an active DHCP lease, or to recognise a device that
+  has no MAC address.
 
-The card shows the last purge and its result. **Audit Logs** records who started a manual purge, the
+The card shows the last purge, how many assignments it removed, and how many it kept for each
+reason. **Audit Logs** records who started a manual purge, the
 period and the number removed. Daily runs are recorded there when they remove something or fail. For
 every rule, see [Network assignment history and its purge](../asset-assignment-history.md).
 

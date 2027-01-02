@@ -683,12 +683,13 @@
       <header><span>Network Assignment History</span></header>
       <div class="remote-settings-grid">
         {% if assignment_purge_notice %}<p class="wide alert {{ assignment_purge_notice.kind }}" role="status" data-assignment-purge-notice>{{ assignment_purge_notice.text }}</p>{% endif %}
-        {{ switch('asset_assignment_purge_enabled', 'Enable automatic purge', 'Automatically removes stale DHCP and network discovery assignment history based on the selected retention period.') }}
-        <label><strong>Purge assignments older than</strong><small>Only stale assignment-history records older than this period are removed. Current assignments and managed records are never deleted.</small><select name="asset_assignment_purge_days" data-assignment-purge-days>{% for value, label in assignment_purge.choices.items() %}<option value="{{ value }}" {% if value == (settings.get('asset_assignment_purge_days') if settings.get('asset_assignment_purge_days') in assignment_purge.choices else assignment_purge.days) %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        {{ switch('asset_assignment_purge_enabled', 'Enable automatic purge', 'Once a day, removes old DHCP and discovery assignments from the history on each asset’s page.') }}
+        <label><strong>Purge assignments older than</strong><small>Counted from when an assignment ended. Current assignments, managed records and Network Traffic usage are kept.</small><select name="asset_assignment_purge_days" data-assignment-purge-days>{% for value, label in assignment_purge.choices.items() %}<option value="{{ value }}" {% if value == (settings.get('asset_assignment_purge_days') if settings.get('asset_assignment_purge_days') in assignment_purge.choices else assignment_purge.days) %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
         <dl class="wide record-kv-list">
           <div><dt>Automatic purge</dt><dd>{% if assignment_purge.enabled %}On, once a day. Keeps {{ assignment_purge.choices[assignment_purge.days] }}{% else %}Off{% endif %}</dd></div>
           <div><dt>Last purge</dt><dd>{% if purge_last %}{{ local_time(purge_last.at, 'minute') }} · {{ 'Started by an administrator' if purge_last.trigger == 'manual' else 'Automatic' }} · Older than {{ purge_last.days }} days{% else %}Never{% endif %}</dd></div>
-          {% if purge_last %}<div><dt>Last result</dt><dd>{% if purge_last.ok %}{{ purge_last.removed }} removed{% if purge_last.kept %} · {{ purge_last.kept }} kept because still in use{% endif %}{% else %}Failed. Nothing was removed{% endif %}</dd></div>{% endif %}
+          {% if purge_last %}<div><dt>Last result</dt><dd>{% if purge_last.ok %}{{ purge_last.removed }} removed{% else %}Failed. Nothing was removed{% endif %}</dd></div>
+          {% for reason, number in purge_last.kept %}<div><dt>Kept: {{ reason }}</dt><dd>{{ number }}</dd></div>{% endfor %}{% endif %}
         </dl>
         <div class="wide remote-settings-actions">
           <button class="button secondary" type="submit" form="assignment-purge-form">Purge now</button>
@@ -989,7 +990,7 @@
   </div>
 </form>
 {% if 'asset_manager' in module_access %}
-<form method="post" action="/system/site-administration/purge-network-assignments" id="assignment-purge-form" data-confirm-action="Remove network assignment history older than {{ assignment_purge.days }} days? Current assignments, managed IP records, assets and audit logs will not be affected.">
+<form method="post" action="/system/site-administration/purge-network-assignments" id="assignment-purge-form" data-confirm-action="Remove network assignment history older than {{ assignment_purge.days }} days? Current assignments, managed IP records, assets, Network Traffic usage and audit logs will not be affected.">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="retention_days" value="{{ assignment_purge.days }}">
 </form>

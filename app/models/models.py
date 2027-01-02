@@ -966,6 +966,32 @@ class TrafficEndpointAggregate(Base):
     last_observed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
+class TrafficAddressOwner(Base):
+    """Which asset held an address while stored usage was recorded.
+
+    Endpoint usage holds only the address. Reports find its asset through network
+    assignments, and through these rows once the assignment itself was purged.
+    Written only by the assignment purge; removed when the usage expires.
+    """
+
+    __tablename__ = "traffic_address_owners"
+    __table_args__ = (Index("ix_traffic_address_owners_address", "address", "started_at"),)
+    # Reports read a row like the confirmed assignment it replaces, which never
+    # belonged to one source or exporter.
+    status = "confirmed"
+    source_id = None
+    exporter_identity = None
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    asset_id: Mapped[int | None] = mapped_column(ForeignKey("hardware_assets.id", ondelete="SET NULL"), nullable=True, index=True)
+    address: Mapped[str] = mapped_column(String(80), nullable=False)
+    vlan_id: Mapped[int | None] = mapped_column(ForeignKey("vlans.id", ondelete="SET NULL"), nullable=True)
+    network_cidr: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    ended_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
+    asset = relationship("HardwareAsset")
+    vlan = relationship("VLAN")
+
+
 class NetworkMonitorWallboard(Base):
     __tablename__ = "network_monitor_wallboards"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

@@ -93,7 +93,9 @@ Retention jobs must not remove records still required for audit, recovery or use
 An old timestamp alone does not make a record safe to delete. Before writing a retention job:
 
 - find every reader of the table, and every foreign key to it, including `ON DELETE CASCADE`;
-- keep current records and the latest record for each identity;
+- keep only what Kaya needs to run. If history elsewhere needs a fact from the record, store that
+  fact with the history instead of keeping the record;
+- report why each remaining record was kept;
 - delete, record the result and audit in one transaction;
 - prevent overlapping runs on both SQLite and PostgreSQL;
 - test what is kept as well as what is removed.

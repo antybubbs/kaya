@@ -3277,10 +3277,10 @@ def assignment_purge_notice(db: Session, request: Request) -> dict | None:
     last = assignment_purge_status(db)["last"] if code == "done" else None
     if not last or not last["ok"]:
         return None
-    removed, kept = last["removed"], last["kept"]
+    removed = last["removed"]
     text = f"{removed} stale network assignment{'' if removed == 1 else 's'} removed." if removed else "No stale network assignments were found."
-    if kept:
-        text += f" {kept} older record{' was' if kept == 1 else 's were'} kept because Kaya still uses {'it' if kept == 1 else 'them'}."
+    if last["kept"]:
+        text += " Last result shows why the others were kept."
     return {"kind": "success", "text": text}
 
 

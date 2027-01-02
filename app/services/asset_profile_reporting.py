@@ -19,6 +19,7 @@ from app.models.models import (
     NetworkMonitor,
     NetworkMonitorCheck,
     NetworkMonitorStatistic,
+    TrafficAddressOwner,
     TrafficEndpointAggregate,
     TrafficMonitoringConfiguration,
     TrafficSource,
@@ -120,6 +121,8 @@ def _traffic_usage(db: Session, asset_id: int, assignments: list[AssetNetworkAss
         AssetNetworkAssignment.address.in_(addresses),
         AssetNetworkAssignment.status == "confirmed",
         AssetNetworkAssignment.asset_id != asset_id,
+    ).limit(MAX_ROWS).all() + db.query(TrafficAddressOwner).filter(
+        TrafficAddressOwner.address.in_(addresses), TrafficAddressOwner.asset_id != asset_id,
     ).limit(MAX_ROWS).all()
     by_context: dict[tuple, dict[datetime, dict]] = {}
     excluded: set[tuple] = set()
@@ -235,7 +238,11 @@ def asset_reporting_context(db: Session, user, asset_id: int, *, period: str = "
     can_dns = has_module_access(db, user, "dns_manager")
     can_network = has_module_access(db, user, "network_monitor")
     can_uptime = can_network
-    traffic = _traffic(db, asset_id, assignments, window) if can_network else None
+    # Owners kept for usage whose assignment was purged.
+    past = db.query(TrafficAddressOwner).filter(
+        TrafficAddressOwner.asset_id == asset_id, TrafficAddressOwner.ended_at > window["start"], TrafficAddressOwner.started_at < window["end"],
+    ).limit(MAX_ROWS).all() if can_network else []
+    traffic = _traffic(db, asset_id, [*assignments, *past], window) if can_network else None
     dns = _dns(db, asset_id, window, dns_search, dns_page) if can_dns else None
     uptime = _uptime(db, assignments, window) if can_uptime else None
     events = [{"at": row.created_at, "kind": "identity", "label": f"Identity evidence: {row.evidence_type}", "state": row.status} for row in db.query(AssetIdentityEvidence).filter(AssetIdentityEvidence.asset_id == asset_id, AssetIdentityEvidence.created_at >= window["start"], AssetIdentityEvidence.created_at < window["end"]).order_by(AssetIdentityEvidence.created_at.desc()).limit(100).all()]

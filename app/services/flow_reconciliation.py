@@ -6,7 +6,7 @@ from datetime import datetime
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.models.models import TrafficDeviceAggregate, TrafficFlowAccountingAggregate, TrafficFlowReconciliation, TrafficInterface, TrafficSource
+from app.models.models import TrafficAddressOwner, TrafficDeviceAggregate, TrafficFlowAccountingAggregate, TrafficFlowReconciliation, TrafficInterface, TrafficSource
 from app.services.endpoint_traffic import cleanup_endpoint_aggregates
 from app.services.flow_accounting import retention_cutoffs
 
@@ -24,6 +24,8 @@ def cleanup_flow_accounting(db: Session, *, now: datetime, short_days: int, hour
             TrafficDeviceAggregate.bucket_start < cutoff,
         ).delete(synchronize_session=False)
     removed += cleanup_endpoint_aggregates(db, cutoffs)
+    # No stored usage is this old any more, so nothing needs its owner.
+    removed += db.query(TrafficAddressOwner).filter(TrafficAddressOwner.ended_at <= min(cutoffs.values())).delete(synchronize_session=False)
     return removed
 
 

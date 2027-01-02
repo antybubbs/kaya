@@ -14,6 +14,7 @@ from app.models.models import (
     TrafficDeviceAggregate,
     TrafficDeviceMonitoring,
     TrafficDiscoveryObservation,
+    TrafficAddressOwner,
     TrafficEndpointAggregate,
     TrafficInterface,
     TrafficLocalNetwork,
@@ -335,6 +336,7 @@ def _vlan_context_current(assignment: AssetNetworkAssignment) -> bool:
 def _assignment_evidence(db: Session, addresses) -> tuple[dict[str, list[AssetNetworkAssignment]], bool]:
     """Confirmed assignments for the addresses, and whether the set is complete.
 
+    Includes the owners kept for usage whose assignment was purged.
     Loaded in bounded chunks; if the bound is reached the evidence is reported as
     incomplete so callers resolve nothing from it rather than a partial view.
     """
@@ -342,12 +344,16 @@ def _assignment_evidence(db: Session, addresses) -> tuple[dict[str, list[AssetNe
     values = sorted({address for address in addresses if address})
     remaining = MAX_REPORT_ROWS
     for index in range(0, len(values), EVIDENCE_ADDRESS_CHUNK):
+        chunk = values[index:index + EVIDENCE_ADDRESS_CHUNK]
         rows = db.query(AssetNetworkAssignment).options(
             joinedload(AssetNetworkAssignment.asset), joinedload(AssetNetworkAssignment.vlan)
         ).filter(
-            AssetNetworkAssignment.address.in_(values[index:index + EVIDENCE_ADDRESS_CHUNK]),
+            AssetNetworkAssignment.address.in_(chunk),
             AssetNetworkAssignment.status == "confirmed",
         ).order_by(AssetNetworkAssignment.id.asc()).limit(remaining + 1).all()
+        rows += db.query(TrafficAddressOwner).options(
+            joinedload(TrafficAddressOwner.asset), joinedload(TrafficAddressOwner.vlan)
+        ).filter(TrafficAddressOwner.address.in_(chunk)).order_by(TrafficAddressOwner.id.asc()).limit(remaining + 1).all()
         if len(rows) > remaining:
             return {}, False
         remaining -= len(rows)
@@ -629,6 +635,9 @@ def device_usage_report(
         AssetNetworkAssignment.address.in_(addresses or ["0.0.0.0"]),
         AssetNetworkAssignment.status.in_(("confirmed", "pending")),
     ).order_by(AssetNetworkAssignment.started_at.desc()).limit(500).all()
+    assignments += db.query(TrafficAddressOwner).options(joinedload(TrafficAddressOwner.asset), joinedload(TrafficAddressOwner.vlan)).filter(
+        TrafficAddressOwner.address.in_(addresses or ["0.0.0.0"]),
+    ).order_by(TrafficAddressOwner.started_at.desc()).limit(500).all()
     period_buckets = max(1, int((end - start).total_seconds() / bucket_seconds))
     for row in selected_rows:
         observed = row["last_observed_at"]

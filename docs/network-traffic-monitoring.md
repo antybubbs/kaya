@@ -236,10 +236,14 @@ IP record, Uptime monitor or device tracking is required, and none is created.
   daily resolution. The primary key is the upsert target and per-IP history path;
   one `(bucket_seconds, bucket_start)` index serves reports and retention. No raw
   flows, identity or monitoring preference is stored.
+- **Past owners.** When Asset Manager purges an old network assignment, `traffic_address_owners`
+  keeps which asset held the address while usage was recorded. Reports read it like the
+  assignment. See [Network assignment history and its purge](asset-assignment-history.md#network-traffic-usage).
 - **Retention.** The existing hourly Network Traffic retention job removes rows
   older than the configured five-minute (default 7 days), hourly (90 days) and
   daily (365 days) tiers. Each resolution is written at ingestion, so there is no
-  rollup to double count, and deletion by cutoff is idempotent.
+  rollup to double count, and deletion by cutoff is idempotent. Past owners go when
+  no usage that old is left.
 - **Configuration required.** Usage is recorded only while Network Traffic is
   enabled and at least one local network is enabled. Exporter-to-VLAN mappings
   scope discovery only and never make an endpoint eligible, and local networks are
